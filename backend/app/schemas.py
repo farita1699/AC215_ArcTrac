@@ -1,0 +1,128 @@
+"""Pydantic request/response schemas. These are the API contract the frontend
+types (frontend/src/api/types.ts) mirror — keep them in sync."""
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Exercise = Literal["flexion", "abduction", "scaption", "external_rotation"]
+
+
+class ORMModel(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- Patient -----------------------------------------------------------------
+
+
+class PatientOut(ORMModel):
+    id: int
+    display_name: str
+    medical_history: str | None
+    pt_email: str | None
+
+
+class HealthUpdateIn(BaseModel):
+    pain_score: int = Field(ge=0, le=10)
+    notes: str | None = None
+
+
+class HealthUpdateOut(ORMModel):
+    id: int
+    pain_score: int
+    notes: str | None
+    recorded_at: datetime
+
+
+class ExercisePlanOut(ORMModel):
+    id: int
+    exercise: str
+    phase: str
+    target_rom_deg: int
+    target_reps: int
+    max_rom_deg: int | None
+
+
+# --- Sessions ----------------------------------------------------------------
+
+
+class SessionMetricsOut(ORMModel):
+    peak_angle_deg: float
+    mean_angle_deg: float
+    rep_count: int
+    quality_score: float
+    quality_passed: bool
+    recovery_score: float | None
+    raw: dict[str, Any]
+
+
+class RecommendationOut(ORMModel):
+    summary: str
+    body: str
+    citations: list[dict[str, Any]]
+    escalate: bool
+    escalation_reason: str | None
+    forwarded_to_pt_at: datetime | None
+    created_at: datetime
+
+
+class SessionOut(ORMModel):
+    id: int
+    exercise: str
+    status: str
+    error_message: str | None
+    created_at: datetime
+    metrics: SessionMetricsOut | None = None
+    recommendation: RecommendationOut | None = None
+
+
+class SessionSummary(ORMModel):
+    id: int
+    exercise: str
+    status: str
+    created_at: datetime
+    recovery_score: float | None = None
+
+
+class ProgressPoint(BaseModel):
+    session_id: int
+    exercise: str
+    recorded_at: datetime
+    peak_angle_deg: float
+    recovery_score: float | None
+
+
+class ProgressOut(BaseModel):
+    points: list[ProgressPoint]
+
+
+# --- Contracts with downstream services ---------------------------------------
+# Mirrored in services/cv-pipeline and services/agent.
+
+
+class CVAnalyzeResponse(BaseModel):
+    peak_angle_deg: float
+    mean_angle_deg: float
+    rep_count: int
+    quality_score: float
+    quality_issues: list[str] = []
+    angle_series: list[float] = []
+    model_version: str
+
+
+class AgentRecommendRequest(BaseModel):
+    patient: PatientOut
+    plan: ExercisePlanOut | None
+    current: SessionMetricsOut
+    history: list[ProgressPoint]
+    health_updates: list[HealthUpdateOut]
+
+
+class AgentRecommendResponse(BaseModel):
+    summary: str
+    body: str
+    citations: list[dict[str, Any]]
+    escalate: bool
+    escalation_reason: str | None = None
+    model_version: str

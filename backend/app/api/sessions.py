@@ -1,0 +1,125 @@
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import get_args
+
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy import select
+from sqlalchemy.orm import Session as DBSession
+
+from app.api.deps import current_patient
+from app.core.config import settings
+from app.core.db import get_db
+from app.models import Patient, Session, SessionMetrics, SessionStatus
+from app.schemas import Exercise, ProgressOut, ProgressPoint, SessionOut, SessionSummary
+from app.services.pipeline import process_session
+
+router = APIRouter(tags=["sessions"])
+
+VALID_EXERCISES = set(get_args(Exercise))
+
+
+@router.post("/sessions", response_model=SessionOut, status_code=202)
+async def create_session(
+    background: BackgroundTasks,
+    exercise: str = Form(...),
+    video: UploadFile = File(...),
+    patient: Patient = Depends(current_patient),
+    db: DBSession = Depends(get_db),
+):
+    """Upload an exercise recording. Returns 202 immediately; poll GET /sessions/{id}
+    until status is `complete`, `needs_retake`, or `failed`."""
+    if exercise not in VALID_EXERCISES:
+        raise HTTPException(400, f"exercise must be one of {sorted(VALID_EXERCISES)}")
+
+    video_dir = Path(settings.video_dir) / str(patient.id)
+    video_dir.mkdir(parents=True, exist_ok=True)
+    suffix = Path(video.filename or "upload.mp4").suffix or ".mp4"
+    dest = video_dir / f"{uuid.uuid4()}{suffix}"
+    with dest.open("wb") as f:
+        while chunk := await video.read(1024 * 1024):
+            f.write(chunk)
+
+    sess = Session(patient_id=patient.id, exercise=exercise, video_path=str(dest))
+    db.add(sess)
+    db.commit()
+    db.refresh(sess)
+
+    background.add_task(process_session, sess.id)
+    return sess
+
+
+@router.get("/sessions", response_model=list[SessionSummary])
+def list_sessions(patient: Patient = Depends(current_patient), db: DBSession = Depends(get_db)):
+    rows = db.execute(
+        select(Session, SessionMetrics)
+        .outerjoin(SessionMetrics, SessionMetrics.session_id == Session.id)
+        .where(Session.patient_id == patient.id)
+        .order_by(Session.created_at.desc())
+    ).all()
+    return [
+        SessionSummary(
+            id=s.id,
+            exercise=s.exercise,
+            status=s.status.value,
+            created_at=s.created_at,
+            recovery_score=m.recovery_score if m else None,
+        )
+        for s, m in rows
+    ]
+
+
+@router.get("/sessions/{session_id}", response_model=SessionOut)
+def get_session(
+    session_id: int, patient: Patient = Depends(current_patient), db: DBSession = Depends(get_db)
+):
+    sess = db.get(Session, session_id)
+    if sess is None or sess.patient_id != patient.id:
+        raise HTTPException(404, "session not found")
+    return sess
+
+
+@router.post("/sessions/{session_id}/forward", response_model=SessionOut)
+def forward_to_pt(
+    session_id: int, patient: Patient = Depends(current_patient), db: DBSession = Depends(get_db)
+):
+    """Forward the recommendation report to the patient's PT (proposal objective 7).
+    Milestone 2: marks the timestamp only. Later: email/PT portal delivery."""
+    sess = db.get(Session, session_id)
+    if sess is None or sess.patient_id != patient.id:
+        raise HTTPException(404, "session not found")
+    if sess.status != SessionStatus.complete or sess.recommendation is None:
+        raise HTTPException(409, "session has no recommendation to forward")
+    sess.recommendation.forwarded_to_pt_at = datetime.now(UTC)
+    db.commit()
+    db.refresh(sess)
+    return sess
+
+
+@router.get("/progress", response_model=ProgressOut)
+def progress(
+    exercise: str | None = None,
+    patient: Patient = Depends(current_patient),
+    db: DBSession = Depends(get_db),
+):
+    q = (
+        select(Session, SessionMetrics)
+        .join(SessionMetrics, SessionMetrics.session_id == Session.id)
+        .where(Session.patient_id == patient.id, SessionMetrics.quality_passed.is_(True))
+        .order_by(Session.created_at)
+    )
+    if exercise:
+        q = q.where(Session.exercise == exercise)
+    rows = db.execute(q).all()
+    return ProgressOut(
+        points=[
+            ProgressPoint(
+                session_id=s.id,
+                exercise=s.exercise,
+                recorded_at=s.created_at,
+                peak_angle_deg=m.peak_angle_deg,
+                recovery_score=m.recovery_score,
+            )
+            for s, m in rows
+        ]
+    )

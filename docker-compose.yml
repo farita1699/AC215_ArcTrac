@@ -1,0 +1,82 @@
+name: arctrac
+
+# One command: `docker compose up --build`  (or `make up`)
+#   frontend  http://localhost:3000   React SPA via nginx, proxies /api -> backend
+#   backend   http://localhost:8000   FastAPI (docs at /docs)
+#   cv        http://localhost:8001   pose estimation + quality gate (stub)
+#   agent     http://localhost:8002   RAG + recommendation (stub)
+#   db        localhost:5432          Postgres 16 + pgvector
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-arctrac}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-arctrac}
+      POSTGRES_DB: ${POSTGRES_DB:-arctrac}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-arctrac} -d ${POSTGRES_DB:-arctrac}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      ARCTRAC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-arctrac}:${POSTGRES_PASSWORD:-arctrac}@db:5432/${POSTGRES_DB:-arctrac}
+      ARCTRAC_CV_SERVICE_URL: http://cv:8001
+      ARCTRAC_AGENT_SERVICE_URL: http://agent:8002
+      ARCTRAC_VIDEO_DIR: /data/videos
+      ARCTRAC_CORS_ORIGINS: '["http://localhost:3000","http://localhost:5173"]'
+    volumes:
+      - videos:/data/videos
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      cv:
+        condition: service_started
+      agent:
+        condition: service_started
+
+  cv:
+    build: ./services/cv-pipeline
+    ports:
+      - "8001:8001"
+    # When the real model lands, uncomment for GPU access (requires nvidia-container-toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  agent:
+    build: ./services/agent
+    environment:
+      ARCTRAC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-arctrac}:${POSTGRES_PASSWORD:-arctrac}@db:5432/${POSTGRES_DB:-arctrac}
+      # GOOGLE_API_KEY / ANTHROPIC_API_KEY: ${...}   # once a real LLM is wired in
+    volumes:
+      - ./data/literature:/data/literature:ro
+    ports:
+      - "8002:8002"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
+  videos:

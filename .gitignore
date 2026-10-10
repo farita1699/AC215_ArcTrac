@@ -1,0 +1,62 @@
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+*.egg-info/
+.ipynb_checkpoints/
+
+# node
+node_modules/
+dist/
+*.log
+
+# env / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.json.key
+secrets/
+
+# data (track with DVC, not git)
+data/videos/
+data/raw/
+data/processed/
+*.mp4
+*.mov
+*.avi
+*.mkv
+
+# model weights / embeddings
+*.pt
+*.pth
+*.onnx
+*.safetensors
+*.npy
+*.npz
+
+# local databases
+*.db
+*.sqlite
+*.sqlite3
+pgdata/
+
+# os / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+
+# claude code
+Claude outputs/
+.claude/settings.local.json
