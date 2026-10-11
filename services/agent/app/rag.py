@@ -95,20 +95,45 @@ def hash_embed(texts: list[str]) -> list[list[float]]:
     return out
 
 
+CANDIDATE_FACTOR = 3  # fetch k*3 nearest, then drop near-duplicates
+
+
+def diversify(rows: list[dict], k: int) -> list[dict]:
+    """Keep the k best rows, skipping a chunk that neighbours (chunk_index ±1) an
+    already-kept chunk of the same source. Neighbours share ~150 chars of overlap
+    and usually the same passage, so they would crowd out other sources."""
+    kept: list[dict] = []
+    for r in rows:  # rows are ordered best-first
+        if any(
+            r["source_id"] == s["source_id"] and abs(r["chunk_index"] - s["chunk_index"]) <= 1
+            for s in kept
+        ):
+            continue
+        kept.append(r)
+        if len(kept) == k:
+            break
+    return kept
+
+
 def retrieve(query: str, k: int = 5, protocol_phase: str | None = None) -> list[dict]:
     qv = embed([query], task="query")[0]
     sql = """
-        SELECT id, source_id, title, section, protocol_phase, evidence_level, year, text,
-               1 - (embedding <=> CAST(:q AS vector)) AS score
+        SELECT id, source_id, title, section, chunk_index, protocol_phase, evidence_level,
+               year, text, 1 - (embedding <=> CAST(:q AS vector)) AS score
         FROM literature_chunks
         {where}
         ORDER BY embedding <=> CAST(:q AS vector)
         LIMIT :k
     """
-    where = "WHERE protocol_phase = :phase" if protocol_phase else ""
-    params = {"q": str(qv), "k": k}
+    # 'all' = documents that span every phase (full protocols, reviews). Without a
+    # phase, still never return 'nonsurgical' material (it is not post-op advice).
+    if protocol_phase:
+        where = "WHERE protocol_phase IN (:phase, 'all')"
+    else:
+        where = "WHERE protocol_phase IS DISTINCT FROM 'nonsurgical'"
+    params = {"q": str(qv), "k": k * CANDIDATE_FACTOR}
     if protocol_phase:
         params["phase"] = protocol_phase
     with engine().connect() as conn:
         rows = conn.execute(text(sql.format(where=where)), params).mappings().all()
-    return [dict(r) for r in rows]
+    return diversify([dict(r) for r in rows], k)

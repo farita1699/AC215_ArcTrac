@@ -12,6 +12,7 @@ dependencies = [
     "pgvector>=0.3",
     "numpy>=1.26",
     "google-genai>=1.0",  # Gemini + embeddings via Vertex AI (see app/llm.py)
+    "pypdf>=5",
 ]
 
 [project.optional-dependencies]

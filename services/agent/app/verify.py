@@ -42,18 +42,20 @@ def numbers_in(value: Any, key: str = "") -> set[float]:
 
 
 def derived_numbers(patient_data: dict) -> set[float]:
-    """Simple differences the draft may legitimately state ("8° more than last time")."""
+    """Simple differences the draft may legitimately state ("8° more than last
+    time", "22° below your target", "1 rep short of your goal")."""
     cur = patient_data.get("current") or {}
     plan = patient_data.get("plan") or {}
     history = patient_data.get("history") or []
     peak = cur.get("peak_angle_deg")
+    reps = cur.get("rep_count")
     out: set[float] = set()
-    if peak is None:
-        return out
-    if history:
+    if peak is not None and history:
         out.add(round(abs(peak - history[-1]["peak_angle_deg"])))
-    if plan.get("target_rom_deg"):
+    if peak is not None and plan.get("target_rom_deg"):
         out.add(round(abs(plan["target_rom_deg"] - peak)))
+    if reps is not None and plan.get("target_reps"):
+        out.add(abs(plan["target_reps"] - reps))
     return {float(x) for x in out}
 
 

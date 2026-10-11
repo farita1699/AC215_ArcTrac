@@ -129,7 +129,7 @@ def test_agent_can_request_more_evidence(gcp, monkeypatch):
     monkeypatch.setattr(main, "safe_retrieve", retrieve)
     prompts = script(monkeypatch, [good_draft(additional_queries=["scaption"]), good_draft()])
     main.draft(request())
-    assert calls[1] == ("flexion scaption", None)
+    assert calls[1] == ("flexion scaption", "phase_2")  # extra searches keep the phase filter
     assert "[8]" in prompts[1]
 
 
@@ -161,7 +161,25 @@ def test_llm_error_falls_back_to_template(gcp, monkeypatch):
     assert main.draft(request()).model_version == main.TEMPLATE_VERSION
 
 
+def test_query_reflects_patient_situation():
+    q = main.build_query(request(pain=5, notes="stiff in the morning"))
+    assert "flexion" in q and "phase 2" in q and "8 weeks after surgery" in q
+    assert "below target" in q and "improving" in q
+    assert "moderate pain" in q and "stiff in the morning" in q
+
+
 def test_without_gcp_uses_template(monkeypatch):
     monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
     monkeypatch.setattr(main, "safe_retrieve", lambda q, phase, k=3: [])
     assert main.draft(request()).model_version == main.TEMPLATE_VERSION
+
+
+def test_verifier_allows_rep_and_target_differences():
+    d = good_draft(summary="Peak flexion 112° vs your 120° target, 8° short.",
+                   body="You did 9 reps, 1 rep short of your goal of 10. "
+                        "Guidelines aim for 140 degrees of flexion by week 12 [7].")
+    assert verify(d.summary, d.body, d.cited_chunk_ids, data(request()), {7: CHUNK}) == []
+
+
+def test_prompt_asks_to_lead_with_rom_against_target():
+    assert "peak angle against the target angle" in main.SYSTEM_PROMPT
