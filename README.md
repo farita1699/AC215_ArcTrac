@@ -73,6 +73,47 @@ upload any video file larger than 1 KB → watch the session go
 `queued → processing → complete` and the recommendation appear. Add a health
 check-in with pain ≥ 7 first to see the escalation path.
 
+### Enabling Gemini (agent service)
+
+Without GCP the agent uses a deterministic template, so steps 1–4 work as-is.
+To switch on the Gemini agent (Vertex AI):
+
+1. In the GCP console, enable the **Vertex AI API** (`aiplatform.googleapis.com`;
+   may be listed as *Agent Platform API*) for your project.
+2. Create a service account with the role **Agent Platform User**
+   (`roles/aiplatform.user`, formerly *Vertex AI User*), create a JSON
+   key, and save it as `secrets/gcp-service-account.json` (the `secrets/`
+   folder is git-ignored — never commit the key).
+3. In `.env`, set `GOOGLE_CLOUD_PROJECT=<your-project-id>`.
+4. Restart the agent and re-embed the literature. **The re-ingest is required**:
+   chunks embedded with the offline fallback can't be searched with Gemini
+   embeddings.
+
+   ```bash
+   docker compose up -d --build agent
+   docker compose exec agent uv run --no-sync python -m app.ingest /data/literature
+   ```
+
+5. `http://localhost:8002/health` should now show
+   `"model_version": "agent-0.2:gemini-3.5-flash"` and `"embedder": "vertex"`.
+
+How a recommendation is produced (`services/agent/app/main.py`):
+
+- **Hard thresholds first.** If pain is ≥ 7/10 or the backend raised a red
+  flag, recommendations are withheld and the session escalates. No LLM call is
+  made.
+- **Retrieve.** Pull guideline chunks for the exercise and phase (embedded with
+  `gemini-embedding-001`, 384-d).
+- **Draft.** Gemini returns structured JSON: summary, body with `[id]` citations,
+  escalate flag, and optional extra search queries. If it asks for more
+  evidence, the agent retrieves again and Gemini redrafts.
+- **Verify** (`app/verify.py`). Every number must match the patient's data or a
+  source cited in the same sentence, and every citation must be a retrieved
+  chunk. Problems go back to Gemini for up to 3 rounds.
+- **Fall back.** If no draft passes, or GCP is unavailable, the template is
+  used. A recommendation is always returned and never contains unverified
+  numbers.
+
 ### Everyday commands
 
 | Command | What it does |
@@ -81,7 +122,7 @@ check-in with pain ≥ 7 first to see the escalation path.
 | `make logs` | Tail logs from all containers (`Ctrl+C` to stop tailing; containers keep running) |
 | `make down` | Stop the stack. Data in Postgres is kept. |
 | `make clean` | Stop the stack **and delete the database volume** — full reset. Re-run `make seed` / `make ingest` afterwards. |
-| `make test` | Backend unit + API tests (SQLite, no Docker needed; requires `uv`) |
+| `make test` | Backend + agent tests (no Docker or GCP needed; requires `uv`) |
 | `make lint` | Ruff (backend) + oxlint (frontend) |
 
 After pulling changes that touch a `Dockerfile`, `pyproject.toml`, `uv.lock` or

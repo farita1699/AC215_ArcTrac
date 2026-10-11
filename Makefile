@@ -18,8 +18,9 @@ ingest:        ## embed data/literature/*.md into pgvector
 	docker compose exec agent uv run --no-sync python -m app.ingest /data/literature
 
 # ---- tests --------------------------------------------------------------------
-test:          ## backend unit + API tests (no docker needed)
+test:          ## backend + agent tests (no docker or GCP needed)
 	cd backend && uv run pytest -q
+	cd services/agent && uv run --extra dev pytest -q
 
 lint:
 	cd backend && uv run ruff check app tests

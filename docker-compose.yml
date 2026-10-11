@@ -61,9 +61,14 @@ services:
     build: ./services/agent
     environment:
       ARCTRAC_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-arctrac}:${POSTGRES_PASSWORD:-arctrac}@db:5432/${POSTGRES_DB:-arctrac}
-      # GOOGLE_API_KEY / ANTHROPIC_API_KEY: ${...}   # once a real LLM is wired in
+      # Gemini on Vertex AI. Leave GOOGLE_CLOUD_PROJECT empty to run the offline template.
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
+      GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-global}
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-service-account.json
+      ARCTRAC_GEMINI_MODEL: ${ARCTRAC_GEMINI_MODEL:-gemini-3.5-flash}
     volumes:
       - ./data/literature:/data/literature:ro
+      - ./secrets:/secrets:ro   # git-ignored; holds gcp-service-account.json
     ports:
       - "8002:8002"
     depends_on:

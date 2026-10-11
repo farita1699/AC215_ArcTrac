@@ -36,7 +36,7 @@ interfaces 1–4 and the M2 "containerize each component" requirement.
 | `frontend/` | Patient UI: dashboard, record, sessions, health check-ins | Working, talks to the real API |
 | `backend/` | API, persistence, orchestration, deterministic scoring, hard escalation rules | Working; 9 tests pass |
 | `services/cv-pipeline/` | Pose estimation, angle extraction, rep counting, quality gate | **Stub** returning deterministic synthetic angles — replace `estimate_angles()` / `assess_quality()` |
-| `services/agent/` | RAG retrieval, recommendation drafting, LLM-side escalation | **Template stub** + real pgvector retrieval + ingest script — replace `draft()` with the agent loop |
+| `services/agent/` | RAG retrieval, recommendation drafting, LLM-side escalation | Gemini (Vertex AI) agent loop with verifier + `gemini-embedding-001` retrieval; template fallback when GCP is not configured |
 | `db` | Relational data + vector store | pgvector image, schema created on backend startup |
 
 Why separate CV and agent containers instead of modules inside the backend:

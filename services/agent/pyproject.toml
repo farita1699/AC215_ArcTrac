@@ -11,10 +11,7 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "pgvector>=0.3",
     "numpy>=1.26",
-    # Milestone 2 target: pick one and wire it into rag.py / main.py
-    # "sentence-transformers>=3.0",   # local embeddings (all-MiniLM-L6-v2, 384-d)
-    # "google-genai>=1.0",            # Gemini (AC215 default on GCP)
-    # "anthropic>=0.40",              # or Claude
+    "google-genai>=1.0",  # Gemini + embeddings via Vertex AI (see app/llm.py)
 ]
 
 [project.optional-dependencies]

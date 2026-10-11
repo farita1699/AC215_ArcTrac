@@ -11,7 +11,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
-from app.rag import chunk_markdown, embed, engine
+from app.rag import chunk_markdown, embed, embedder, engine
 
 
 def parse(path: Path) -> tuple[dict, str]:
@@ -70,4 +70,5 @@ def ingest_dir(folder: Path) -> int:
 
 if __name__ == "__main__":
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else "/data/literature")
+    print(f"embedder: {embedder()}")
     print(f"ingested {ingest_dir(folder)} chunks from {folder}")

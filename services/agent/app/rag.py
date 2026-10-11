@@ -1,8 +1,9 @@
 """RAG layer: chunking, embedding, retrieval against the shared pgvector table
 `literature_chunks` (defined in backend/app/models/literature.py).
 
-Milestone 2 target: replace `embed()` with a real model and run `ingest.py`
-over data/literature/*.md. Retrieval already uses cosine distance via pgvector."""
+Embeddings come from Vertex AI (gemini-embedding-001, truncated to 384-d to fit
+the existing `vector(384)` column) when GCP is configured, otherwise from a
+hashed bag-of-words fallback. Retrieval uses cosine distance via pgvector."""
 
 import hashlib
 import os
@@ -11,6 +12,8 @@ from dataclasses import dataclass
 
 import numpy as np
 from sqlalchemy import create_engine, text
+
+from app import llm
 
 EMBEDDING_DIM = 384
 DATABASE_URL = os.getenv(
@@ -63,10 +66,24 @@ def chunk_markdown(source_id: str, title: str, md: str, max_chars: int = 1200) -
     return chunks
 
 
-def embed(texts: list[str]) -> list[list[float]]:
-    """STUB embedding: hashed bag-of-words projected to EMBEDDING_DIM, L2-normalised.
-    Good enough to prove the retrieval plumbing; replace with
-    SentenceTransformer('all-MiniLM-L6-v2').encode(texts, normalize_embeddings=True)."""
+def embedder() -> str:
+    """'vertex' (gemini-embedding-001) when GCP is configured, else 'hash'.
+    Documents and queries MUST use the same embedder: re-run `make ingest`
+    after switching, or retrieval silently returns unrelated chunks."""
+    return os.getenv("ARCTRAC_EMBEDDER") or ("vertex" if llm.enabled() else "hash")
+
+
+def embed(texts: list[str], task: str = "document") -> list[list[float]]:
+    """`task` is 'document' when ingesting and 'query' when retrieving."""
+    if embedder() == "vertex":
+        task_type = "RETRIEVAL_QUERY" if task == "query" else "RETRIEVAL_DOCUMENT"
+        return llm.embed(texts, task_type, EMBEDDING_DIM)
+    return hash_embed(texts)
+
+
+def hash_embed(texts: list[str]) -> list[list[float]]:
+    """Offline fallback: hashed bag-of-words projected to EMBEDDING_DIM,
+    L2-normalised. Only good enough to prove the retrieval plumbing."""
     out = []
     for t in texts:
         v = np.zeros(EMBEDDING_DIM, dtype=np.float32)
@@ -79,7 +96,7 @@ def embed(texts: list[str]) -> list[list[float]]:
 
 
 def retrieve(query: str, k: int = 5, protocol_phase: str | None = None) -> list[dict]:
-    qv = embed([query])[0]
+    qv = embed([query], task="query")[0]
     sql = """
         SELECT id, source_id, title, section, protocol_phase, evidence_level, year, text,
                1 - (embedding <=> CAST(:q AS vector)) AS score
