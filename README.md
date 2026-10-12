@@ -133,18 +133,24 @@ How a recommendation is produced (`services/agent/app/main.py`):
 query → retrieved-context examples to `docs/retrieval/eval_<embedder>.md`.
 Run it after `make ingest`, and again after switching embedders.
 
-Offline baseline ([`docs/retrieval/eval_hash.md`](docs/retrieval/eval_hash.md),
-hashed bag-of-words fallback, 564 chunks from 13 sources, top 5):
+Results on 564 chunks from 13 sources, top 5
+([`eval_vertex.md`](docs/retrieval/eval_vertex.md),
+[`eval_hash.md`](docs/retrieval/eval_hash.md)):
 
-| Questions | n | hit@1 | hit@5 | MRR |
-|---|---|---|---|---|
-| clinical wording | 16 | 0.44 | 0.94 | 0.64 |
-| patient wording | 12 | 0.08 | 0.50 | 0.23 |
+| Embedder | Questions | n | hit@1 | hit@5 | MRR |
+|---|---|---|---|---|---|
+| hash (offline fallback) | clinical wording | 16 | 0.44 | 0.94 | 0.64 |
+| hash (offline fallback) | patient wording | 12 | 0.08 | 0.50 | 0.23 |
+| `gemini-embedding-001`, 384-d | clinical wording | 16 | 0.88 | 0.94 | 0.91 |
+| `gemini-embedding-001`, 384-d | patient wording | 12 | 0.75 | 0.83 | 0.77 |
 
-The fallback only matches shared words, so it does well when a question reuses
-the papers' vocabulary and misses half of the questions phrased the way a
-patient would. That gap is what the Gemini embeddings should close; the Gemini
-row will be added once GCP is set up.
+The hash fallback only matches shared words, so it misses half of the questions
+phrased the way a patient would. Gemini embeddings match meaning: patient-wording
+hit@1 rises from 0.08 to 0.75. Remaining misses (q10, p10, p11): the MGH
+"post-operative complications" sentence (fever, numbness/tingling, when to call
+the physician) sits inside a long chunk about other topics, so its embedding does
+not resemble a complications question; and "a machine that moves my arm" is not
+matched to continuous passive motion.
 
 ### Everyday commands
 
