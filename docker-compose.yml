@@ -66,6 +66,8 @@ services:
       GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-global}
       GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-service-account.json
       ARCTRAC_GEMINI_MODEL: ${ARCTRAC_GEMINI_MODEL:-gemini-3.5-flash}
+      # Sync literature_chunks with data/literature on startup (only changed sources are re-embedded).
+      ARCTRAC_LITERATURE_SYNC: ${ARCTRAC_LITERATURE_SYNC:-1}
     volumes:
       - ./data/literature:/data/literature:ro
       - ./data/eval:/data/eval:ro   # retrieval test questions (make eval)

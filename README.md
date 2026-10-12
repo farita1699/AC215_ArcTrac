@@ -48,15 +48,19 @@ every service as `running` (the `db` service should be `healthy`).
 
 ### 3. Load demo data
 
-Run these once, after the stack is up:
+Run this once, after the stack is up:
 
 ```bash
 make seed                   # = docker compose exec backend uv run --no-sync python -m app.seed
-make ingest                 # = docker compose exec agent   uv run --no-sync python -m app.ingest /data/literature
 ```
 
-`seed` creates the demo patient and exercise plan; `ingest` embeds
-`data/literature/*.md` into pgvector. Both are idempotent — safe to re-run.
+`seed` creates the demo patient and exercise plan (idempotent).
+
+The literature knowledge base needs no command: on every start the agent
+**syncs** `literature_chunks` with `data/literature/` in the background (see
+[Literature sync](#literature-sync)). The first start after cloning embeds all
+sources (a few minutes with Gemini); later starts only embed what changed since
+your last sync, usually nothing.
 
 ### 4. Check that it worked
 
@@ -97,13 +101,13 @@ To switch on the Gemini agent (Vertex AI):
    key, and save it as `secrets/gcp-service-account.json` (the `secrets/`
    folder is git-ignored — never commit the key).
 3. In `.env`, set `GOOGLE_CLOUD_PROJECT=<your-project-id>`.
-4. Restart the agent and re-embed the literature. **The re-ingest is required**:
-   chunks embedded with the offline fallback can't be searched with Gemini
-   embeddings.
+4. Restart the agent. Its startup sync sees the embedder changed and re-embeds
+   every source with Gemini (a few minutes; until then `/health` shows an
+   `embedder_warning`, because offline-hash chunks can't be searched with
+   Gemini query embeddings):
 
    ```bash
    docker compose up -d --build agent
-   docker compose exec agent uv run --no-sync python -m app.ingest /data/literature
    ```
 
 5. `http://localhost:8002/health` should now show
@@ -126,31 +130,77 @@ How a recommendation is produced (`services/agent/app/main.py`):
   used. A recommendation is always returned and never contains unverified
   numbers.
 
+### Literature sync
+
+`literature_chunks` is derived data: the sync makes it match the repo, so after
+`git pull` + restart every teammate's database has the same chunks.
+
+| You did | What the sync does | Embedding calls |
+|---|---|---|
+| nothing | skips every source | 0 |
+| added a paper | chunks + embeds that paper only | that paper's chunks |
+| edited a paper's text or **title** | rebuilds that paper (the title is embedded with every chunk) | that paper's chunks |
+| edited only tags (phase, intervention type, evidence level, year) | updates the tags in place | 0 |
+| changed a PDF's `evidence_level` to/from `protocol` | rebuilds it (protocols use smaller chunks) | that paper's chunks |
+| deleted a paper | deletes its chunks | 0 |
+| changed chunking code (`CHUNKER_VERSION` in `services/agent/app/ingest.py`) | **full rebuild** | all |
+| switched embedder (GCP on/off, `ARCTRAC_EMBEDDING_MODEL`) | **full rebuild**; `/health` warns until it is done | all |
+
+A source with a missing/invalid tag, or a PDF without a `sources.csv` row, is
+skipped with a warning and keeps whatever chunks it already had. Progress and a
+summary line (`added=… rebuilt=… metadata_updated=… deleted=… unchanged=…
+skipped=… failed=…; embedding calls=…`) are in `docker compose logs agent` and
+under `literature_sync` at http://localhost:8002/health.
+
+By hand (also the way to sync with `ARCTRAC_LITERATURE_SYNC=0`):
+
+```bash
+make sync-literature                   # apply
+make sync-literature ARGS=--dry-run    # show the plan, write nothing
+make sync-literature ARGS=--force      # re-embed everything
+```
+
+On Windows without `make`: `docker compose exec -T agent uv run --no-sync python -m app.sync /data/literature --dry-run`.
+
+**Adding a paper:** open-access → add a row to `data/literature/pmc_sources.csv`
+and run `app.fetch_pmc`; other PDFs → drop the file in `data/literature/` and
+add a `sources.csv` row. Commit, then restart the agent (or `make
+sync-literature`). Details: [`data/literature/README.md`](data/literature/README.md).
+
 ### Retrieval evaluation
 
 `make eval` scores the RAG search on 28 labelled questions
 ([`data/eval/`](data/eval/README.md)) and saves a report with two full
 query → retrieved-context examples to `docs/retrieval/eval_<embedder>.md`.
-Run it after `make ingest`, and again after switching embedders.
+Run it after the literature sync has finished, and again after switching embedders.
 
-Results on 564 chunks from 13 sources, top 5
-([`eval_vertex.md`](docs/retrieval/eval_vertex.md),
+Results, top 5 ([`eval_vertex.md`](docs/retrieval/eval_vertex.md),
 [`eval_hash.md`](docs/retrieval/eval_hash.md)):
 
-| Embedder | Questions | n | hit@1 | hit@5 | MRR |
-|---|---|---|---|---|---|
-| hash (offline fallback) | clinical wording | 16 | 0.44 | 0.94 | 0.64 |
-| hash (offline fallback) | patient wording | 12 | 0.08 | 0.50 | 0.23 |
-| `gemini-embedding-001`, 384-d | clinical wording | 16 | 0.88 | 0.94 | 0.91 |
-| `gemini-embedding-001`, 384-d | patient wording | 12 | 0.75 | 0.83 | 0.77 |
+| Knowledge base | Embedder | Questions | n | hit@1 | hit@5 | MRR |
+|---|---|---|---|---|---|---|
+| 13 sources, 564 chunks | hash (offline fallback) | clinical wording | 16 | 0.44 | 0.94 | 0.64 |
+| 13 sources, 564 chunks | hash (offline fallback) | patient wording | 12 | 0.08 | 0.50 | 0.23 |
+| 13 sources, 564 chunks | `gemini-embedding-001`, 384-d | clinical wording | 16 | 0.88 | 0.94 | 0.91 |
+| 13 sources, 564 chunks | `gemini-embedding-001`, 384-d | patient wording | 12 | 0.75 | 0.83 | 0.77 |
+| 32 sources, 1258 chunks | `gemini-embedding-001`, 384-d | clinical wording | 22 | 0.95 | 1.00 | 0.97 |
+| 32 sources, 1258 chunks | `gemini-embedding-001`, 384-d | patient wording | 17 | 0.65 | 0.94 | 0.74 |
 
-The hash fallback only matches shared words, so it misses half of the questions
-phrased the way a patient would. Gemini embeddings match meaning: patient-wording
-hit@1 rises from 0.08 to 0.75. Remaining misses (q10, p10, p11): the MGH
-"post-operative complications" sentence (fever, numbness/tingling, when to call
-the physician) sits inside a long chunk about other topics, so its embedding does
-not resemble a complications question; and "a machine that moves my arm" is not
-matched to continuous passive motion.
+- **Hash vs Gemini:** the hash fallback only matches shared words; Gemini
+  embeddings match meaning (patient-wording hit@1 0.08 → 0.75).
+- **13 → 32 sources** (19 open-access papers added via `fetch_pmc`, 11 new
+  questions on their topics, protocol PDFs re-chunked at 500 chars):
+  the fever/numbness questions (q10, p10) went from miss to rank 1 and all 11 new
+  questions rank 1. Four older questions (q02, p01, p04, p06) were relabelled
+  because a new paper was checked to answer them directly.
+- **Strict comparison** (original 28 questions, original labels): hit@5 rises
+  0.89 → 0.96 but hit@1 falls 0.82 → 0.61, because new papers often outrank the
+  labelled source. Some of these are equally good answers; some are not:
+  "how long do I wear the sling" (q08, p03) now ranks a sling-vs-brace pain
+  result above the protocols that give the duration (rank 3), and
+  "how many months until the tendon heals" (p12) is a miss. A reranking step is
+  the likely fix. Retrieval keeps at most 2 chunks per source, so the agent sees
+  several sources.
 
 ### Everyday commands
 
@@ -159,8 +209,9 @@ matched to continuous passive motion.
 | `make up` | Build (if needed) and start everything in the background |
 | `make logs` | Tail logs from all containers (`Ctrl+C` to stop tailing; containers keep running) |
 | `make down` | Stop the stack. Data in Postgres is kept. |
-| `make clean` | Stop the stack **and delete the database volume** — full reset. Re-run `make seed` / `make ingest` afterwards. |
-| `make eval` | Score retrieval on the labelled questions (after `make ingest`) |
+| `make clean` | Stop the stack **and delete the database volume** — full reset. Re-run `make seed` afterwards; the agent re-embeds the literature on its next start. |
+| `make sync-literature` | Sync the literature knowledge base now (`ARGS=--dry-run` / `--force`); also runs on agent start |
+| `make eval` | Score retrieval on the labelled questions |
 | `make test` | Backend + agent tests (no Docker or GCP needed; requires `uv`) |
 | `make lint` | Ruff (backend) + oxlint (frontend) |
 

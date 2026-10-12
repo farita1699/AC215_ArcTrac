@@ -80,7 +80,8 @@ worker later (proposal "task queue design") without changing the API.
 | `sessions` | One upload; `status` enum `queued → processing → needs_retake / complete / failed` |
 | `session_metrics` | CV output + recovery score; `raw` JSON keeps angle series, quality issues, red flags |
 | `recommendations` | Agent output: summary, body, citations JSON, `escalate`, `forwarded_to_pt_at` |
-| `literature_chunks` | RAG store: chunk text + `vector(384)` + proposal tags (phase, intervention type, evidence level, year) |
+| `literature_chunks` | RAG store: chunk text + `vector(384)` + proposal tags (phase, intervention type, evidence level, year); unique per (source_id, chunk_index) |
+| `literature_sources` | Sync state per source: content/metadata hashes, chunker version, embedder (written by `services/agent/app/sync.py`) |
 
 Schema is created with `create_all` on startup. Add Alembic before Milestone 3
 once real data is in the DB.
@@ -124,14 +125,14 @@ changes. A `pt` role will be needed for the PT report view.
 ```
 ArcTrac/
 ├── docker-compose.yml        one-command run
-├── Makefile                  up / seed / ingest / test / dev-*
+├── Makefile                  up / seed / sync-literature / eval / test / dev-*
 ├── .env.example
 ├── backend/                  FastAPI  (uv, pyproject.toml, Dockerfile, tests/)
 │   └── app/{api,core,models,services}/ schemas.py main.py seed.py
 ├── frontend/                 Vite + React + TS + Tailwind (Dockerfile, nginx.conf)
 ├── services/
 │   ├── cv-pipeline/          pose estimation service (uv, Dockerfile)
-│   └── agent/                RAG + LLM service (uv, Dockerfile, ingest.py)
+│   └── agent/                RAG + LLM service (uv, Dockerfile, ingest.py chunking, sync.py)
 ├── data/
 │   └── literature/           markdown sources for the knowledge base (git)
 │       (videos/, raw/        DVC-tracked, git-ignored)
@@ -145,8 +146,8 @@ ArcTrac/
 | Dockerfiles + `pyproject.toml` (uv) per container | `backend/`, `services/*/` |
 | One-command pipeline | `make up` / `docker compose up --build` |
 | Data/version tracking | `data/` layout + DVC note; `model_version` field returned by CV and agent and stored in `session_metrics.raw` |
-| RAG: collection, chunking, vector DB | `services/agent/app/rag.py` (chunk + embed + retrieve), `ingest.py`, `literature_chunks` table |
-| One documented retrieval flow | `make ingest` then `POST /recommend` → citations in the response (document with sample input/output in the README) |
+| RAG: collection, chunking, vector DB | `ingest.py` (chunking), `sync.py` (incremental sync), `rag.py` (embed + retrieve), `literature_chunks` table |
+| One documented retrieval flow | literature sync (on agent start) then `POST /recommend` → citations in the response (document with sample input/output in the README) |
 | Vision: ingestion/preprocessing + baseline model | `services/cv-pipeline`: frame sampling + MediaPipe Pose baseline; `docs/cv/README.md` |
 | App skeleton with UI ↔ backend interaction | `frontend/` against `backend/` end-to-end |
 

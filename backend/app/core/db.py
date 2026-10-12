@@ -27,6 +27,34 @@ def init_db() -> None:
     with engine.begin() as conn:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
+    migrate_literature_chunks()
+
+
+def migrate_literature_chunks() -> None:
+    """create_all adds new tables but never alters existing ones. Databases created
+    before the literature sync lack the (source_id, chunk_index) unique index that
+    makes duplicate chunks impossible: drop any duplicates (keeping the oldest row)
+    and add it. Idempotent; a no-op on new databases, where create_all already
+    built the constraint under the same name."""
+    with engine.begin() as conn:
+        exists = conn.execute(
+            text("SELECT 1 FROM pg_indexes WHERE indexname = 'uq_literature_chunks_source_chunk'")
+        ).first()
+        if exists:
+            return
+        conn.execute(
+            text(
+                """DELETE FROM literature_chunks a USING literature_chunks b
+                   WHERE a.source_id = b.source_id AND a.chunk_index = b.chunk_index
+                     AND a.id > b.id"""
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE UNIQUE INDEX uq_literature_chunks_source_chunk "
+                "ON literature_chunks (source_id, chunk_index)"
+            )
+        )
 
 
 def get_db() -> Generator[Session, None, None]:

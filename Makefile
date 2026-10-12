@@ -1,4 +1,4 @@
-.PHONY: up down logs seed ingest eval test lint dev-backend dev-frontend dev-cv dev-agent clean
+.PHONY: up down logs seed ingest sync-literature eval test lint dev-backend dev-frontend dev-cv dev-agent clean
 
 # ---- one-command run ----------------------------------------------------------
 up:            ## build + start the whole stack
@@ -14,8 +14,10 @@ logs:
 seed:          ## create the demo patient + plan (idempotent)
 	docker compose exec backend uv run --no-sync python -m app.seed
 
-ingest:        ## embed data/literature/*.md into pgvector
-	docker compose exec agent uv run --no-sync python -m app.ingest /data/literature
+sync-literature:  ## make the chunk table match data/literature (ARGS=--dry-run / --force)
+	docker compose exec -T agent uv run --no-sync python -m app.sync /data/literature $(ARGS)
+
+ingest: sync-literature  ## old name, same command
 
 eval:          ## score retrieval on data/eval questions -> docs/retrieval/eval_<embedder>.md
 	@mkdir -p docs/retrieval
