@@ -1,0 +1,29 @@
+id,query,phase,expected_sources,notes
+q01,Is early motion better than delayed motion after arthroscopic rotator cuff repair?,phase_2,bmc2023_early_vs_delayed;chen2015_ijcem;yi2015_sports_health,meta-analyses / systematic review comparing mobilization timing
+q02,Does starting exercises early increase the risk of the repaired tendon tearing again?,phase_2,bmc2023_early_vs_delayed;chen2015_ijcem;yi2015_sports_health;thigpen2016_asset,retear rate vs early motion
+q03,What are the risk factors for shoulder stiffness after rotator cuff surgery?,phase_2,cho2022_stiffness;aoj2023_stiffness,stiffness papers
+q04,Does diabetes make shoulder stiffness after rotator cuff repair more likely?,phase_2,cho2022_stiffness;aoj2023_stiffness,cho2022 multivariate: diabetes
+q05,How reliable are goniometer measurements of shoulder range of motion?,phase_2,muir2010_goniometry,only measurement-reliability source
+q06,How much measurement error should we expect when measuring external rotation between two raters?,phase_2,muir2010_goniometry,inter-rater error
+q07,Does a digital home exercise program work as well as conventional physical therapy after rotator cuff repair?,phase_2,correia2022_digital_rct,digital vs conventional RCT
+q08,How long do I need to wear the sling with the abduction pillow after surgery?,phase_2,norberg2023_standard_protocol;norberg2023_massive_protocol;mgh_large_massive_protocol;thigpen2016_asset,immobilization period
+q09,What extra precautions apply after repair of a large or massive rotator cuff tear?,phase_2,mgh_large_massive_protocol;norberg2023_massive_protocol,large/massive-tear protocols
+q10,When should I call my surgeon about fever or numbness after shoulder surgery?,phase_2,mgh_large_massive_protocol,post-operative complications section
+q11,Is continuous passive motion better than manual therapy after rotator cuff repair?,phase_2,yi2015_sports_health;vandermeijden2012_ijspt,CPM vs manual therapy
+q12,When can strengthening exercises for the rotator cuff begin after repair?,phase_2,norberg2023_standard_protocol;norberg2023_massive_protocol;thigpen2016_asset;vandermeijden2012_ijspt;mgh_large_massive_protocol,strengthening timing in protocols
+q13,How does the repaired tendon heal over the first weeks and months after surgery?,phase_2,vandermeijden2012_ijspt;thigpen2016_asset,tendon healing timeline
+q14,When can I move from active-assisted to active range of motion exercises?,phase_2,norberg2023_standard_protocol;norberg2023_massive_protocol;thigpen2016_asset;mgh_large_massive_protocol;vandermeijden2012_ijspt,AAROM -> AROM progression
+q15,flexion exercise after rotator cuff repair; phase 2; 8 weeks after surgery; range of motion below target; mild pain,phase_2,norberg2023_standard_protocol;norberg2023_massive_protocol;thigpen2016_asset;mgh_large_massive_protocol;vandermeijden2012_ijspt,agent-style query (app/main.py build_query) for the demo patient
+q16,external rotation exercise after rotator cuff repair; phase 2; range of motion decreased since last session; moderate pain during exercise,phase_2,aoj2023_stiffness;cho2022_stiffness;thigpen2016_asset;vandermeijden2012_ijspt;mgh_large_massive_protocol,agent-style query: declining ROM + pain (stiffness or protocol guidance)
+p01,My shoulder feels tight and stuck a few weeks after the operation. Is that normal?,phase_2,aoj2023_stiffness;cho2022_stiffness,patient wording: stiffness
+p02,When am I allowed to lift my arm above my head by myself?,phase_2,norberg2023_standard_protocol;norberg2023_massive_protocol;mgh_large_massive_protocol;thigpen2016_asset;vandermeijden2012_ijspt,patient wording: active elevation timing
+p03,How long do I have to keep my arm strapped up in the brace?,phase_2,norberg2023_standard_protocol;norberg2023_massive_protocol;mgh_large_massive_protocol;thigpen2016_asset,patient wording: sling / immobilization
+p04,Is it safer to wait longer before moving my arm so the stitches hold?,phase_2,bmc2023_early_vs_delayed;chen2015_ijcem;yi2015_sports_health;thigpen2016_asset,patient wording: early vs delayed motion and retear
+p05,Can an app with exercise videos at home replace going to the physio clinic?,phase_2,correia2022_digital_rct,patient wording: digital home rehab
+p06,I have sugar diabetes. Will my recovery be harder?,phase_2,cho2022_stiffness;aoj2023_stiffness,patient wording: diabetes as stiffness risk
+p07,How accurate is it when my therapist checks how far my arm can move?,phase_2,muir2010_goniometry,patient wording: measurement reliability
+p08,My tear was very big. Do I need to go slower than other people?,phase_2,mgh_large_massive_protocol;norberg2023_massive_protocol,patient wording: massive tear precautions
+p09,When can I start using weights or resistance bands?,phase_2,norberg2023_standard_protocol;norberg2023_massive_protocol;thigpen2016_asset;vandermeijden2012_ijspt;mgh_large_massive_protocol,patient wording: strengthening timing
+p10,I have a fever and my fingers feel tingly since the surgery. What should I do?,phase_2,mgh_large_massive_protocol,patient wording: complications / when to call
+p11,Does a machine that moves my arm for me help more than hands-on therapy?,phase_2,yi2015_sports_health;vandermeijden2012_ijspt,patient wording: CPM vs manual therapy
+p12,How many months until the tendon is properly healed?,phase_2,vandermeijden2012_ijspt;thigpen2016_asset,patient wording: healing timeline
