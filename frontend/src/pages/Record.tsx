@@ -52,7 +52,8 @@ export default function Record() {
 
       <Card title="2. Upload your recording">
         <p className="text-xs text-neutral-600 mb-2">
-          Side-on to the camera, whole arm visible, 8–12 repetitions. Short clips will be rejected by the quality check.
+          {exercise === 'flexion' ? 'Stand side-on to the camera' : 'Face the camera'}, head to hips in frame,
+          8–12 repetitions. Short clips or recordings where your arm is hidden will be rejected by the quality check.
         </p>
         <input
           type="file"

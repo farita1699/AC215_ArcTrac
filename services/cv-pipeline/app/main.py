@@ -7,24 +7,27 @@ Contract (mirrors backend/app/schemas.py::CVAnalyzeResponse):
         quality_score (0-1), quality_issues[], angle_series[], model_version
     }
 
-Milestone 2 ships a STUB that returns plausible synthetic numbers so the full
-app runs end-to-end. Replace `estimate_angles()` with the real pose pipeline
-(decode frames -> keypoints -> shoulder joint angle per frame -> rep
-segmentation) and `assess_quality()` with the gating logic (person visible,
-camera angle, occlusion, duration)."""
+Pipeline: decode frames (~15 fps) -> MediaPipe Pose Landmarker -> shoulder
+elevation angle per frame -> smoothing, peak, reps -> quality gate. See
+app/pose.py (video -> landmarks) and app/analysis.py (landmarks -> metrics).
+Flexion, abduction and scaption are supported; external rotation reports a
+quality issue until it is implemented."""
 
-import hashlib
-import math
+import logging
 import tempfile
+import time
 from pathlib import Path
 
-import numpy as np
 from fastapi import FastAPI, File, Form, UploadFile
 from pydantic import BaseModel
 
-MODEL_VERSION = "stub-0.1"
+from app import analysis, pose
 
-app = FastAPI(title="ArcTrac CV Pipeline", version="0.1.0")
+MODEL_VERSION = f"{pose.model_name()}-v1+{analysis.ANGLE_SOURCE}-angles-0.2"
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger(__name__)
+app = FastAPI(title="ArcTrac CV Pipeline", version="0.2.0")
 
 
 class AnalyzeResponse(BaseModel):
@@ -37,40 +40,6 @@ class AnalyzeResponse(BaseModel):
     model_version: str
 
 
-def estimate_angles(video_path: Path, exercise: str) -> np.ndarray:
-    """Return the shoulder angle (degrees) per sampled frame.
-
-    STUB: deterministic synthetic waveform seeded by file hash so repeated
-    uploads of the same file give the same answer (useful for demos/tests)."""
-    seed = int(hashlib.sha256(video_path.read_bytes()[:1_000_000]).hexdigest(), 16) % 2**32
-    rng = np.random.default_rng(seed)
-    reps = int(rng.integers(6, 12))
-    peak = float(rng.uniform(70, 135))
-    t = np.linspace(0, reps * 2 * math.pi, reps * 30)
-    series = peak * (0.5 - 0.5 * np.cos(t)) + rng.normal(0, 2.0, t.shape)
-    return np.clip(series, 0, 180)
-
-
-def assess_quality(video_path: Path, series: np.ndarray) -> tuple[float, list[str]]:
-    """STUB quality gate. Real version checks: person detected in >=90% of
-    frames, keypoint confidence, camera orientation, min duration."""
-    issues: list[str] = []
-    size = video_path.stat().st_size
-    if size < 1024:
-        issues.append("video too short or empty")
-    score = 0.95 if not issues else 0.3
-    return score, issues
-
-
-def count_reps(series: np.ndarray) -> int:
-    """Count peaks above half of max with a simple threshold crossing."""
-    if series.size == 0:
-        return 0
-    thr = series.max() * 0.5
-    above = series > thr
-    return int(np.sum(above[1:] & ~above[:-1]))
-
-
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "cv-pipeline", "model_version": MODEL_VERSION}
@@ -78,19 +47,28 @@ def health():
 
 @app.post("/analyze", response_model=AnalyzeResponse)
 async def analyze(video: UploadFile = File(...), exercise: str = Form(...)):
-    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
+    suffix = Path(video.filename or "upload.mp4").suffix or ".mp4"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
         tmp.write(await video.read())
         path = Path(tmp.name)
     try:
-        series = estimate_angles(path, exercise)
-        quality, issues = assess_quality(path, series)
+        start = time.perf_counter()
+        try:
+            result = analysis.analyze(pose.extract(path), exercise)
+        except ValueError as exc:  # unreadable / unsupported file -> ask for a retake
+            result = analysis.Analysis(quality_issues=[str(exc)])
+        log.info(
+            "analyzed %s (%s) in %.1fs: side=%s peak=%.1f reps=%d quality=%.2f issues=%s",
+            video.filename, exercise, time.perf_counter() - start, result.side,
+            result.peak_angle_deg, result.rep_count, result.quality_score, result.quality_issues,
+        )
         return AnalyzeResponse(
-            peak_angle_deg=round(float(series.max()), 1),
-            mean_angle_deg=round(float(series.mean()), 1),
-            rep_count=count_reps(series),
-            quality_score=quality,
-            quality_issues=issues,
-            angle_series=[round(float(x), 1) for x in series[::5]],
+            peak_angle_deg=result.peak_angle_deg,
+            mean_angle_deg=result.mean_angle_deg,
+            rep_count=result.rep_count,
+            quality_score=result.quality_score,
+            quality_issues=result.quality_issues,
+            angle_series=result.angle_series,
             model_version=MODEL_VERSION,
         )
     finally:
