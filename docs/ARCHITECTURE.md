@@ -35,7 +35,7 @@ interfaces 1–4 and the M2 "containerize each component" requirement.
 |---|---|---|
 | `frontend/` | Patient UI: dashboard, record, sessions, health check-ins | Working, talks to the real API |
 | `backend/` | API, persistence, orchestration, deterministic scoring, hard escalation rules | Working; 9 tests pass |
-| `services/cv-pipeline/` | Pose estimation, angle extraction, rep counting, quality gate | **Stub** returning deterministic synthetic angles — replace `estimate_angles()` / `assess_quality()` |
+| `services/cv-pipeline/` | Pose estimation, angle extraction, rep counting, quality gate | MediaPipe Pose Landmarker baseline (flexion, abduction, scaption); external rotation pending. See `docs/cv/README.md` |
 | `services/agent/` | RAG retrieval, recommendation drafting, LLM-side escalation | Gemini (Vertex AI) agent loop with verifier + `gemini-embedding-001` retrieval; template fallback when GCP is not configured |
 | `db` | Relational data + vector store | pgvector image, schema created on backend startup |
 
@@ -147,7 +147,7 @@ ArcTrac/
 | Data/version tracking | `data/` layout + DVC note; `model_version` field returned by CV and agent and stored in `session_metrics.raw` |
 | RAG: collection, chunking, vector DB | `services/agent/app/rag.py` (chunk + embed + retrieve), `ingest.py`, `literature_chunks` table |
 | One documented retrieval flow | `make ingest` then `POST /recommend` → citations in the response (document with sample input/output in the README) |
-| Vision: ingestion/preprocessing + baseline model | `services/cv-pipeline` — swap stub for MediaPipe/RTMPose baseline |
+| Vision: ingestion/preprocessing + baseline model | `services/cv-pipeline`: frame sampling + MediaPipe Pose baseline; `docs/cv/README.md` |
 | App skeleton with UI ↔ backend interaction | `frontend/` against `backend/` end-to-end |
 
 ## 8. Roadmap by milestone

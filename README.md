@@ -68,10 +68,22 @@ make ingest                 # = docker compose exec agent   uv run --no-sync pyt
 | Agent | http://localhost:8002/health | `{"status":"ok","service":"agent", ...}` |
 | Postgres | `localhost:5432` | user/password/db: `arctrac` / `arctrac` / `arctrac` |
 
-Then try the full flow: open the frontend → **Record** → pick an exercise →
-upload any video file larger than 1 KB → watch the session go
-`queued → processing → complete` and the recommendation appear. Add a health
-check-in with pain ≥ 7 first to see the escalation path.
+Then try the full flow: open the frontend → **Record** → pick flexion,
+abduction or scaption → upload a short video of yourself doing a few reps
+(whole upper body in frame) → watch the session go
+`queued → processing → complete` and the recommendation appear. A video with
+no person in it, or a very short one, goes to `needs_retake` with the reason.
+Add a health check-in with pain ≥ 7 first to see the escalation path.
+
+### CV pipeline (pose estimation)
+
+`services/cv-pipeline` runs [MediaPipe Pose Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker)
+on every upload: frames sampled at ~15 fps → 33 body landmarks per frame →
+shoulder elevation angle (shoulder → hip vs. shoulder → elbow) for the arm that
+moves most → smoothed series, peak, mean and rep count → quality gate (length,
+person visible, joints visible, enough movement). External rotation is not
+supported yet and returns a retake message. Design, parameters and model
+versions: [`docs/cv/README.md`](docs/cv/README.md).
 
 ### Enabling Gemini (agent service)
 
