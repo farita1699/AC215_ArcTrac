@@ -17,3 +17,8 @@ def test_diversify_drops_neighbouring_chunks_of_same_source():
 
 def test_diversify_returns_fewer_when_candidates_run_out():
     assert len(diversify([row("a", 1), row("a", 2)], k=3)) == 1
+
+
+def test_diversify_caps_chunks_per_source():
+    rows = [row("burns", 1), row("burns", 5), row("burns", 9), row("burns", 13), row("correia", 2)]
+    assert [r["source_id"] for r in diversify(rows, k=5)] == ["burns", "burns", "correia"]

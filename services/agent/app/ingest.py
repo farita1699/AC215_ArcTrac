@@ -1,33 +1,41 @@
-"""Ingest literature (markdown and PDF) into pgvector.
-
-    uv run python -m app.ingest /data/literature
+"""Parsing and chunking for literature sources (markdown and PDF). Pure
+functions: no database access. Writing to the database is the job of
+app/sync.py, which calls these to build chunks.
 
 Markdown files may start with a header block of `key: value` lines
 (protocol_phase, intervention_type, evidence_level, year, title, source_id)
-followed by a blank line and the body.
+followed by a blank line and the body. Chunks never cross a heading and their
+`section` is the heading path ("Results > Age").
 
 PDFs take their metadata from `sources.csv` in the same folder (one row per
 file, same keys plus `file`). Text is extracted page by page, the reference
-list and running headers/footers are dropped, and sentences are packed into
-chunks of <= MAX_CHARS that overlap by ~OVERLAP_CHARS. Each chunk's `section` is
-its page ("p. 6") so citations point somewhere a reader can check. See
-data/literature/README.md."""
+list and running headers/footers are dropped, and each chunk's `section` is its
+page ("p. 6"). Protocols (evidence_level=protocol) are bullet lists of short,
+unrelated rules, so they get smaller chunks (PROTOCOL_MAX_CHARS) to keep a rule
+like "call your physician if you develop a fever" from drowning in its page.
+
+Both formats pack whole sentences into chunks of <= MAX_CHARS that overlap by
+~OVERLAP_CHARS.
+
+CHUNKER_VERSION is part of every source's sync fingerprint: bump it whenever a
+change here alters chunk output, and the next sync rebuilds every source."""
 
 import csv
 import logging
-from collections import Counter
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
-from sqlalchemy import text
+from app.rag import Chunk
 
-from app.rag import Chunk, chunk_markdown, embed, embedder, engine
-
+CHUNKER_VERSION = "2026-10-12.1"
 CATALOG = "sources.csv"
 MAX_CHARS = 1200
+PROTOCOL_MAX_CHARS = 500
 OVERLAP_CHARS = 150  # tail of each chunk repeated at the start of the next
-MIN_CHARS = 80  # drops fragments like "Table 3." or stray captions
+MIN_CHARS = 80  # PDF: drops fragments like "Table 3." or stray captions
+MD_MIN_CHARS = 30  # markdown has no such fragments; keep short sections (a one-line conclusion)
 # Running headers/footers: lines in the top/bottom EDGE_LINES of a page that recur
 # (digits ignored, so page numbers match) on at least this share of pages.
 EDGE_LINES = 3
@@ -35,6 +43,7 @@ REPEAT_SHARE = 0.4
 # A line that is only "References" (any case) starts the bibliography.
 REFERENCES_RE = re.compile(r"^\s*(references|reference list|bibliography)\s*$", re.I | re.M)
 SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 
 logging.getLogger("pypdf").setLevel(logging.ERROR)  # font-encoding warnings are noise
 
@@ -109,14 +118,14 @@ def pdf_pages(path: Path) -> list[str]:
     return [clean_page(p) for p in strip_repeated_lines(raw_pages)]
 
 
-def sentences(page: str) -> list[str]:
+def sentences(body: str, max_chars: int = MAX_CHARS) -> list[str]:
     """Sentences, with period-less runs (tables, bullet lists) cut at word
-    boundaries so no piece exceeds MAX_CHARS."""
+    boundaries so no piece exceeds max_chars."""
     out = []
-    for s in SENTENCE_RE.split(page):
-        while len(s) > MAX_CHARS:
-            cut = s.rfind(" ", 0, MAX_CHARS)
-            cut = cut if cut > 0 else MAX_CHARS
+    for s in SENTENCE_RE.split(body):
+        while len(s) > max_chars:
+            cut = s.rfind(" ", 0, max_chars)
+            cut = cut if cut > 0 else max_chars
             out.append(s[:cut])
             s = s[cut:].lstrip()
         out.append(s)
@@ -127,106 +136,94 @@ def _joined_len(parts: list[str]) -> int:
     return sum(map(len, parts)) + max(len(parts) - 1, 0)
 
 
-def overlap_tail(parts: list[str]) -> list[str]:
-    """Last sentences of a chunk totalling <= OVERLAP_CHARS; if the final sentence
-    alone is longer, its last OVERLAP_CHARS starting at a word boundary."""
+def overlap_tail(parts: list[str], overlap: int = OVERLAP_CHARS) -> list[str]:
+    """Last sentences of a chunk totalling <= overlap chars; if the final sentence
+    alone is longer, its last `overlap` chars starting at a word boundary."""
     tail: list[str] = []
     for s in reversed(parts):
-        if _joined_len([s, *tail]) > OVERLAP_CHARS:
+        if _joined_len([s, *tail]) > overlap:
             break
         tail.insert(0, s)
     if not tail and parts:
-        piece = parts[-1][-OVERLAP_CHARS:]
+        piece = parts[-1][-overlap:]
         tail = [piece[piece.find(" ") + 1:]]
     return tail
 
 
-def chunk_pdf(source_id: str, title: str, pages: list[str]) -> list[Chunk]:
-    """Sentence-packed chunks of up to MAX_CHARS that never cross a page; each
-    chunk starts with the last ~OVERLAP_CHARS of the previous one on that page,
-    so a recommendation split at a boundary is still whole in one chunk."""
+def pack(
+    source_id: str,
+    title: str,
+    units: list[tuple[str | None, str]],
+    max_chars: int = MAX_CHARS,
+    min_chars: int = MIN_CHARS,
+) -> list[Chunk]:
+    """Sentence-packed chunks of up to max_chars. `units` are (section, text)
+    blocks a chunk never crosses (a PDF page, a markdown section). Each chunk
+    starts with the tail of the previous one in the same unit, so a
+    recommendation split at a boundary is still whole in one chunk."""
+    overlap = min(OVERLAP_CHARS, max_chars // 4)
     chunks: list[Chunk] = []
 
-    def flush(parts: list[str], page_no: int) -> None:
+    def flush(parts: list[str], section: str | None) -> None:
         body = " ".join(parts).strip()
-        if len(body) >= MIN_CHARS:
-            chunks.append(Chunk(source_id, title, f"p. {page_no}", body, len(chunks)))
+        if len(body) >= min_chars:
+            chunks.append(Chunk(source_id, title, section, body, len(chunks)))
 
-    for page_no, page in enumerate(pages, start=1):
+    for section, body in units:
         parts: list[str] = []
         fresh = 0  # sentences not already emitted in the previous chunk
-        for sentence in sentences(page):
-            if fresh and _joined_len([*parts, sentence]) > MAX_CHARS:
-                flush(parts, page_no)
-                parts, fresh = overlap_tail(parts), 0
-            if _joined_len([*parts, sentence]) > MAX_CHARS:
+        for sentence in sentences(body, max_chars):
+            if fresh and _joined_len([*parts, sentence]) > max_chars:
+                flush(parts, section)
+                parts, fresh = overlap_tail(parts, overlap), 0
+            if _joined_len([*parts, sentence]) > max_chars:
                 parts = []  # overlap does not fit next to this long sentence
             parts.append(sentence)
             fresh += 1
         if fresh:
-            flush(parts, page_no)
+            flush(parts, section)
     return chunks
 
 
-def store(meta: dict, chunks: list[Chunk]) -> int:
-    # Embed title + text so short chunks still carry their document's topic.
-    vecs = embed([f"{c.title}\n{c.text}" for c in chunks])
-    with engine().begin() as conn:  # one transaction per source: a failure keeps earlier ones
-        conn.execute(
-            text("DELETE FROM literature_chunks WHERE source_id = :s"), {"s": meta["source_id"]}
-        )
-        for c, v in zip(chunks, vecs):
-            conn.execute(
-                text(
-                    """INSERT INTO literature_chunks
-                       (source_id, title, section, protocol_phase, intervention_type,
-                        evidence_level, year, chunk_index, text, embedding)
-                       VALUES (:source_id, :title, :section, :phase, :itype,
-                               :elevel, :year, :idx, :text, CAST(:emb AS vector))"""
-                ),
-                {
-                    "source_id": c.source_id,
-                    "title": c.title,
-                    "section": c.section,
-                    "phase": meta.get("protocol_phase") or None,
-                    "itype": meta.get("intervention_type") or None,
-                    "elevel": meta.get("evidence_level") or None,
-                    "year": int(meta["year"]) if meta.get("year") else None,
-                    "idx": c.chunk_index,
-                    "text": c.text,
-                    "emb": str(v),
-                },
-            )
-    return len(chunks)
+def chunk_pdf(
+    source_id: str, title: str, pages: list[str], max_chars: int = MAX_CHARS
+) -> list[Chunk]:
+    return pack(source_id, title, [(f"p. {i}", p) for i, p in enumerate(pages, 1)], max_chars)
 
 
-def ingest_dir(folder: Path) -> int:
-    n = 0
-    for md in sorted(folder.glob("*.md")):
-        if md.name.lower() == "readme.md":
-            continue
-        meta, body = parse_markdown(md)
-        count = store(meta, chunk_markdown(meta["source_id"], meta["title"], body))
-        print(f"{md.name}: {count} chunks")
-        n += count
+def markdown_sections(md: str) -> list[tuple[str | None, str]]:
+    """(heading path, text) per section, e.g. ("Results > Age", "...")."""
+    units: list[tuple[str | None, str]] = []
+    path: list[tuple[int, str]] = []
+    buf: list[str] = []
 
-    catalog = load_catalog(folder)
-    for pdf in sorted(folder.glob("*.pdf")):
-        meta = catalog.get(pdf.name)
-        if meta is None:
-            print(f"SKIP {pdf.name}: no row in {CATALOG}")
-            continue
-        chunks = chunk_pdf(meta["source_id"], meta["title"], pdf_pages(pdf))
-        if not chunks:
-            print(f"SKIP {pdf.name}: no extractable text (scanned PDF?)")
-            continue
-        count = store(meta, chunks)
-        print(f"{pdf.name}: {count} chunks")
-        n += count
-    return n
+    def flush() -> None:
+        body = "\n".join(buf).strip()
+        if body:
+            section = " > ".join(t for _, t in path)[:200] or None
+            units.append((section, body))
+        buf.clear()
+
+    for line in md.splitlines():
+        m = HEADING_RE.match(line)
+        if m:
+            flush()
+            level = len(m.group(1))
+            path[:] = [(lv, t) for lv, t in path if lv < level] + [(level, m.group(2).strip())]
+        else:
+            buf.append(line)
+    flush()
+    return units
+
+
+def chunk_markdown(source_id: str, title: str, md: str) -> list[Chunk]:
+    return pack(source_id, title, markdown_sections(md), min_chars=MD_MIN_CHARS)
 
 
 if __name__ == "__main__":
-    folder = Path(sys.argv[1] if len(sys.argv) > 1 else "/data/literature")
-    print(f"embedder: {embedder()}")
-    print(f"ingested {ingest_dir(folder)} chunks from {folder}")
+    # Kept so old commands still work: the only way to write chunks is the sync,
+    # which cannot create duplicates.
+    from app.sync import main
+
+    print("app.ingest is now app.sync (incremental); running it.")
+    sys.exit(main(sys.argv[1:]))

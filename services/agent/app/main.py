@@ -23,12 +23,13 @@ suppress an escalation."""
 import json
 import logging
 import re
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from app import llm, rag
+from app import llm, rag, sync
 from app.verify import CITE_RE, verify
 
 TEMPLATE_VERSION = "template-0.1"
@@ -40,7 +41,18 @@ RETRIEVE_K = 5
 EXTRA_K = 3
 
 log = logging.getLogger(__name__)
-app = FastAPI(title="ArcTrac Agent", version="0.2.0")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Bring literature_chunks in line with data/literature in the background:
+    # the API serves immediately (from what is stored) while it runs.
+    sync.start_background_sync()
+    yield
+
+
+app = FastAPI(title="ArcTrac Agent", version="0.2.0", lifespan=lifespan)
 
 
 class RecommendRequest(BaseModel):
@@ -301,6 +313,9 @@ def health():
         "service": "agent",
         "model_version": f"{AGENT_VERSION}:{llm.GEMINI_MODEL}" if llm.enabled() else TEMPLATE_VERSION,
         "embedder": rag.embedder(),
+        "embedder_id": rag.embedder_id(),
+        "embedder_warning": rag.embedder_mismatch(),
+        "literature_sync": sync.status(),
     }
 
 

@@ -6,6 +6,7 @@ the existing `vector(384)` column) when GCP is configured, otherwise from a
 hashed bag-of-words fallback. Retrieval uses cosine distance via pgvector."""
 
 import hashlib
+import logging
 import os
 import re
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ from sqlalchemy import create_engine, text
 from app import llm
 
 EMBEDDING_DIM = 384
+log = logging.getLogger(__name__)
 DATABASE_URL = os.getenv(
     "ARCTRAC_DATABASE_URL", "postgresql+psycopg://arctrac:arctrac@localhost:5432/arctrac"
 )
@@ -42,35 +44,59 @@ class Chunk:
     year: int | None = None
 
 
-def chunk_markdown(source_id: str, title: str, md: str, max_chars: int = 1200) -> list[Chunk]:
-    """Split a markdown document by headings, then by paragraph windows."""
-    chunks: list[Chunk] = []
-    sections = re.split(r"\n(?=#{1,3} )", md)
-    idx = 0
-    for sec in sections:
-        lines = sec.strip().splitlines()
-        if not lines:
-            continue
-        heading = lines[0].lstrip("# ").strip() if lines[0].startswith("#") else None
-        body = "\n".join(lines[1:] if heading else lines)
-        buf = ""
-        for para in body.split("\n\n"):
-            if len(buf) + len(para) > max_chars and buf:
-                chunks.append(Chunk(source_id, title, heading, buf.strip(), idx))
-                idx += 1
-                buf = ""
-            buf += para + "\n\n"
-        if buf.strip():
-            chunks.append(Chunk(source_id, title, heading, buf.strip(), idx))
-            idx += 1
-    return chunks
-
-
 def embedder() -> str:
     """'vertex' (gemini-embedding-001) when GCP is configured, else 'hash'.
-    Documents and queries MUST use the same embedder: re-run `make ingest`
-    after switching, or retrieval silently returns unrelated chunks."""
+    Documents and queries MUST use the same embedder; the literature sync
+    rebuilds every source when embedder_id() changes."""
     return os.getenv("ARCTRAC_EMBEDDER") or ("vertex" if llm.enabled() else "hash")
+
+
+def embedder_id() -> str:
+    """Exact identity of the document embedder, stored with every synced source,
+    e.g. 'vertex:gemini-embedding-001:384' or 'hash:384'. Any change (provider,
+    model, dimension) makes the sync rebuild."""
+    if embedder() == "vertex":
+        return f"vertex:{llm.EMBEDDING_MODEL}:{EMBEDDING_DIM}"
+    return f"hash:{EMBEDDING_DIM}"
+
+
+def stored_embedders() -> set[str]:
+    """Embedders the stored chunks were built with (from the sync state table)."""
+    with engine().connect() as conn:
+        exists = conn.execute(text("SELECT to_regclass('public.literature_sources')")).scalar()
+        if not exists:
+            return set()
+        return set(conn.execute(text("SELECT DISTINCT embedder FROM literature_sources")).scalars())
+
+
+def embedder_mismatch() -> str | None:
+    """Message if queries would be embedded with a different model than the stored
+    chunks (retrieval would then return unrelated chunks without any error)."""
+    try:
+        stored = stored_embedders()
+    except Exception as exc:  # DB unavailable: retrieval reports its own error
+        log.debug("embedder check skipped: %s", exc)
+        return None
+    current = embedder_id()
+    if stored and stored != {current}:
+        return (
+            f"query embedder {current} differs from stored chunks {sorted(stored)}; "
+            "retrieval is unreliable until the literature sync rebuilds them"
+        )
+    return None
+
+
+_embedder_checked = False
+
+
+def check_embedder_consistency(force: bool = False) -> None:
+    """Log the mismatch warning once per process (again after each sync)."""
+    global _embedder_checked
+    if _embedder_checked and not force:
+        return
+    _embedder_checked = True
+    if msg := embedder_mismatch():
+        log.warning(msg)
 
 
 def embed(texts: list[str], task: str = "document") -> list[list[float]]:
@@ -95,18 +121,20 @@ def hash_embed(texts: list[str]) -> list[list[float]]:
     return out
 
 
-CANDIDATE_FACTOR = 3  # fetch k*3 nearest, then drop near-duplicates
+CANDIDATE_FACTOR = 4  # fetch k*4 nearest, then drop near-duplicates
+MAX_PER_SOURCE = 2  # so one long paper cannot fill every slot
 
 
-def diversify(rows: list[dict], k: int) -> list[dict]:
+def diversify(rows: list[dict], k: int, max_per_source: int = MAX_PER_SOURCE) -> list[dict]:
     """Keep the k best rows, skipping a chunk that neighbours (chunk_index ±1) an
-    already-kept chunk of the same source. Neighbours share ~150 chars of overlap
-    and usually the same passage, so they would crowd out other sources."""
+    already-kept chunk of the same source (neighbours share ~150 chars of overlap
+    and usually the same passage), and keeping at most `max_per_source` chunks
+    per source, so the agent sees several sources rather than one paper."""
     kept: list[dict] = []
     for r in rows:  # rows are ordered best-first
-        if any(
-            r["source_id"] == s["source_id"] and abs(r["chunk_index"] - s["chunk_index"]) <= 1
-            for s in kept
+        same = [s for s in kept if s["source_id"] == r["source_id"]]
+        if len(same) >= max_per_source or any(
+            abs(r["chunk_index"] - s["chunk_index"]) <= 1 for s in same
         ):
             continue
         kept.append(r)
@@ -116,6 +144,7 @@ def diversify(rows: list[dict], k: int) -> list[dict]:
 
 
 def retrieve(query: str, k: int = 5, protocol_phase: str | None = None) -> list[dict]:
+    check_embedder_consistency()
     qv = embed([query], task="query")[0]
     sql = """
         SELECT id, source_id, title, section, chunk_index, protocol_phase, evidence_level,
