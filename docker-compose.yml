@@ -68,6 +68,7 @@ services:
       ARCTRAC_GEMINI_MODEL: ${ARCTRAC_GEMINI_MODEL:-gemini-3.5-flash}
     volumes:
       - ./data/literature:/data/literature:ro
+      - ./data/eval:/data/eval:ro   # retrieval test questions (make eval)
       - ./secrets:/secrets:ro   # git-ignored; holds gcp-service-account.json
     ports:
       - "8002:8002"

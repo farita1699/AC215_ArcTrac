@@ -114,6 +114,26 @@ How a recommendation is produced (`services/agent/app/main.py`):
   used. A recommendation is always returned and never contains unverified
   numbers.
 
+### Retrieval evaluation
+
+`make eval` scores the RAG search on 28 labelled questions
+([`data/eval/`](data/eval/README.md)) and saves a report with two full
+query → retrieved-context examples to `docs/retrieval/eval_<embedder>.md`.
+Run it after `make ingest`, and again after switching embedders.
+
+Offline baseline ([`docs/retrieval/eval_hash.md`](docs/retrieval/eval_hash.md),
+hashed bag-of-words fallback, 564 chunks from 13 sources, top 5):
+
+| Questions | n | hit@1 | hit@5 | MRR |
+|---|---|---|---|---|
+| clinical wording | 16 | 0.44 | 0.94 | 0.64 |
+| patient wording | 12 | 0.08 | 0.50 | 0.23 |
+
+The fallback only matches shared words, so it does well when a question reuses
+the papers' vocabulary and misses half of the questions phrased the way a
+patient would. That gap is what the Gemini embeddings should close; the Gemini
+row will be added once GCP is set up.
+
 ### Everyday commands
 
 | Command | What it does |
@@ -122,6 +142,7 @@ How a recommendation is produced (`services/agent/app/main.py`):
 | `make logs` | Tail logs from all containers (`Ctrl+C` to stop tailing; containers keep running) |
 | `make down` | Stop the stack. Data in Postgres is kept. |
 | `make clean` | Stop the stack **and delete the database volume** — full reset. Re-run `make seed` / `make ingest` afterwards. |
+| `make eval` | Score retrieval on the labelled questions (after `make ingest`) |
 | `make test` | Backend + agent tests (no Docker or GCP needed; requires `uv`) |
 | `make lint` | Ruff (backend) + oxlint (frontend) |
 

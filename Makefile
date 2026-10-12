@@ -1,4 +1,4 @@
-.PHONY: up down logs seed ingest test lint dev-backend dev-frontend dev-cv dev-agent clean
+.PHONY: up down logs seed ingest eval test lint dev-backend dev-frontend dev-cv dev-agent clean
 
 # ---- one-command run ----------------------------------------------------------
 up:            ## build + start the whole stack
@@ -16,6 +16,13 @@ seed:          ## create the demo patient + plan (idempotent)
 
 ingest:        ## embed data/literature/*.md into pgvector
 	docker compose exec agent uv run --no-sync python -m app.ingest /data/literature
+
+eval:          ## score retrieval on data/eval questions -> docs/retrieval/eval_<embedder>.md
+	@mkdir -p docs/retrieval
+	@e=$$(docker compose exec -T agent uv run --no-sync python -c "from app.rag import embedder; print(embedder())"); \
+	docker compose exec -T agent uv run --no-sync python -m app.evaluate /data/eval/retrieval_questions.csv \
+		--examples q01,q15 > docs/retrieval/eval_$$e.md && \
+	sed -n '1,/^## Per question/p' docs/retrieval/eval_$$e.md && echo "full report: docs/retrieval/eval_$$e.md"
 
 # ---- tests --------------------------------------------------------------------
 test:          ## backend + agent tests (no docker or GCP needed)
