@@ -1,0 +1,377 @@
+[
+  {
+    "id": 1,
+    "exercise": "abduction",
+    "status": "complete",
+    "error_message": null,
+    "created_at": "2026-10-17T00:20:04.583653Z",
+    "metrics": {
+      "peak_angle_deg": 151.3,
+      "mean_angle_deg": 81.7,
+      "rep_count": 1,
+      "quality_score": 1.0,
+      "quality_passed": true,
+      "recovery_score": 73.0,
+      "raw": {
+        "quality_issues": [],
+        "cv_model_version": "pose_landmarker_full-v1+image-angles-0.2",
+        "red_flags": [
+          "peak ROM 151° exceeds protocol ceiling 110°"
+        ]
+      }
+    },
+    "recommendation": {
+      "summary": "Please contact your physical therapist before continuing.",
+      "body": "This session was flagged for clinician review: peak ROM 151° exceeds protocol ceiling 110°. No further exercise recommendation is given until your PT has reviewed it.",
+      "citations": [
+        {
+          "id": 336,
+          "source_id": "thigpen2016_asset",
+          "title": "The American Society of Shoulder and Elbow Therapists' consensus statement on rehabilitation following arthroscopic rotator cuff repair (J Shoulder Elbow Surg)",
+          "section": "p. 8"
+        },
+        {
+          "id": 1241,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 2"
+        },
+        {
+          "id": 1237,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 1"
+        },
+        {
+          "id": 332,
+          "source_id": "thigpen2016_asset",
+          "title": "The American Society of Shoulder and Elbow Therapists' consensus statement on rehabilitation following arthroscopic rotator cuff repair (J Shoulder Elbow Surg)",
+          "section": "p. 8"
+        },
+        {
+          "id": 221,
+          "source_id": "vandermeijden2012_ijspt",
+          "title": "Rehabilitation after arthroscopic rotator cuff repair: current concepts review and evidence-based guidelines (Int J Sports Phys Ther)",
+          "section": "p. 10"
+        }
+      ],
+      "escalate": true,
+      "escalation_reason": "peak ROM 151° exceeds protocol ceiling 110°",
+      "forwarded_to_pt_at": null,
+      "created_at": "2026-10-17T00:20:09.246466Z"
+    }
+  },
+  {
+    "id": 2,
+    "exercise": "abduction",
+    "status": "complete",
+    "error_message": null,
+    "created_at": "2026-10-17T00:20:05.443813Z",
+    "metrics": {
+      "peak_angle_deg": 97.7,
+      "mean_angle_deg": 48.1,
+      "rep_count": 1,
+      "quality_score": 1.0,
+      "quality_passed": true,
+      "recovery_score": 73.0,
+      "raw": {
+        "quality_issues": [],
+        "cv_model_version": "pose_landmarker_full-v1+image-angles-0.2",
+        "red_flags": [
+          "peak ROM dropped 54° vs recent average"
+        ]
+      }
+    },
+    "recommendation": {
+      "summary": "Please contact your physical therapist before continuing.",
+      "body": "This session was flagged for clinician review: peak ROM dropped 54° vs recent average. No further exercise recommendation is given until your PT has reviewed it.",
+      "citations": [
+        {
+          "id": 336,
+          "source_id": "thigpen2016_asset",
+          "title": "The American Society of Shoulder and Elbow Therapists' consensus statement on rehabilitation following arthroscopic rotator cuff repair (J Shoulder Elbow Surg)",
+          "section": "p. 8"
+        },
+        {
+          "id": 1580,
+          "source_id": "hao2025_early_exercise_immobilization",
+          "title": "Effects of early exercise and immobilization after arthroscopic rotator cuff repair surgery: a systematic review and meta-analysis of randomized controlled trials (BMC Musculoskeletal Disorders)",
+          "section": "Results > Range of motion > Shoulder abduction"
+        },
+        {
+          "id": 1237,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 1"
+        },
+        {
+          "id": 332,
+          "source_id": "thigpen2016_asset",
+          "title": "The American Society of Shoulder and Elbow Therapists' consensus statement on rehabilitation following arthroscopic rotator cuff repair (J Shoulder Elbow Surg)",
+          "section": "p. 8"
+        },
+        {
+          "id": 1241,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 2"
+        }
+      ],
+      "escalate": true,
+      "escalation_reason": "peak ROM dropped 54° vs recent average",
+      "forwarded_to_pt_at": null,
+      "created_at": "2026-10-17T00:20:19.652744Z"
+    }
+  },
+  {
+    "id": 3,
+    "exercise": "external_rotation",
+    "status": "needs_retake",
+    "error_message": null,
+    "created_at": "2026-10-17T00:20:06.200780Z",
+    "metrics": {
+      "peak_angle_deg": 0.0,
+      "mean_angle_deg": 0.0,
+      "rep_count": 0,
+      "quality_score": 0.0,
+      "quality_passed": false,
+      "recovery_score": null,
+      "raw": {
+        "quality_issues": [
+          "external rotation analysis is not available yet"
+        ],
+        "cv_model_version": "pose_landmarker_full-v1+image-angles-0.2",
+        "red_flags": []
+      }
+    },
+    "recommendation": null
+  },
+  {
+    "id": 4,
+    "exercise": "flexion",
+    "status": "complete",
+    "error_message": null,
+    "created_at": "2026-10-17T00:20:06.897386Z",
+    "metrics": {
+      "peak_angle_deg": 168.6,
+      "mean_angle_deg": 78.2,
+      "rep_count": 1,
+      "quality_score": 0.83,
+      "quality_passed": true,
+      "recovery_score": 73.0,
+      "raw": {
+        "quality_issues": [],
+        "cv_model_version": "pose_landmarker_full-v1+image-angles-0.2",
+        "red_flags": [
+          "peak ROM 169° exceeds protocol ceiling 140°"
+        ]
+      }
+    },
+    "recommendation": {
+      "summary": "Please contact your physical therapist before continuing.",
+      "body": "This session was flagged for clinician review: peak ROM 169° exceeds protocol ceiling 140°. No further exercise recommendation is given until your PT has reviewed it.",
+      "citations": [
+        {
+          "id": 1237,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 1"
+        },
+        {
+          "id": 332,
+          "source_id": "thigpen2016_asset",
+          "title": "The American Society of Shoulder and Elbow Therapists' consensus statement on rehabilitation following arthroscopic rotator cuff repair (J Shoulder Elbow Surg)",
+          "section": "p. 8"
+        },
+        {
+          "id": 1579,
+          "source_id": "hao2025_early_exercise_immobilization",
+          "title": "Effects of early exercise and immobilization after arthroscopic rotator cuff repair surgery: a systematic review and meta-analysis of randomized controlled trials (BMC Musculoskeletal Disorders)",
+          "section": "Results > Range of motion > Shoulder flexion"
+        },
+        {
+          "id": 1229,
+          "source_id": "norberg2023_massive_protocol",
+          "title": "Rehabilitation Protocol: Massive Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 1"
+        },
+        {
+          "id": 1241,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 2"
+        }
+      ],
+      "escalate": true,
+      "escalation_reason": "peak ROM 169° exceeds protocol ceiling 140°",
+      "forwarded_to_pt_at": null,
+      "created_at": "2026-10-17T00:20:32.909261Z"
+    }
+  },
+  {
+    "id": 5,
+    "exercise": "flexion",
+    "status": "complete",
+    "error_message": null,
+    "created_at": "2026-10-17T00:20:07.609028Z",
+    "metrics": {
+      "peak_angle_deg": 93.8,
+      "mean_angle_deg": 42.0,
+      "rep_count": 1,
+      "quality_score": 1.0,
+      "quality_passed": true,
+      "recovery_score": 57.7,
+      "raw": {
+        "quality_issues": [],
+        "cv_model_version": "pose_landmarker_full-v1+image-angles-0.2",
+        "red_flags": []
+      }
+    },
+    "recommendation": {
+      "summary": "You reached a peak angle of 93.8° against your 120° target and completed 1 repetition.",
+      "body": "In your session, you reached a peak angle of 93.8°, which is 26.2° below your 120° target, and completed 1 repetition. Great job starting your active-assisted range of motion exercises in Phase 2 [1237]. At 8 weeks post-op, your tendon is still healing, and repair strength is estimated to be only about 19% to 30% of normal at 6 weeks [332]. Because of this, moderate to large loads or repetitive activities are not recommended during this phase [332]. Keep working gently to gradually expand your range of motion [332].",
+      "citations": [
+        {
+          "id": 332,
+          "source_id": "thigpen2016_asset",
+          "title": "The American Society of Shoulder and Elbow Therapists' consensus statement on rehabilitation following arthroscopic rotator cuff repair (J Shoulder Elbow Surg)",
+          "section": "p. 8"
+        },
+        {
+          "id": 1237,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 1"
+        }
+      ],
+      "escalate": false,
+      "escalation_reason": null,
+      "forwarded_to_pt_at": null,
+      "created_at": "2026-10-17T00:20:12.052119Z"
+    }
+  },
+  {
+    "id": 6,
+    "exercise": "scaption",
+    "status": "complete",
+    "error_message": null,
+    "created_at": "2026-10-17T00:20:08.269552Z",
+    "metrics": {
+      "peak_angle_deg": 161.0,
+      "mean_angle_deg": 65.2,
+      "rep_count": 1,
+      "quality_score": 1.0,
+      "quality_passed": true,
+      "recovery_score": 73.0,
+      "raw": {
+        "quality_issues": [],
+        "cv_model_version": "pose_landmarker_full-v1+image-angles-0.2",
+        "red_flags": [
+          "peak ROM 161° exceeds protocol ceiling 120°"
+        ]
+      }
+    },
+    "recommendation": {
+      "summary": "Please contact your physical therapist before continuing.",
+      "body": "This session was flagged for clinician review: peak ROM 161° exceeds protocol ceiling 120°. No further exercise recommendation is given until your PT has reviewed it.",
+      "citations": [
+        {
+          "id": 1241,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 2"
+        },
+        {
+          "id": 1237,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 1"
+        },
+        {
+          "id": 221,
+          "source_id": "vandermeijden2012_ijspt",
+          "title": "Rehabilitation after arthroscopic rotator cuff repair: current concepts review and evidence-based guidelines (Int J Sports Phys Ther)",
+          "section": "p. 10"
+        },
+        {
+          "id": 218,
+          "source_id": "vandermeijden2012_ijspt",
+          "title": "Rehabilitation after arthroscopic rotator cuff repair: current concepts review and evidence-based guidelines (Int J Sports Phys Ther)",
+          "section": "p. 9"
+        },
+        {
+          "id": 336,
+          "source_id": "thigpen2016_asset",
+          "title": "The American Society of Shoulder and Elbow Therapists' consensus statement on rehabilitation following arthroscopic rotator cuff repair (J Shoulder Elbow Surg)",
+          "section": "p. 8"
+        }
+      ],
+      "escalate": true,
+      "escalation_reason": "peak ROM 161° exceeds protocol ceiling 120°",
+      "forwarded_to_pt_at": null,
+      "created_at": "2026-10-17T00:20:24.102925Z"
+    }
+  },
+  {
+    "id": 7,
+    "exercise": "scaption",
+    "status": "complete",
+    "error_message": null,
+    "created_at": "2026-10-17T00:20:08.916715Z",
+    "metrics": {
+      "peak_angle_deg": 106.8,
+      "mean_angle_deg": 49.3,
+      "rep_count": 1,
+      "quality_score": 1.0,
+      "quality_passed": true,
+      "recovery_score": 73.0,
+      "raw": {
+        "quality_issues": [],
+        "cv_model_version": "pose_landmarker_full-v1+image-angles-0.2",
+        "red_flags": [
+          "peak ROM dropped 54° vs recent average"
+        ]
+      }
+    },
+    "recommendation": {
+      "summary": "Please contact your physical therapist before continuing.",
+      "body": "This session was flagged for clinician review: peak ROM dropped 54° vs recent average. No further exercise recommendation is given until your PT has reviewed it.",
+      "citations": [
+        {
+          "id": 1241,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 2"
+        },
+        {
+          "id": 1237,
+          "source_id": "norberg2023_standard_protocol",
+          "title": "Rehabilitation Protocol: Standard Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 1"
+        },
+        {
+          "id": 1258,
+          "source_id": "mgh_large_massive_protocol",
+          "title": "Rehabilitation Protocol for Arthroscopic Rotator Cuff Repair - Large to Massive Tears (Massachusetts General Hospital)",
+          "section": "p. 2"
+        },
+        {
+          "id": 1229,
+          "source_id": "norberg2023_massive_protocol",
+          "title": "Rehabilitation Protocol: Massive Rotator Cuff Repair (Frank B. Norberg MD)",
+          "section": "p. 1"
+        },
+        {
+          "id": 70,
+          "source_id": "correia2022_digital_rct",
+          "title": "Digitally Assisted Versus Conventional Home-Based Rehabilitation After Arthroscopic Rotator Cuff Repair: A Randomized Controlled Trial (Am J Phys Med Rehabil)",
+          "section": "p. 9"
+        }
+      ],
+      "escalate": true,
+      "escalation_reason": "peak ROM dropped 54° vs recent average",
+      "forwarded_to_pt_at": null,
+      "created_at": "2026-10-17T00:20:27.538879Z"
+    }
+  }
+]
