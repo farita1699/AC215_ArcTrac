@@ -131,6 +131,28 @@ def test_upload_reads_recording_time_from_video_metadata(client, monkeypatch_mod
         assert p.days_ago is not None and p.is_recent is not None
 
 
+def test_delete_session_removes_rows_and_video(client):
+    from pathlib import Path
+
+    from app.models import Recommendation, SessionMetrics
+    from app.models import Session as SessionModel
+
+    sessions = client.get("/api/v1/sessions").json()
+    sid = next(s["id"] for s in sessions if s["status"] == "complete")
+    with dbmod.SessionLocal() as s:
+        video = Path(s.get(SessionModel, sid).video_path)
+    assert video.exists()
+
+    assert client.delete(f"/api/v1/sessions/{sid}").status_code == 204
+    assert client.get(f"/api/v1/sessions/{sid}").status_code == 404
+    assert not video.exists()
+    with dbmod.SessionLocal() as s:
+        assert s.query(SessionMetrics).filter_by(session_id=sid).first() is None
+        assert s.query(Recommendation).filter_by(session_id=sid).first() is None
+
+    assert client.delete("/api/v1/sessions/99999").status_code == 404
+
+
 def test_stale_history_does_not_trip_decline_flag_or_count_as_previous(client, monkeypatch_module):
     """A 54° drop vs a session recorded outside the recency window must neither
     raise the decline red flag nor be offered to the agent as 'recent'."""

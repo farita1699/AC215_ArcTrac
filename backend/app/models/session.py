@@ -34,9 +34,11 @@ class Session(Base):
     recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recorded_at_source: Mapped[str | None] = mapped_column(String(10))
 
-    metrics: Mapped["SessionMetrics | None"] = relationship(back_populates="session", uselist=False)
+    metrics: Mapped["SessionMetrics | None"] = relationship(
+        back_populates="session", uselist=False, cascade="all, delete-orphan"
+    )
     recommendation: Mapped["Recommendation | None"] = relationship(
-        back_populates="session", uselist=False
+        back_populates="session", uselist=False, cascade="all, delete-orphan"
     )
 
 

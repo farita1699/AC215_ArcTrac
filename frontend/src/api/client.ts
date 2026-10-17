@@ -21,6 +21,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(`${res.status}: ${detail}`)
   }
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
 
@@ -47,6 +48,7 @@ export const api = {
     return request<Session>('/sessions', { method: 'POST', body: form })
   },
   forward: (id: number) => request<Session>(`/sessions/${id}/forward`, { method: 'POST' }),
+  deleteSession: (id: number) => request<void>(`/sessions/${id}`, { method: 'DELETE' }),
 
   progress: (exercise?: Exercise) =>
     request<{ points: ProgressPoint[] }>(`/progress${exercise ? `?exercise=${exercise}` : ''}`),

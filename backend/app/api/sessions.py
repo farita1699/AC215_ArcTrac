@@ -3,7 +3,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import get_args
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Response,
+    UploadFile,
+)
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
@@ -87,6 +96,25 @@ def get_session(
     if sess is None or sess.patient_id != patient.id:
         raise HTTPException(404, "session not found")
     return sess
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+def delete_session(
+    session_id: int, patient: Patient = Depends(current_patient), db: DBSession = Depends(get_db)
+):
+    """Delete a session with its metrics, recommendation and stored video.
+    Deleting mid-processing is safe: the background task finds the row gone
+    (or fails its insert) and stops without effect."""
+    sess = db.get(Session, session_id)
+    if sess is None or sess.patient_id != patient.id:
+        raise HTTPException(404, "session not found")
+    try:
+        Path(sess.video_path).unlink(missing_ok=True)
+    except OSError:
+        pass  # a stale file is cleaned up later; the DB row must still go
+    db.delete(sess)  # metrics + recommendation cascade (models/session.py)
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.post("/sessions/{session_id}/forward", response_model=SessionOut)
