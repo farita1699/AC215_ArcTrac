@@ -32,6 +32,8 @@ services:
       ARCTRAC_AGENT_SERVICE_URL: http://agent:8002
       ARCTRAC_VIDEO_DIR: /data/videos
       ARCTRAC_CORS_ORIGINS: '["http://localhost:3000","http://localhost:5173"]'
+      # Days within which a past session still counts as "recent" for progression.
+      ARCTRAC_RECENCY_WINDOW_DAYS: ${ARCTRAC_RECENCY_WINDOW_DAYS:-14}
     volumes:
       - videos:/data/videos
     ports:

@@ -28,6 +28,11 @@ class Session(Base):
     status: Mapped[SessionStatus] = mapped_column(Enum(SessionStatus), default=SessionStatus.queued)
     error_message: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When the exercise was recorded, per the video file's embedded metadata when
+    # plausible (source "metadata"), else the upload time (source "upload").
+    # created_at stays the untouched audit record. See services/video_meta.py.
+    recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recorded_at_source: Mapped[str | None] = mapped_column(String(10))
 
     metrics: Mapped["SessionMetrics | None"] = relationship(back_populates="session", uselist=False)
     recommendation: Mapped["Recommendation | None"] = relationship(

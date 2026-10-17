@@ -31,7 +31,14 @@ export default function SessionDetail() {
       <div className="flex items-center justify-between">
         <div>
           <Link to="/sessions" className="text-xs text-neutral-500 hover:underline">← Sessions</Link>
-          <h1 className="text-xl font-semibold">{exerciseLabel(s.exercise)} · {fmtDate(s.created_at)}</h1>
+          <h1 className="text-xl font-semibold">
+            {exerciseLabel(s.exercise)} · {fmtDate(s.recorded_at ?? s.created_at)}
+          </h1>
+          <p className="text-xs text-neutral-400">
+            {s.recorded_at_source === 'metadata'
+              ? 'Recorded time from the video file'
+              : 'Recorded time unavailable — using upload time'}
+          </p>
         </div>
         <StatusBadge status={s.status} />
       </div>

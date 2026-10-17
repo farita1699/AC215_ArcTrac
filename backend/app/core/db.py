@@ -28,6 +28,7 @@ def init_db() -> None:
         conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
     migrate_literature_chunks()
+    migrate_session_recorded_at()
 
 
 def migrate_literature_chunks() -> None:
@@ -54,6 +55,20 @@ def migrate_literature_chunks() -> None:
                 "CREATE UNIQUE INDEX uq_literature_chunks_source_chunk "
                 "ON literature_chunks (source_id, chunk_index)"
             )
+        )
+
+
+def migrate_session_recorded_at() -> None:
+    """Databases created before the video-timestamp feature lack the recording
+    time columns on sessions (create_all never alters existing tables).
+    Idempotent; existing rows keep NULL, which every reader treats as
+    "fall back to created_at"."""
+    with engine.begin() as conn:
+        conn.execute(
+            text("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS recorded_at TIMESTAMPTZ")
+        )
+        conn.execute(
+            text("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS recorded_at_source VARCHAR(10)")
         )
 
 

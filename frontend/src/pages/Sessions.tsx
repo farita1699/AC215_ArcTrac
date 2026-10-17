@@ -25,7 +25,14 @@ export default function Sessions() {
               {sessions.data.map((s) => (
                 <tr key={s.id}>
                   <td className="py-2">
-                    <Link to={`/sessions/${s.id}`} className="hover:underline">{fmtDate(s.created_at)}</Link>
+                    <Link to={`/sessions/${s.id}`} className="hover:underline">
+                      {fmtDate(s.recorded_at ?? s.created_at)}
+                    </Link>
+                    {s.recorded_at_source === 'metadata' && (
+                      <span className="ml-1 text-xs text-neutral-400" title="Recording time read from the video file">
+                        rec
+                      </span>
+                    )}
                   </td>
                   <td>{exerciseLabel(s.exercise)}</td>
                   <td><StatusBadge status={s.status} /></td>

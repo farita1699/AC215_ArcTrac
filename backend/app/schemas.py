@@ -73,6 +73,10 @@ class SessionOut(ORMModel):
     status: str
     error_message: str | None
     created_at: datetime
+    # When the exercise was recorded: video metadata when plausible, else the
+    # upload time. recorded_at_source says which ("metadata" | "upload").
+    recorded_at: datetime | None = None
+    recorded_at_source: str | None = None
     metrics: SessionMetricsOut | None = None
     recommendation: RecommendationOut | None = None
 
@@ -82,6 +86,8 @@ class SessionSummary(ORMModel):
     exercise: str
     status: str
     created_at: datetime
+    recorded_at: datetime | None = None
+    recorded_at_source: str | None = None
     recovery_score: float | None = None
 
 
@@ -91,6 +97,11 @@ class ProgressPoint(BaseModel):
     recorded_at: datetime
     peak_angle_deg: float
     recovery_score: float | None
+    # Recency relative to the session being processed; populated only on the
+    # agent payload (None on the public /progress API). The LLM may repeat
+    # days_ago verbatim, so it must be a plain number, never a date string.
+    days_ago: int | None = None
+    is_recent: bool | None = None
 
 
 class ProgressOut(BaseModel):
@@ -111,12 +122,25 @@ class CVAnalyzeResponse(BaseModel):
     model_version: str
 
 
+class SessionTiming(BaseModel):
+    """Provenance and recency of the session under review. Lives beside (not
+    inside) the CV metrics: the agent strips `current.raw`, and timing is
+    session provenance, not a CV output. All recency math happens backend-side
+    so the LLM only sees day counts it is allowed to repeat."""
+
+    recorded_at: datetime
+    recorded_at_source: str  # "metadata" (from the video file) | "upload"
+    recency_window_days: int
+    days_since_previous: int | None  # vs the latest in-window history point
+
+
 class AgentRecommendRequest(BaseModel):
     patient: PatientOut
     plan: ExercisePlanOut | None
     current: SessionMetricsOut
     history: list[ProgressPoint]
     health_updates: list[HealthUpdateOut]
+    timing: SessionTiming | None = None
 
 
 class AgentRecommendResponse(BaseModel):

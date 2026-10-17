@@ -50,8 +50,12 @@ def derived_numbers(patient_data: dict) -> set[float]:
     peak = cur.get("peak_angle_deg")
     reps = cur.get("rep_count")
     out: set[float] = set()
-    if peak is not None and history:
-        out.add(round(abs(peak - history[-1]["peak_angle_deg"])))
+    # "The previous session" is the latest in-window one (is_recent is set by the
+    # backend; absent on old payloads, where every point counts). With no recent
+    # history there is no legitimate trend delta, so none is allowed.
+    recent = [p for p in history if p.get("is_recent") is not False]
+    if peak is not None and recent:
+        out.add(round(abs(peak - recent[-1]["peak_angle_deg"])))
     if peak is not None and plan.get("target_rom_deg"):
         out.add(round(abs(plan["target_rom_deg"] - peak)))
     if reps is not None and plan.get("target_reps"):

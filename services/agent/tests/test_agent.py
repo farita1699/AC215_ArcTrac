@@ -16,7 +16,7 @@ CHUNK = {
 }
 
 
-def request(pain=2, notes=None, red_flags=None) -> RecommendRequest:
+def request(pain=2, notes=None, red_flags=None, history=None, timing=None) -> RecommendRequest:
     return RecommendRequest(
         patient={"id": 1, "display_name": "Demo", "medical_history": "8 weeks post-op"},
         plan={"id": 1, "exercise": "flexion", "phase": "phase_2", "target_rom_deg": 120,
@@ -24,11 +24,21 @@ def request(pain=2, notes=None, red_flags=None) -> RecommendRequest:
         current={"peak_angle_deg": 112.4, "mean_angle_deg": 60.0, "rep_count": 9,
                  "quality_score": 0.95, "quality_passed": True, "recovery_score": 92.6,
                  "raw": {"red_flags": red_flags or [], "angle_series": [1.0, 55.5, 99.9]}},
-        history=[{"session_id": 3, "exercise": "flexion", "recorded_at": "2026-10-01T10:00:00Z",
-                  "peak_angle_deg": 104.0, "recovery_score": 88.0}],
+        history=history if history is not None else [
+            {"session_id": 3, "exercise": "flexion", "recorded_at": "2026-10-01T10:00:00Z",
+             "peak_angle_deg": 104.0, "recovery_score": 88.0}],
         health_updates=[{"id": 1, "pain_score": pain, "notes": notes,
                          "recorded_at": "2026-10-10T09:00:00Z"}],
+        timing=timing,
     )
+
+
+OLD_POINT = {"session_id": 2, "exercise": "flexion", "recorded_at": "2026-08-01T10:00:00Z",
+             "peak_angle_deg": 104.0, "recovery_score": 80.0, "days_ago": 70, "is_recent": False}
+RECENT_POINT = {"session_id": 3, "exercise": "flexion", "recorded_at": "2026-10-11T10:00:00Z",
+                "peak_angle_deg": 104.0, "recovery_score": 88.0, "days_ago": 5, "is_recent": True}
+TIMING = {"recorded_at": "2026-10-16T09:00:00Z", "recorded_at_source": "metadata",
+          "recency_window_days": 14, "days_since_previous": 5}
 
 
 def good_draft(**kw) -> Draft:
@@ -183,3 +193,49 @@ def test_verifier_allows_rep_and_target_differences():
 
 def test_prompt_asks_to_lead_with_rom_against_target():
     assert "peak angle against the target angle" in main.SYSTEM_PROMPT
+
+
+# ---- recording time / recency ---------------------------------------------------
+
+def test_timing_reaches_the_llm():
+    d = data(request(timing=TIMING))
+    assert d["timing"]["days_since_previous"] == 5
+    assert d["timing"]["recorded_at_source"] == "metadata"
+
+
+def test_verifier_accepts_given_day_count_and_rejects_invented_one():
+    req = request(history=[RECENT_POINT], timing=TIMING)
+    d = good_draft(body="You reached 112° against your 120° target, 5 days after your last "
+                        "session. Guidelines aim for 140 degrees of flexion by week 12 [7].")
+    assert verify(d.summary, d.body, d.cited_chunk_ids, data(req), {7: CHUNK}) == []
+    d = good_draft(body="You reached 112° against your 120° target, 3 days after your last "
+                        "session. Guidelines aim for 140 degrees of flexion by week 12 [7].")
+    problems = verify(d.summary, d.body, d.cited_chunk_ids, data(req), {7: CHUNK})
+    assert any('number 3 in' in p for p in problems)
+
+
+def test_verifier_disallows_trend_delta_against_stale_history():
+    # 112.4 - 100 = 12 is a legitimate difference only vs a RECENT previous session.
+    stale = dict(OLD_POINT, peak_angle_deg=100.0)
+    d = good_draft(summary="Peak flexion 112°, up 12° from last time.")
+    req = request(history=[stale], timing=dict(TIMING, days_since_previous=None))
+    problems = verify(d.summary, d.body, d.cited_chunk_ids, data(req), {7: CHUNK})
+    assert any("number 12 in" in p for p in problems)
+    # ...and is allowed again once that same session is recent.
+    req = request(history=[dict(stale, is_recent=True, days_ago=5)], timing=TIMING)
+    assert verify(d.summary, d.body, d.cited_chunk_ids, data(req), {7: CHUNK}) == []
+
+
+def test_template_and_query_ignore_stale_history():
+    req = request(history=[OLD_POINT])
+    assert "since last session" not in main.build_query(req)
+    res = main.template_draft(req, [])
+    assert "first recent recording" in res.body and "less than your last session" not in res.body
+    req = request(history=[OLD_POINT, RECENT_POINT])
+    assert "improving" in main.build_query(req)  # 112.4 vs recent 104
+    assert "more than your last session" in main.template_draft(req, []).body
+
+
+def test_prompt_has_recency_rule():
+    assert "is_recent=false" in main.SYSTEM_PROMPT
+    assert "days_since_previous" in main.SYSTEM_PROMPT

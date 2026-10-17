@@ -61,6 +61,10 @@ class RecommendRequest(BaseModel):
     current: dict[str, Any]
     history: list[dict[str, Any]]
     health_updates: list[dict[str, Any]]
+    # Recording time + recency of the current session, precomputed by the
+    # backend (recorded_at, recorded_at_source, recency_window_days,
+    # days_since_previous). Optional: older backends don't send it.
+    timing: dict[str, Any] | None = None
 
 
 class RecommendResponse(BaseModel):
@@ -97,6 +101,13 @@ Rules:
 - Lead with range of motion, the main measure of recovery: state the peak angle against \
 the target angle (and the change from the previous session, if any) before mentioning \
 repetitions. The summary must include the peak angle and the target angle.
+- TIMING in PATIENT DATA says when this session was recorded and how old each history \
+entry is (days_ago). A history entry with is_recent=false is too old to show progression: \
+treat it as background only, and compare "the previous session" only against the most \
+recent entry with is_recent=true. If no history entry is recent, say this is the first \
+recent recording instead of claiming progress or decline.
+- When mentioning timing, use only the day counts given (days_ago, days_since_previous); \
+never compute or invent dates or durations yourself.
 - Use ONLY the numbers given in PATIENT DATA or in the SOURCES you cite. Never compute \
 new statistics except the difference from the previous session or from the target \
 (angle or repetitions). Never invent numbers.
@@ -126,6 +137,14 @@ def _words(s: str | None) -> str:
     return (s or "").replace("_", " ")
 
 
+def recent_history(req: RecommendRequest) -> list[dict[str, Any]]:
+    """History points that still count as current progression. The backend
+    marks each point with is_recent (recorded within the recency window of the
+    current session); a missing flag means a pre-timing backend, where every
+    point is treated as recent, as before."""
+    return [p for p in req.history if p.get("is_recent") is not False]
+
+
 def build_query(req: RecommendRequest) -> str:
     """Retrieval query from this patient's situation, in words (embeddings match
     concepts like "below target" far better than raw numbers)."""
@@ -141,8 +160,9 @@ def build_query(req: RecommendRequest) -> str:
     peak, target = cur.get("peak_angle_deg"), plan.get("target_rom_deg")
     if peak is not None and target:
         parts.append("range of motion below target" if peak < target else "range of motion goal reached, progression")
-    if req.history and peak is not None:
-        prev = req.history[-1]["peak_angle_deg"]
+    recent = recent_history(req)
+    if recent and peak is not None:
+        prev = recent[-1]["peak_angle_deg"]
         if peak < prev - 5:
             parts.append("range of motion decreased since last session")
         elif peak > prev + 5:
@@ -177,6 +197,7 @@ def patient_data(req: RecommendRequest) -> dict:
         "patient": {"medical_history": req.patient.get("medical_history")},
         "plan": req.plan,
         "current": cur,
+        "timing": req.timing,
         "history": req.history[-5:],
         "health_updates": [
             {"pain_score": u["pain_score"], "notes": u.get("notes"), "recorded_at": u.get("recorded_at")}
@@ -265,10 +286,13 @@ def template_draft(req: RecommendRequest, citations: list[dict]) -> RecommendRes
     score = cur.get("recovery_score")
 
     trend = ""
-    if req.history:
-        prev = req.history[-1]["peak_angle_deg"]
+    recent = recent_history(req)
+    if recent:
+        prev = recent[-1]["peak_angle_deg"]
         delta = peak - prev
         trend = f" That is {abs(delta):.0f}° {'more' if delta >= 0 else 'less'} than your last session ({prev:.0f}°)."
+    elif req.history:
+        trend = " This is your first recent recording of this exercise, so no trend is reported."
     target_txt = f" against a target of {target}°" if target else ""
     body = (
         f"Your peak {plan.get('exercise', 'shoulder')} range of motion this session was {peak:.0f}°"

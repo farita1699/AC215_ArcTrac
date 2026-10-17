@@ -48,12 +48,17 @@ export interface Recommendation {
   created_at: string
 }
 
+// When the exercise was recorded: 'metadata' = from the video file, 'upload' = upload time.
+export type RecordedAtSource = 'metadata' | 'upload'
+
 export interface Session {
   id: number
   exercise: Exercise
   status: SessionStatus
   error_message: string | null
   created_at: string
+  recorded_at: string | null
+  recorded_at_source: RecordedAtSource | null
   metrics: SessionMetrics | null
   recommendation: Recommendation | null
 }
@@ -63,6 +68,8 @@ export interface SessionSummary {
   exercise: Exercise
   status: SessionStatus
   created_at: string
+  recorded_at: string | null
+  recorded_at_source: RecordedAtSource | null
   recovery_score: number | null
 }
 

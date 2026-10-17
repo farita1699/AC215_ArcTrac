@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     # Quality gate: CV service returns quality_score in [0, 1].
     quality_threshold: float = 0.6
 
+    # Sessions recorded within this many days of the current one count as
+    # "recent": only they inform progression (trend wording, the decline red
+    # flag). Older sessions are still sent to the agent as historical context.
+    recency_window_days: int = 14
+
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 
 

@@ -7,9 +7,10 @@ forget). The function signature takes only a session id so it can be moved to a
 Celery/Cloud Tasks worker later without changing the API layer."""
 
 import logging
+from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.core.config import settings
@@ -30,6 +31,7 @@ from app.schemas import (
     PatientOut,
     ProgressPoint,
     SessionMetricsOut,
+    SessionTiming,
 )
 from app.services import clients
 from app.services.scoring import compute_recovery_score
@@ -73,7 +75,13 @@ def _process(db: DBSession, session_id: int) -> None:
         )
     )
     history = _history(db, sess.patient_id, sess.exercise, exclude=sess.id)
-    recent_peaks = [p.peak_angle_deg for p in history[-3:]]
+    # Recency is judged against when THIS session was recorded (video metadata
+    # when plausible, else upload time), so an old video uploaded today doesn't
+    # pretend to be current progress — and only recent sessions can trip the
+    # decline red flag or count as "the previous session".
+    current_time = _utc(sess.recorded_at or sess.created_at) or datetime.now(UTC)
+    _annotate_recency(history, now=current_time, window_days=settings.recency_window_days)
+    recent_peaks = [p.peak_angle_deg for p in history if p.is_recent][-3:]
     score = compute_recovery_score(
         peak_angle_deg=cv.peak_angle_deg,
         rep_count=cv.rep_count,
@@ -113,12 +121,19 @@ def _process(db: DBSession, session_id: int) -> None:
         .order_by(HealthUpdate.recorded_at.desc())
         .limit(5)
     ).all()
+    recent = [p for p in history if p.is_recent]
     req = AgentRecommendRequest(
         patient=PatientOut.model_validate(patient),
         plan=ExercisePlanOut.model_validate(plan) if plan else None,
         current=SessionMetricsOut.model_validate(metrics),
         history=history,
         health_updates=[HealthUpdateOut.model_validate(u) for u in updates],
+        timing=SessionTiming(
+            recorded_at=current_time,
+            recorded_at_source=sess.recorded_at_source or "upload",
+            recency_window_days=settings.recency_window_days,
+            days_since_previous=recent[-1].days_ago if recent else None,
+        ),
     )
     agent = clients.recommend(req)
 
@@ -145,6 +160,8 @@ def _process(db: DBSession, session_id: int) -> None:
 
 
 def _history(db: DBSession, patient_id: int, exercise: str, exclude: int) -> list[ProgressPoint]:
+    """Earlier quality-passed sessions of the same exercise, ordered by when
+    they were recorded (falling back to upload time for pre-feature rows)."""
     rows = db.execute(
         select(Session, SessionMetrics)
         .join(SessionMetrics, SessionMetrics.session_id == Session.id)
@@ -154,15 +171,30 @@ def _history(db: DBSession, patient_id: int, exercise: str, exclude: int) -> lis
             Session.id != exclude,
             SessionMetrics.quality_passed.is_(True),
         )
-        .order_by(Session.created_at)
+        .order_by(func.coalesce(Session.recorded_at, Session.created_at))
     ).all()
     return [
         ProgressPoint(
             session_id=s.id,
             exercise=s.exercise,
-            recorded_at=s.created_at,
+            recorded_at=s.recorded_at or s.created_at,
             peak_angle_deg=m.peak_angle_deg,
             recovery_score=m.recovery_score,
         )
         for s, m in rows
     ]
+
+
+def _utc(dt: datetime | None) -> datetime | None:
+    """SQLite (tests) returns naive datetimes; Postgres returns aware ones."""
+    return dt.replace(tzinfo=UTC) if dt is not None and dt.tzinfo is None else dt
+
+
+def _annotate_recency(history: list[ProgressPoint], now: datetime, window_days: int) -> None:
+    """Fill days_ago / is_recent on each history point, relative to `now` (the
+    current session's recording time). The agent gets these precomputed so the
+    LLM never does date math; only in-window points inform progression."""
+    for p in history:
+        days = (now - _utc(p.recorded_at)).days
+        p.days_ago = max(days, 0)
+        p.is_recent = days <= window_days

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import get_args
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
 from app.api.deps import current_patient
@@ -13,6 +13,7 @@ from app.core.db import get_db
 from app.models import Patient, Session, SessionMetrics, SessionStatus
 from app.schemas import Exercise, ProgressOut, ProgressPoint, SessionOut, SessionSummary
 from app.services.pipeline import process_session
+from app.services.video_meta import resolve_recorded_at
 
 router = APIRouter(tags=["sessions"])
 
@@ -40,7 +41,14 @@ async def create_session(
         while chunk := await video.read(1024 * 1024):
             f.write(chunk)
 
-    sess = Session(patient_id=patient.id, exercise=exercise, video_path=str(dest))
+    recorded_at, recorded_at_source = resolve_recorded_at(dest, datetime.now(UTC))
+    sess = Session(
+        patient_id=patient.id,
+        exercise=exercise,
+        video_path=str(dest),
+        recorded_at=recorded_at,
+        recorded_at_source=recorded_at_source,
+    )
     db.add(sess)
     db.commit()
     db.refresh(sess)
@@ -55,7 +63,7 @@ def list_sessions(patient: Patient = Depends(current_patient), db: DBSession = D
         select(Session, SessionMetrics)
         .outerjoin(SessionMetrics, SessionMetrics.session_id == Session.id)
         .where(Session.patient_id == patient.id)
-        .order_by(Session.created_at.desc())
+        .order_by(func.coalesce(Session.recorded_at, Session.created_at).desc())
     ).all()
     return [
         SessionSummary(
@@ -63,6 +71,8 @@ def list_sessions(patient: Patient = Depends(current_patient), db: DBSession = D
             exercise=s.exercise,
             status=s.status.value,
             created_at=s.created_at,
+            recorded_at=s.recorded_at,
+            recorded_at_source=s.recorded_at_source,
             recovery_score=m.recovery_score if m else None,
         )
         for s, m in rows
@@ -106,7 +116,7 @@ def progress(
         select(Session, SessionMetrics)
         .join(SessionMetrics, SessionMetrics.session_id == Session.id)
         .where(Session.patient_id == patient.id, SessionMetrics.quality_passed.is_(True))
-        .order_by(Session.created_at)
+        .order_by(func.coalesce(Session.recorded_at, Session.created_at))
     )
     if exercise:
         q = q.where(Session.exercise == exercise)
@@ -116,7 +126,7 @@ def progress(
             ProgressPoint(
                 session_id=s.id,
                 exercise=s.exercise,
-                recorded_at=s.created_at,
+                recorded_at=s.recorded_at or s.created_at,
                 peak_angle_deg=m.peak_angle_deg,
                 recovery_score=m.recovery_score,
             )
