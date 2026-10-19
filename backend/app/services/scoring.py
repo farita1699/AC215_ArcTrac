@@ -10,6 +10,8 @@ escalation regardless of what the LLM says."""
 
 from dataclasses import dataclass, field
 
+SCORING_VERSION = "recovery-1.0"
+
 
 @dataclass
 class ScoreResult:
