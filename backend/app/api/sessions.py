@@ -1,3 +1,5 @@
+import logging
+import smtplib
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
@@ -21,9 +23,11 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.models import Patient, Session, SessionMetrics, SessionStatus
 from app.schemas import Exercise, ProgressOut, ProgressPoint, SessionOut, SessionSummary
+from app.services import mailer
 from app.services.pipeline import process_session
 from app.services.video_meta import resolve_recorded_at
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["sessions"])
 
 VALID_EXERCISES = set(get_args(Exercise))
@@ -121,14 +125,41 @@ def delete_session(
 def forward_to_pt(
     session_id: int, patient: Patient = Depends(current_patient), db: DBSession = Depends(get_db)
 ):
-    """Forward the recommendation report to the patient's PT (proposal objective 7).
-    Milestone 2: marks the timestamp only. Later: email/PT portal delivery."""
-    sess = db.get(Session, session_id)
-    if sess is None or sess.patient_id != patient.id:
+    """Email the session report to the patient's PT (proposal objective 7) and
+    record when it was sent. The timestamp is only written after delivery
+    succeeds, so the button can be retried after an outage."""
+    # Serialize concurrent clicks across backend workers. The lock is released
+    # on commit (or by the request dependency on any error).
+    sess = db.scalar(
+        select(Session).where(Session.id == session_id, Session.patient_id == patient.id)
+        .with_for_update()
+    )
+    if sess is None:
         raise HTTPException(404, "session not found")
-    if sess.status != SessionStatus.complete or sess.recommendation is None:
+    if sess.status != SessionStatus.complete or sess.recommendation is None or sess.metrics is None:
         raise HTTPException(409, "session has no recommendation to forward")
+    # Older releases only stamped forwarded_to_pt_at without sending email.
+    # A stored SMTP receipt distinguishes an accepted report from that marker.
+    delivery = (sess.metrics.raw or {}).get("pt_delivery")
+    if sess.recommendation.forwarded_to_pt_at is not None and delivery:
+        return sess  # already sent; idempotent
+    if not patient.pt_email:
+        raise HTTPException(409, "no physical therapist email is on file for this patient")
+    try:
+        mailer.send_report(patient, sess)
+    except mailer.MailNotConfigured as exc:
+        raise HTTPException(503, f"email delivery is not configured: {exc}") from exc
+    except (smtplib.SMTPException, OSError) as exc:
+        log.exception("forwarding session %s to %s failed", sess.id, patient.pt_email)
+        raise HTTPException(502, "could not send the report; please retry later") from exc
     sess.recommendation.forwarded_to_pt_at = datetime.now(UTC)
+    sess.metrics.raw = {
+        **(sess.metrics.raw or {}),
+        "pt_delivery": {
+            "recipient": patient.pt_email,
+            "accepted_at": sess.recommendation.forwarded_to_pt_at.isoformat(),
+        },
+    }
     db.commit()
     db.refresh(sess)
     return sess

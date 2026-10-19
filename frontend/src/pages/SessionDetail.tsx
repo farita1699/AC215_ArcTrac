@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { Button, Card, Stat, StatusBadge, exerciseLabel, fmtDate } from '../components/ui'
+import PTContact from '../components/PTContact'
 
 export default function SessionDetail() {
   const id = Number(useParams().id)
   const qc = useQueryClient()
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me })
   const q = useQuery({
     queryKey: ['session', id],
     queryFn: () => api.session(id),
@@ -25,6 +27,7 @@ export default function SessionDetail() {
   const s = q.data
   const m = s.metrics
   const r = s.recommendation
+  const sent = !!r?.forwarded_to_pt_at && !!m?.raw.pt_delivery
 
   return (
     <div className="space-y-4">
@@ -94,13 +97,23 @@ export default function SessionDetail() {
             </div>
           )}
           <div className="mt-4 flex items-center gap-3">
-            <Button onClick={() => forward.mutate()} disabled={!!r.forwarded_to_pt_at || forward.isPending}>
-              {r.forwarded_to_pt_at ? 'Sent to your PT' : 'Send report to my PT'}
+            <Button onClick={() => forward.mutate()} disabled={sent || forward.isPending || !me.data?.pt_email}>
+              {sent ? 'Sent to your PT' : 'Send report to my PT'}
             </Button>
-            {r.forwarded_to_pt_at && <span className="text-xs text-neutral-500">{fmtDate(r.forwarded_to_pt_at)}</span>}
+            {sent && r.forwarded_to_pt_at && <span className="text-xs text-neutral-500">
+              Sent {m?.raw.pt_delivery?.recipient ? `to ${m.raw.pt_delivery.recipient} · ` : ''}{fmtDate(r.forwarded_to_pt_at)}
+            </span>}
+            {forward.isPending && <span className="text-xs text-neutral-500">Sending…</span>}
           </div>
+          {!sent && <p className="text-xs text-neutral-500 mt-2">
+            {me.data?.pt_email ? `Recipient: ${me.data.pt_email}` : 'Save your PT email below to send this report.'}
+          </p>}
+          {forward.isError && (
+            <p className="text-xs text-red-700 mt-2">Could not send: {(forward.error as Error).message}</p>
+          )}
         </Card>
       )}
+      {r && <PTContact />}
     </div>
   )
 }

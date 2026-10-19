@@ -33,6 +33,9 @@ const json = (body: unknown): RequestInit => ({
 
 export const api = {
   me: () => request<Patient>('/patients/me'),
+  updatePTContact: (pt_email: string | null) => request<Patient>('/patients/me/pt-contact', {
+    ...json({ pt_email }), method: 'PATCH',
+  }),
   plan: () => request<ExercisePlan[]>('/patients/me/plan'),
 
   healthUpdates: () => request<HealthUpdate[]>('/health-updates'),

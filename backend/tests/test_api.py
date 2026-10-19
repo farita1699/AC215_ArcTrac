@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.core import db as dbmod
 from app.main import app
-from app.models import ExercisePlan, LiteratureChunk, Patient
+from app.models import ExercisePlan, LiteratureChunk, Patient, Session
 
 
 def _init_sqlite():
@@ -91,7 +91,91 @@ def test_upload_runs_pipeline_with_stubbed_services(client, monkeypatch_module):
     assert s["recommendation"]["summary"] == "ok"
     # b"x" has no readable metadata -> recording time falls back to upload time.
     assert s["recorded_at_source"] == "upload" and s["recorded_at"]
+
+
+    import hashlib
+
+    from app.services.provenance import request_identity
+
+    provenance = s["metrics"]["raw"]["provenance"]
+    assert provenance["video"]["sha256"] == hashlib.sha256(b"x").hexdigest()
+    assert provenance["request_sha256"] == request_identity(provenance["request"])
+    assert provenance["request"]["plan"]["target_rom_deg"] == 120
+    assert s["metrics"]["raw"]["agent_model_version"] == "stub"
     assert client.get("/api/v1/progress").json()["points"][0]["session_id"] == sid
+
+
+def test_forward_emails_pt_and_stamps_once(client, monkeypatch_module):
+    from app.models import Patient
+    from app.services import mailer
+
+    sid = client.get("/api/v1/sessions").json()[0]["id"]
+
+    # No PT email on file -> 409, nothing sent.
+    r = client.post(f"/api/v1/sessions/{sid}/forward")
+    assert r.status_code == 409
+    with dbmod.SessionLocal() as s:
+        s.get(Patient, 1).pt_email = "pt@example.org"
+        s.commit()
+
+    # Mail not configured -> 503, timestamp still empty.
+    r = client.post(f"/api/v1/sessions/{sid}/forward")
+    assert r.status_code == 503
+    assert client.get(f"/api/v1/sessions/{sid}").json()["recommendation"]["forwarded_to_pt_at"] is None
+
+    sent = []
+    monkeypatch_module.setattr(mailer, "send", lambda report: sent.append(report))
+    monkeypatch_module.setattr(mailer.settings, "smtp_host", "fake")
+    r = client.post(f"/api/v1/sessions/{sid}/forward")
+    assert r.status_code == 200
+    stamp = r.json()["recommendation"]["forwarded_to_pt_at"]
+    assert stamp
+    assert len(sent) == 1 and sent[0].to == "pt@example.org" and "110" in sent[0].text
+
+    # Second click is idempotent: same timestamp, no second email.
+    assert client.post(f"/api/v1/sessions/{sid}/forward").json()["recommendation"]["forwarded_to_pt_at"] == stamp
+    assert len(sent) == 1
+
+
+def test_pt_contact_can_be_saved_and_cleared(client):
+    response = client.patch("/api/v1/patients/me/pt-contact",
+                            json={"pt_email": "  therapist@example.org  "})
+    assert response.status_code == 200
+    assert response.json()["pt_email"] == "therapist@example.org"
+    assert client.get("/api/v1/patients/me").json()["pt_email"] == "therapist@example.org"
+    for invalid in ("not-an-email", "a@example.org\r\nBcc: x@example.org", "a@b.org,c@d.org"):
+        assert client.patch("/api/v1/patients/me/pt-contact",
+                            json={"pt_email": invalid}).status_code == 422
+    assert client.patch("/api/v1/patients/me/pt-contact",
+                        json={"pt_email": None}).json()["pt_email"] is None
+
+
+def test_failed_email_can_be_retried(client, monkeypatch):
+    import smtplib
+
+    from app.models import Recommendation, Session, SessionMetrics, SessionStatus
+    from app.services import mailer
+
+    with dbmod.SessionLocal() as db:
+        db.get(Patient, 1).pt_email = "pt@example.org"
+        sess = Session(patient_id=1, exercise="flexion", video_path="test",
+                       status=SessionStatus.complete)
+        sess.metrics = SessionMetrics(peak_angle_deg=100, mean_angle_deg=80, rep_count=10,
+                                      quality_score=0.9, quality_passed=True, recovery_score=90)
+        sess.recommendation = Recommendation(summary="ok", body="report", citations=[])
+        db.add(sess)
+        db.commit()
+        sid = sess.id
+
+    def failure(*args):
+        raise smtplib.SMTPException("provider rejected secret internal details")
+
+    monkeypatch.setattr(mailer, "send_report", failure)
+    response = client.post(f"/api/v1/sessions/{sid}/forward")
+    assert response.status_code == 502
+    assert "secret" not in response.text
+    assert client.get(f"/api/v1/sessions/{sid}").json()["recommendation"]["forwarded_to_pt_at"] is None
+    monkeypatch.setattr(mailer, "send_report", lambda *args: None)
     assert client.post(f"/api/v1/sessions/{sid}/forward").json()["recommendation"]["forwarded_to_pt_at"]
 
 
@@ -188,3 +272,181 @@ def test_stale_history_does_not_trip_decline_flag_or_count_as_previous(client, m
     assert not sess["recommendation"]["escalate"]  # no "dropped vs recent average"
     assert captured["req"].timing.days_since_previous is None
     assert all(p.is_recent is False for p in captured["req"].history)
+
+
+def test_forward_rejects_missing_and_incomplete_sessions(client):
+    assert client.post("/api/v1/sessions/999999/forward").status_code == 404
+    with dbmod.SessionLocal() as db:
+        sess = Session(patient_id=1, exercise="flexion", video_path="test")
+        db.add(sess)
+        db.commit()
+        sid = sess.id
+    assert client.post(f"/api/v1/sessions/{sid}/forward").status_code == 409
+
+
+def test_hard_red_flag_overrides_agent_and_withholds_exercise_advice(client, monkeypatch):
+    from app.schemas import AgentRecommendResponse, CVAnalyzeResponse
+    from app.services import clients
+
+    monkeypatch.setattr(clients, "analyze_video", lambda *args: CVAnalyzeResponse(
+        peak_angle_deg=150, mean_angle_deg=80, rep_count=10,
+        quality_score=0.9, model_version="test-cv",
+    ))
+    monkeypatch.setattr(clients, "recommend", lambda *args: AgentRecommendResponse(
+        summary="Keep exercising", body="Increase repetitions", citations=[],
+        escalate=False, model_version="test-agent",
+    ))
+    response = client.post("/api/v1/sessions", data={"exercise": "flexion"},
+                           files={"video": ("a.mp4", b"hard-flag-video")})
+    result = client.get(f"/api/v1/sessions/{response.json()['id']}").json()
+    assert result["recommendation"]["escalate"]
+    assert "ceiling" in result["recommendation"]["escalation_reason"]
+    assert "Increase repetitions" not in result["recommendation"]["body"]
+
+
+def test_low_quality_video_has_provenance_but_no_recommendation(client, monkeypatch):
+    from app.schemas import CVAnalyzeResponse
+    from app.services import clients
+
+    monkeypatch.setattr(clients, "analyze_video", lambda *args: CVAnalyzeResponse(
+        peak_angle_deg=150, mean_angle_deg=80, rep_count=10,
+        quality_score=0.2, model_version="test-cv", quality_issues=["joints obscured"],
+    ))
+    def unexpected(*args):
+        raise AssertionError("Agent must not run on low quality recordings")
+    monkeypatch.setattr(clients, "recommend", unexpected)
+    response = client.post("/api/v1/sessions", data={"exercise": "flexion"},
+                           files={"video": ("a.mp4", b"blurry")})
+    result = client.get(f"/api/v1/sessions/{response.json()['id']}").json()
+    assert result["status"] == "needs_retake"
+    assert result["recommendation"] is None
+    assert result["metrics"]["recovery_score"] is None
+    assert result["metrics"]["raw"]["provenance"]["video"]["size_bytes"] == 6
+
+
+def test_analysis_excludes_later_sessions_and_checkins(client, monkeypatch, tmp_path):
+    from datetime import datetime
+
+    from app.models import HealthUpdate, SessionMetrics, SessionStatus
+    from app.schemas import AgentRecommendResponse, CVAnalyzeResponse
+    from app.services import clients
+    from app.services.pipeline import _process
+
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"fixture")
+    observed = []
+    monkeypatch.setattr(clients, "analyze_video", lambda *args: CVAnalyzeResponse(
+        peak_angle_deg=110, mean_angle_deg=80, rep_count=10,
+        quality_score=0.9, model_version="test-cv",
+    ))
+    def recommend(req):
+        observed.append(req)
+        return AgentRecommendResponse(summary="ok", body="ok", citations=[],
+                                      escalate=False, model_version="test-agent")
+    monkeypatch.setattr(clients, "recommend", recommend)
+    with dbmod.SessionLocal() as db:
+        patient = Patient(display_name="Snapshot patient")
+        db.add(patient)
+        db.flush()
+        for year, peak in ((2019, 100), (2021, 170)):
+            previous = Session(patient_id=patient.id, exercise="flexion", video_path="old",
+                               status=SessionStatus.complete, created_at=datetime(year, 1, 1))
+            previous.metrics = SessionMetrics(
+                peak_angle_deg=peak, mean_angle_deg=80, rep_count=10,
+                quality_score=0.9, quality_passed=True, recovery_score=90,
+            )
+            db.add(previous)
+        db.add_all([
+            HealthUpdate(patient_id=patient.id, pain_score=2, notes="mild stiffness",
+                         recorded_at=datetime(2019, 1, 1)),
+            HealthUpdate(patient_id=patient.id, pain_score=9, notes="future concern",
+                         recorded_at=datetime(2021, 1, 1)),
+        ])
+        current = Session(patient_id=patient.id, exercise="flexion", video_path=str(video),
+                          recorded_at=datetime(2020, 1, 1), recorded_at_source="metadata",
+                          created_at=datetime(2026, 1, 1))
+        db.add(current)
+        db.commit()
+        _process(db, current.id)
+        assert current.status == SessionStatus.complete
+        req = observed[0]
+        assert [p.peak_angle_deg for p in req.history] == [100]
+        assert [u.pain_score for u in req.health_updates] == [2]
+        assert req.timing.recorded_at_source == "metadata"
+        assert current.metrics.raw["provenance"]["recorded_at"].startswith("2020-01-01")
+        assert current.metrics.raw["provenance"]["request"]["health_updates"][0]["notes"] == "mild stiffness"
+
+
+def test_legacy_forward_timestamp_does_not_prevent_actual_email(client, monkeypatch):
+    from datetime import UTC, datetime
+
+    from app.models import Recommendation, SessionMetrics, SessionStatus
+    from app.services import mailer
+
+    sent = []
+    monkeypatch.setattr(mailer, "send_report", lambda patient, sess: sent.append(sess.id))
+    with dbmod.SessionLocal() as db:
+        db.get(Patient, 1).pt_email = "pt@example.org"
+        sess = Session(patient_id=1, exercise="flexion", video_path="legacy",
+                       status=SessionStatus.complete)
+        sess.metrics = SessionMetrics(peak_angle_deg=100, mean_angle_deg=80, rep_count=10,
+                                      quality_score=0.9, quality_passed=True, recovery_score=90)
+        sess.recommendation = Recommendation(summary="ok", body="report", citations=[],
+                                              forwarded_to_pt_at=datetime(2020, 1, 1, tzinfo=UTC))
+        db.add(sess)
+        db.commit()
+        sid = sess.id
+    response = client.post(f"/api/v1/sessions/{sid}/forward")
+    assert response.status_code == 200
+    assert sent == [sid]
+    assert response.json()["metrics"]["raw"]["pt_delivery"]["recipient"] == "pt@example.org"
+    assert client.post(f"/api/v1/sessions/{sid}/forward").status_code == 200
+    assert sent == [sid]
+
+
+def test_old_video_uses_recording_order_even_if_prior_video_uploaded_later(client, monkeypatch, tmp_path):
+    from datetime import datetime
+
+    from app.models import SessionMetrics, SessionStatus
+    from app.schemas import AgentRecommendResponse, CVAnalyzeResponse
+    from app.services import clients
+    from app.services.pipeline import _process
+
+    clip = tmp_path / "old-video.mp4"
+    clip.write_bytes(b"old clip")
+    observed = []
+    monkeypatch.setattr(clients, "analyze_video", lambda *args: CVAnalyzeResponse(
+        peak_angle_deg=110, mean_angle_deg=80, rep_count=10,
+        quality_score=0.9, model_version="test-cv",
+    ))
+    def recommend(req):
+        observed.append(req)
+        return AgentRecommendResponse(summary="ok", body="ok", citations=[],
+                                      escalate=False, model_version="test-agent")
+    monkeypatch.setattr(clients, "recommend", recommend)
+    with dbmod.SessionLocal() as db:
+        patient = Patient(display_name="Recording order patient")
+        db.add(patient)
+        db.flush()
+        future = Session(patient_id=patient.id, exercise="flexion", video_path="unused",
+                         status=SessionStatus.complete, recorded_at=datetime(2026, 1, 11))
+        future.metrics = SessionMetrics(peak_angle_deg=170, mean_angle_deg=80, rep_count=10,
+                                        quality_score=0.9, quality_passed=True, recovery_score=90)
+        db.add(future)
+        db.flush()
+        current = Session(patient_id=patient.id, exercise="flexion", video_path=str(clip),
+                          recorded_at=datetime(2026, 1, 10), recorded_at_source="metadata")
+        db.add(current)
+        db.flush()
+        prior = Session(patient_id=patient.id, exercise="flexion", video_path="unused",
+                        status=SessionStatus.complete, recorded_at=datetime(2026, 1, 8))
+        prior.metrics = SessionMetrics(peak_angle_deg=110, mean_angle_deg=80, rep_count=10,
+                                       quality_score=0.9, quality_passed=True, recovery_score=90)
+        db.add(prior)
+        db.commit()
+        assert prior.id > current.id
+        _process(db, current.id)
+        assert [p.session_id for p in observed[0].history] == [prior.id]
+        assert observed[0].timing.days_since_previous == 2
+        assert current.metrics.raw["red_flags"] == []
+        assert not current.recommendation.escalate
