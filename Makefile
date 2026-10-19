@@ -1,5 +1,27 @@
 .PHONY: up down logs seed ingest sync-literature eval test lint dev-backend dev-frontend dev-cv dev-agent clean
 
+DVC = uvx --from dvc==3.63.0 --with pathspec==0.12.1 dvc
+.PHONY: data-version data-check data-status data-add data-push data-pull
+
+data-version:  ## refresh the Git-managed corpus inventory and DVC dependency lock
+	$(DVC) repro version-corpus
+
+data-check:  ## fail if source/evaluation data differs from the committed inventory
+	python scripts/data_version.py --check
+
+data-status:
+	$(DVC) status
+
+data-add:  ## version a research dataset, e.g. make data-add DATA=data/raw/uiprmd
+	@test -n "$(DATA)" || (echo "Set DATA=data/raw/<dataset> or data/processed/<dataset>"; exit 1)
+	$(DVC) add "$(DATA)"
+
+data-push:
+	$(DVC) push
+
+data-pull:
+	$(DVC) pull
+
 # ---- one-command run ----------------------------------------------------------
 up:            ## build + start the whole stack
 	docker compose up --build -d

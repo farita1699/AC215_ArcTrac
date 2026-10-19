@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "data_version": "c30409b6114e33077d332ae5c1c26de64f154d553d22b4c170d04b584a6cb741",
+  "files": [
+    {
+      "path": "data/literature/A Comparison of Rehabilitation Methods.pdf",
+      "size_bytes": 537602,
+      "sha256": "08a8a008e2c097ec4a3fcba1f9bcef8c5879a873a2332e365075ea3b957273f7"
+    },
+    {
+      "path": "data/literature/Digitally Assisted Versus Conventional Home-Based Rehabilitation.pdf",
+      "size_bytes": 1070086,
+      "sha256": "b29afc1f36275569b0f5940dcebc286f0916df86746cbc878039c316f8c2a56a"
+    },
+    {
+      "path": "data/literature/EVALUATING CHANGE IN CLINICAL STATUS.pdf",
+      "size_bytes": 932817,
+      "sha256": "8a9c8f47e18048aeda5aec5f08305bff7397f02dc0118065728e73576654349f"
+    },
+    {
+      "path": "data/literature/Early versus delayed mobilization.pdf",
+      "size_bytes": 3384970,
+      "sha256": "46a99840e50e34104c97e4e33c44a569a86c02b3259903c3a23853ce73ab5507"
+    },
+    {
+      "path": "data/literature/Incidence and risk factors.pdf",
+      "size_bytes": 1157944,
+      "sha256": "1d0eda839328be3f3be31612061255dc873d74288bbc519957c74b51a5141c88"
+    },
+    {
+      "path": "data/literature/Norberg_Massive-Rotator-Cuff-Repair_2023-09.pdf",
+      "size_bytes": 99327,
+      "sha256": "b271a388d80e041b73163591b93203eb7ef7fa8289581c833872bc3343476347"
+    },
+    {
+      "path": "data/literature/Norberg_Standard-Rotator-Cuff-Repair_2023-09.pdf",
+      "size_bytes": 100679,
+      "sha256": "1582bcf5f2779fb2dca98d495e7d8f6c0b8bf90ded3d62aa70ea623c44fa4924"
+    },
+    {
+      "path": "data/literature/README.md",
+      "size_bytes": 3665,
+      "sha256": "77f11176bcbf84a670d70e5daf74b0ffdaae3b24f60d404147271176363e1a7d"
+    },
+    {
+      "path": "data/literature/REHABILITATION AFTER ARTHROSCOPIC ROTATOR CUFF REPAIR.pdf",
+      "size_bytes": 5964535,
+      "sha256": "25ea3475f90fcef23f7b539436dbb0c1e1d5a7b57c4ef246edbf0a72ee49ebb3"
+    },
+    {
+      "path": "data/literature/Rehabilitation protocol after arthroscopic rotator cuff repair.pdf",
+      "size_bytes": 1426611,
+      "sha256": "708bf3018fd57983eb5360a66c32b5baba773588d86af09bf3effad5151e28c8"
+    },
+    {
+      "path": "data/literature/Stiffness and arthroscopic rotator cuff repair.pdf",
+      "size_bytes": 703101,
+      "sha256": "744683bf12e478c96e4add4b7df307d48684d893f5bd905841383a57e7b6da70"
+    },
+    {
+      "path": "data/literature/The American Society of Shoulder and Elbow.pdf",
+      "size_bytes": 353817,
+      "sha256": "79e203e868f6d986ce038deaf4a4d3aed6c70d670fc6d9c0d95631e48c73f0c1"
+    },
+    {
+      "path": "data/literature/pmc/alizadehkhaiyat2015_er_emg.md",
+      "size_bytes": 33670,
+      "sha256": "ed452cec5725479a6dc05e77f28c95be73f45a1272edd6abda34676a68e71c0d"
+    },
+    {
+      "path": "data/literature/pmc/audige2015_complications.md",
+      "size_bytes": 30341,
+      "sha256": "f953baf5d07851fd98e1cd4ab18778b006251b9c6b67be1b58658e0ab301463e"
+    },
+    {
+      "path": "data/literature/pmc/bennell2010_manual_therapy_home_exercise.md",
+      "size_bytes": 43101,
+      "sha256": "88f4291391131d19787429c54c3970e5d9378615a0e865970e2cf23f2be5c032"
+    },
+    {
+      "path": "data/literature/pmc/berglund2018_comorbidity_recovery.md",
+      "size_bytes": 21817,
+      "sha256": "a2d0822ce132f9bcb1c0e3f1d8029b1076157901d60588083aaf703b13d7a58d"
+    },
+    {
+      "path": "data/literature/pmc/beshara2021_sensor_rom_reliability.md",
+      "size_bytes": 65187,
+      "sha256": "e33c674c73f0e0482427b18915f9aafdb14f1ffe7c70ecc59eb185412745525f"
+    },
+    {
+      "path": "data/literature/pmc/burns2021_adherence.md",
+      "size_bytes": 31656,
+      "sha256": "8116ec1bd51cdd9e49534d0c82b6a0b047f72abf0d9c8de0842cfb4f5b2b4c7b"
+    },
+    {
+      "path": "data/literature/pmc/gao2023_sling_vs_brace.md",
+      "size_bytes": 14504,
+      "sha256": "426efb17067a5f214c2fc1d8d8b82bcfe270adc3a321ebe49763efb8c3605431"
+    },
+    {
+      "path": "data/literature/pmc/griffith2021_return_to_sport.md",
+      "size_bytes": 31603,
+      "sha256": "fd9086fe09c3e7ff5bb071fa98cd7f1d6cb228d44efd2f639a7a4cf1cf853e8f"
+    },
+    {
+      "path": "data/literature/pmc/guo2022_tear_size_stiffness.md",
+      "size_bytes": 23508,
+      "sha256": "a57baddb1f4b3fa13ba59647023ebe3503f297c399b2bac7b6976dfb36471141"
+    },
+    {
+      "path": "data/literature/pmc/hao2025_early_exercise_immobilization.md",
+      "size_bytes": 24521,
+      "sha256": "ed98d900dbda6cf5c1f976b3d3c35563ebaf0cca30a834030ac4982c19c6bd20"
+    },
+    {
+      "path": "data/literature/pmc/hong2020_diabetes_retear.md",
+      "size_bytes": 14985,
+      "sha256": "a73dde49cebd34436286a62b99bb2337608ebd15abb559b23ae5ffe2afadc167"
+    },
+    {
+      "path": "data/literature/pmc/khazzam2020_age_retear.md",
+      "size_bytes": 18953,
+      "sha256": "25cd628a82ca29d12b7efed677abdab2b2a6a4f78bea48c6558f5ec7a3b5f380"
+    },
+    {
+      "path": "data/literature/pmc/kunze2020_sleep_quality.md",
+      "size_bytes": 17356,
+      "sha256": "7a72d31cbda3a5f61046a834322fd648d9818232b5393a9776dee0a24e449150"
+    },
+    {
+      "path": "data/literature/pmc/lee2025_markerless_rom.md",
+      "size_bytes": 40433,
+      "sha256": "6ccbd3e62417e5019d38fc12d156b610677f44317ac27b476e05a4007dc378ed"
+    },
+    {
+      "path": "data/literature/pmc/longo2019_sleep_disturbance.md",
+      "size_bytes": 21204,
+      "sha256": "c0f7eeebcebd1017f056489ae0c4dd324ec94a7c71ca1b1dd0f0549871c89104"
+    },
+    {
+      "path": "data/literature/pmc/longo2021_retear_rates.md",
+      "size_bytes": 31673,
+      "sha256": "710886ea0cd5b53783bbc8c5091c50582eb104085a5a0674c4f64b2f8b6acc17"
+    },
+    {
+      "path": "data/literature/pmc/smith2017_painful_exercise.md",
+      "size_bytes": 37482,
+      "sha256": "2cd66771106ad2e594ec8e352e9585d6775b481ae9e072ebbfb1e812eba78b02"
+    },
+    {
+      "path": "data/literature/pmc/tirefort2019_sling_vs_no_sling.md",
+      "size_bytes": 2621,
+      "sha256": "44686d37df99ae3b97e99056416265dd399ef723d958ca8837b70ec9368e0716"
+    },
+    {
+      "path": "data/literature/pmc/wylie2018_healing_rom_strength.md",
+      "size_bytes": 25989,
+      "sha256": "d5bad530dded96932a479eac82511f0cd4b5b622af195f59ed1fe69e16aa554b"
+    },
+    {
+      "path": "data/literature/pmc_sources.csv",
+      "size_bytes": 1468,
+      "sha256": "a2fd7e122033d96126cfaa162e53f29e65c3c36ea86acb7493c1fe3c7f3ad276"
+    },
+    {
+      "path": "data/literature/rehabilitation-protocol-for-rotator-cuff-tear-large-to-massive-tear.pdf",
+      "size_bytes": 318484,
+      "sha256": "1b1b6b996223844bef58b35d88e0d62f80c3bb325ade4ffd59432c0a2c4113b1"
+    },
+    {
+      "path": "data/literature/rotator-cuff-tendinopathy-diagnosis-nonsurgical-medical-care-and-rehabilitation-a-clinical.pdf",
+      "size_bytes": 885027,
+      "sha256": "0b2bca8bc3f4ca74f5cd179c7bc64a857224273c0d4ceb47ac0aae85b94d1ad1"
+    },
+    {
+      "path": "data/literature/sources.csv",
+      "size_bytes": 3355,
+      "sha256": "512ad5e368efb01371d233bf42f3b91d2cd4ecee8975b36bc505f9a24c43ac6b"
+    },
+    {
+      "path": "data/eval/README.md",
+      "size_bytes": 1864,
+      "sha256": "5f40cb675f63aa78fd623920de5ddbd44681c86fd60ec611dc316a32d1108b4a"
+    },
+    {
+      "path": "data/eval/retrieval_questions.csv",
+      "size_bytes": 7572,
+      "sha256": "b5191f1fd3305ba9a36415d25875c5a9a75259b88e70ab1bb351c0da68246ab8"
+    }
+  ]
+}
