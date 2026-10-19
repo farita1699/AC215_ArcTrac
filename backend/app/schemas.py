@@ -2,9 +2,10 @@
 types (frontend/src/api/types.ts) mirror — keep them in sync."""
 
 from datetime import datetime
+from email.headerregistry import Address
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Exercise = Literal["flexion", "abduction", "scaption", "external_rotation"]
 
@@ -21,6 +22,25 @@ class PatientOut(ORMModel):
     display_name: str
     medical_history: str | None
     pt_email: str | None
+
+
+class PTContactIn(BaseModel):
+    pt_email: str | None = Field(max_length=254)
+
+    @field_validator("pt_email")
+    @classmethod
+    def validate_email(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        value = value.strip()
+        try:
+            address = Address(addr_spec=value)
+        except (ValueError, IndexError) as exc:
+            raise ValueError("Enter a valid email address") from exc
+        if (not address.username or not address.domain or "." not in address.domain
+                or not value.isascii() or any(c.isspace() for c in value)):
+            raise ValueError("Enter a valid email address")
+        return address.addr_spec
 
 
 class HealthUpdateIn(BaseModel):
@@ -150,3 +170,4 @@ class AgentRecommendResponse(BaseModel):
     escalate: bool
     escalation_reason: str | None = None
     model_version: str
+    provenance: dict[str, Any] = Field(default_factory=dict)

@@ -34,7 +34,8 @@ from app.schemas import (
     SessionTiming,
 )
 from app.services import clients
-from app.services.scoring import compute_recovery_score
+from app.services.provenance import request_identity, video_identity
+from app.services.scoring import SCORING_VERSION, compute_recovery_score
 
 log = logging.getLogger(__name__)
 
@@ -63,6 +64,7 @@ def _process(db: DBSession, session_id: int) -> None:
     db.commit()
 
     # 1. Computer vision
+    video = video_identity(Path(sess.video_path))
     cv = clients.analyze_video(Path(sess.video_path), sess.exercise)
 
     # 2. Quality gate
@@ -74,7 +76,7 @@ def _process(db: DBSession, session_id: int) -> None:
             ExercisePlan.patient_id == sess.patient_id, ExercisePlan.exercise == sess.exercise
         )
     )
-    history = _history(db, sess.patient_id, sess.exercise, exclude=sess.id)
+    history = _history(db, sess)
     # Recency is judged against when THIS session was recorded (video metadata
     # when plausible, else upload time), so an old video uploaded today doesn't
     # pretend to be current progress — and only recent sessions can trip the
@@ -104,6 +106,15 @@ def _process(db: DBSession, session_id: int) -> None:
             "angle_series": cv.angle_series,
             "cv_model_version": cv.model_version,
             "red_flags": score.red_flags,
+            "provenance": {
+                "schema_version": 1,
+                "video": video,
+                "scoring_version": SCORING_VERSION,
+                "quality_threshold": settings.quality_threshold,
+                "recorded_at": current_time.isoformat(),
+                "recorded_at_source": sess.recorded_at_source or "upload",
+                "recency_window_days": settings.recency_window_days,
+            },
         },
     )
     db.add(metrics)
@@ -117,8 +128,11 @@ def _process(db: DBSession, session_id: int) -> None:
     patient = db.get(Patient, sess.patient_id)
     updates = db.scalars(
         select(HealthUpdate)
-        .where(HealthUpdate.patient_id == sess.patient_id)
-        .order_by(HealthUpdate.recorded_at.desc())
+        .where(
+            HealthUpdate.patient_id == sess.patient_id,
+            HealthUpdate.recorded_at <= current_time,
+        )
+        .order_by(HealthUpdate.recorded_at.desc(), HealthUpdate.id.desc())
         .limit(5)
     ).all()
     recent = [p for p in history if p.is_recent]
@@ -135,7 +149,20 @@ def _process(db: DBSession, session_id: int) -> None:
             days_since_previous=recent[-1].days_ago if recent else None,
         ),
     )
+    # Keep an exact request snapshot before adding response metadata. This
+    # captures the plan/check-ins/history used, even if they change later.
+    request_snapshot = req.model_dump(mode="json")
     agent = clients.recommend(req)
+    metrics.raw = {
+        **metrics.raw,
+        "agent_model_version": agent.model_version,
+        "provenance": {
+            **metrics.raw["provenance"],
+            "request": request_snapshot,
+            "request_sha256": request_identity(request_snapshot),
+            "agent": agent.provenance,
+        },
+    }
 
     # 5. Hard escalation override: deterministic red flags always win.
     escalate = agent.escalate or bool(score.red_flags)
@@ -144,6 +171,12 @@ def _process(db: DBSession, session_id: int) -> None:
         if part and part not in reasons:  # agent echoes our flags; don't repeat them
             reasons.append(part)
     reason = "; ".join(reasons) or None
+    if score.red_flags and not agent.escalate:
+        agent.summary = "Please contact your physical therapist before continuing."
+        agent.body = (
+            "This session requires clinician review: " + reason + ". "
+            "No further exercise recommendation is given until your PT has reviewed it."
+        )
 
     db.add(
         Recommendation(
@@ -159,19 +192,24 @@ def _process(db: DBSession, session_id: int) -> None:
     db.commit()
 
 
-def _history(db: DBSession, patient_id: int, exercise: str, exclude: int) -> list[ProgressPoint]:
-    """Earlier quality-passed sessions of the same exercise, ordered by when
-    they were recorded (falling back to upload time for pre-feature rows)."""
+def _history(db: DBSession, sess: Session) -> list[ProgressPoint]:
+    """Prior completed recordings, ordered by event time rather than upload id.
+
+    A historical video can be uploaded after a newer recording. Only videos
+    recorded before this session may contribute to its trend or red flags.
+    """
     rows = db.execute(
         select(Session, SessionMetrics)
         .join(SessionMetrics, SessionMetrics.session_id == Session.id)
         .where(
-            Session.patient_id == patient_id,
-            Session.exercise == exercise,
-            Session.id != exclude,
+            Session.patient_id == sess.patient_id,
+            Session.exercise == sess.exercise,
+            Session.id != sess.id,
+            func.coalesce(Session.recorded_at, Session.created_at) < (sess.recorded_at or sess.created_at),
+            Session.status == SessionStatus.complete,
             SessionMetrics.quality_passed.is_(True),
         )
-        .order_by(func.coalesce(Session.recorded_at, Session.created_at))
+        .order_by(func.coalesce(Session.recorded_at, Session.created_at), Session.id)
     ).all()
     return [
         ProgressPoint(
@@ -197,4 +235,7 @@ def _annotate_recency(history: list[ProgressPoint], now: datetime, window_days: 
     for p in history:
         days = (now - _utc(p.recorded_at)).days
         p.days_ago = max(days, 0)
-        p.is_recent = days <= window_days
+        # Keep the existing tolerance for a small clock skew, while excluding
+        # genuinely future points even when this helper is used independently.
+        age_seconds = (now - _utc(p.recorded_at)).total_seconds()
+        p.is_recent = -120 <= age_seconds <= window_days * 86400

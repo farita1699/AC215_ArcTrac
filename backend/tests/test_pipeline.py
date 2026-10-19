@@ -31,3 +31,9 @@ def test_utc_normalizes_only_naive():
     assert _utc(aware) is aware
     assert _utc(aware.replace(tzinfo=None)) == aware
     assert _utc(None) is None
+
+
+def test_future_sessions_cannot_be_marked_as_recent_history():
+    history = [point(-1), point(-10), point(14.01)]
+    _annotate_recency(history, now=NOW, window_days=14)
+    assert all(p.is_recent is False for p in history)

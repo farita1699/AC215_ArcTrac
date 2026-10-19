@@ -35,7 +35,12 @@ export interface SessionMetrics {
   quality_score: number
   quality_passed: boolean
   recovery_score: number | null
-  raw: { quality_issues?: string[]; angle_series?: number[]; red_flags?: string[] }
+  raw: {
+    quality_issues?: string[]
+    angle_series?: number[]
+    red_flags?: string[]
+    pt_delivery?: { recipient: string; accepted_at: string }
+  }
 }
 
 export interface Recommendation {

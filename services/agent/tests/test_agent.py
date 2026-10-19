@@ -148,9 +148,11 @@ def test_agent_can_escalate_from_patient_notes(gcp, monkeypatch):
         summary="Please contact your PT before your next session.",
         body="You mentioned new numbness in your hand, so please call your PT first [7].",
         escalate=True, escalation_reason="new numbness reported",
+        escalation_category="new_neurological_symptom",
+        escalation_evidence="new numbness in my hand",
     )])
     res = main.draft(request(notes="new numbness in my hand"))
-    assert res.escalate and res.escalation_reason == "new numbness reported"
+    assert res.escalate and "new numbness in my hand" in res.escalation_reason
 
 
 @pytest.mark.parametrize("kw", [{"pain": 8}, {"red_flags": ["peak ROM dropped 20° vs recent average"]}])
@@ -239,3 +241,83 @@ def test_template_and_query_ignore_stale_history():
 def test_prompt_has_recency_rule():
     assert "is_recent=false" in main.SYSTEM_PROMPT
     assert "days_since_previous" in main.SYSTEM_PROMPT
+
+
+@pytest.mark.parametrize("notes", [
+    "Mild soreness after exercise, unchanged.",
+    "No numbness or swelling.",
+    "The swelling from last week has resolved.",
+    None,
+])
+def test_ungrounded_llm_escalation_is_rejected_and_redrafted(gcp, monkeypatch, notes):
+    prompts = script(monkeypatch, [good_draft(
+        escalate=True, escalation_reason="below target could indicate a problem",
+        escalation_category="severe_or_worsening_pain",
+        escalation_evidence="severe pain",  # not actually reported
+    ), good_draft()])
+    result = main.draft(request(notes=notes))
+    assert not result.escalate
+    assert len(prompts) == 2
+    assert "exact quote" in prompts[1]
+
+
+def test_old_symptoms_are_not_presented_as_current(gcp, monkeypatch):
+    req = request(notes="Doing better, no symptoms now")
+    req.health_updates.append({"pain_score": 8, "notes": "new numbness last week"})
+    script(monkeypatch, [good_draft()])
+    result = main.draft(req)
+    assert not result.escalate
+    patient = main.patient_data(req)
+    assert patient["latest_health_update"]["pain_score"] == 2
+    assert "new numbness" not in str(patient)
+    assert patient["previous_health_updates_for_trend_only"][0]["pain_score"] == 8
+
+
+def test_escalation_cannot_be_grounded_in_literature_or_medical_history(gcp, monkeypatch):
+    req = request(notes="Mild stiffness")
+    req.patient["medical_history"] = "new numbness before surgery"
+    script(monkeypatch, [good_draft(
+        escalate=True, escalation_reason="numbness", escalation_category="new_neurological_symptom",
+        escalation_evidence="new numbness before surgery",
+    ), good_draft()])
+    assert not main.draft(req).escalate
+
+
+def test_escalation_withholds_model_exercise_advice(gcp, monkeypatch):
+    script(monkeypatch, [good_draft(
+        escalate=True, escalation_reason="new numbness", escalation_category="new_neurological_symptom",
+        escalation_evidence="new numbness", body="Continue exercising [7].",
+    )])
+    result = main.draft(request(notes="new numbness in my hand"))
+    assert result.escalate
+    assert "Continue exercising" not in result.body
+    assert result.provenance["escalation_evidence"] == "new numbness"
+
+
+def test_grounded_symptom_does_not_require_a_literature_citation(gcp, monkeypatch):
+    script(monkeypatch, [good_draft(
+        escalate=True, escalation_reason="new numbness", escalation_category="new_neurological_symptom",
+        escalation_evidence="new numbness", cited_chunk_ids=[], body="Call your PT.",
+    )])
+    assert main.draft(request(notes="new numbness in my hand")).escalate
+
+
+def test_report_keeps_the_actual_retrieved_evidence(gcp, monkeypatch):
+    script(monkeypatch, [good_draft()])
+    result = main.draft(request())
+    assert result.provenance["retrieved_chunks"][0]["text"] == CHUNK["text"]
+    assert len(result.provenance["evidence_sha256"]) == 64
+    assert len(result.citations[0]["content_sha256"]) == 64
+
+
+def test_hard_threshold_does_not_wait_for_retrieval(gcp, monkeypatch):
+    def unavailable(*args, **kwargs):
+        raise AssertionError("Must not retrieve when hard threshold is hit")
+    monkeypatch.setattr(main, "safe_retrieve", unavailable)
+    assert main.draft(request(pain=7)).escalate
+
+
+def test_prompt_distinguishes_negated_resolved_and_mild_symptoms():
+    for requirement in ("negated/resolved", "mild stable soreness", "not a red flag",
+                        "Do not invent", "latest_health_update"):
+        assert requirement in main.SYSTEM_PROMPT

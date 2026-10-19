@@ -4,7 +4,8 @@ name: arctrac
 #   frontend  http://localhost:3000   React SPA via nginx, proxies /api -> backend
 #   backend   http://localhost:8000   FastAPI (docs at /docs)
 #   cv        http://localhost:8001   pose estimation + quality gate (stub)
-#   agent     http://localhost:8002   RAG + recommendation (stub)
+#   agent     http://localhost:8002   RAG + recommendation
+#   mailpit   http://localhost:8025   local inbox for "Send report to my PT" emails
 #   db        localhost:5432          Postgres 16 + pgvector
 
 services:
@@ -34,6 +35,17 @@ services:
       ARCTRAC_CORS_ORIGINS: '["http://localhost:3000","http://localhost:5173"]'
       # Days within which a past session still counts as "recent" for progression.
       ARCTRAC_RECENCY_WINDOW_DAYS: ${ARCTRAC_RECENCY_WINDOW_DAYS:-14}
+
+
+      # "Send report to my PT" email. Defaults go to the local mailpit inbox
+      # (http://localhost:8025); override in .env for a real provider.
+      ARCTRAC_SMTP_HOST: ${ARCTRAC_SMTP_HOST:-mailpit}
+      ARCTRAC_SMTP_PORT: ${ARCTRAC_SMTP_PORT:-1025}
+      ARCTRAC_SMTP_USER: ${ARCTRAC_SMTP_USER:-}
+      ARCTRAC_SMTP_PASSWORD: ${ARCTRAC_SMTP_PASSWORD:-}
+      ARCTRAC_SMTP_STARTTLS: ${ARCTRAC_SMTP_STARTTLS:-false}
+      ARCTRAC_SMTP_SSL: ${ARCTRAC_SMTP_SSL:-false}
+      ARCTRAC_SMTP_FROM: ${ARCTRAC_SMTP_FROM:-ArcTrac <no-reply@arctrac.local>}
     volumes:
       - videos:/data/videos
     ports:
@@ -45,6 +57,15 @@ services:
         condition: service_started
       agent:
         condition: service_started
+      mailpit:
+        condition: service_started
+
+  mailpit:
+    # Local mail catcher: every PT report the backend sends lands in this inbox
+    # instead of a real mailbox. Web UI http://localhost:8025, SMTP :1025.
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
 
   cv:
     build: ./services/cv-pipeline

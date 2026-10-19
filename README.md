@@ -111,7 +111,7 @@ To switch on the Gemini agent (Vertex AI):
    ```
 
 5. `http://localhost:8002/health` should now show
-   `"model_version": "agent-0.2:gemini-3.5-flash"` and `"embedder": "vertex"`.
+   `"model_version": "agent-0.3:gemini-3.5-flash"` and `"embedder": "vertex"`.
 
 How a recommendation is produced (`services/agent/app/main.py`):
 
@@ -129,6 +129,46 @@ How a recommendation is produced (`services/agent/app/main.py`):
 - **Fall back.** If no draft passes, or GCP is unavailable, the template is
   used. A recommendation is always returned and never contains unverified
   numbers.
+
+### Red flags and PT reports
+
+The hard rules remain pain ≥ 7/10 on the latest check-in, ROM above the plan's
+ceiling, and a decline ≥ 15° against the average of up to three prior sessions.
+The LLM cannot override these. Prior sessions must be complete and pass the
+quality gate; check-ins added after a recording are excluded from its analysis.
+
+LLM symptom escalation requires a supported category and an exact quote from
+the latest check-in. The prompt distinguishes active new symptoms from negated,
+resolved or historical symptoms, stable mild soreness, and simply missing a
+target. An unsupported escalation is sent back for correction. Grounded symptom
+alerts use a fixed message withholding exercise advice, without requiring a
+literature citation for the patient's own words. The template also states the
+measured result without automatically declaring every session “on track.”
+
+Save your **PT email address** on **Health** or **Session Detail**, then click
+**Send report to my PT** on a completed session. The email contains the stored
+measurements, recommendation, escalation reasons, cited sources and medical
+history snapshot. Reports are sent only when you click the button.
+
+With the default Compose configuration, open **http://localhost:8025** to inspect
+the email in Mailpit. For an actual mailbox, configure `ARCTRAC_SMTP_*` in `.env`
+as shown in `.env.example`, then recreate the backend. Use STARTTLS for port 587,
+or `ARCTRAC_SMTP_SSL=true` for implicit TLS on port 465. The API records the
+timestamp and recipient only after SMTP accepts the message; failures leave it
+retryable. Concurrent clicks are serialized by a Postgres row lock. SMTP
+acceptance does not confirm inbox delivery; a process crash between acceptance
+and the database commit can still require checking for duplicate delivery.
+Older timestamp-only forwarding markers are not counted as SMTP delivery;
+those reports can be sent with the button after upgrading.
+
+### Data versioning
+
+`make data-version` updates the SHA-256 corpus manifest and DVC dependency lock;
+`make data-check` verifies that the inventory matches the literature/evaluation inputs.
+Large research datasets use `make data-add DATA=data/raw/<dataset>` and DVC
+push/pull after configuring a remote. Each new session also stores its video
+hash, input snapshot, model/policy versions and retrieved evidence. Setup and
+restore instructions: [`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md).
 
 ### Literature sync
 

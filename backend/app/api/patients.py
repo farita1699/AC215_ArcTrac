@@ -5,13 +5,25 @@ from sqlalchemy.orm import Session as DBSession
 from app.api.deps import current_patient
 from app.core.db import get_db
 from app.models import ExercisePlan, HealthUpdate, Patient
-from app.schemas import ExercisePlanOut, HealthUpdateIn, HealthUpdateOut, PatientOut
+from app.schemas import ExercisePlanOut, HealthUpdateIn, HealthUpdateOut, PatientOut, PTContactIn
 
 router = APIRouter(tags=["patients"])
 
 
 @router.get("/patients/me", response_model=PatientOut)
 def me(patient: Patient = Depends(current_patient)):
+    return patient
+
+
+@router.patch("/patients/me/pt-contact", response_model=PatientOut)
+def update_pt_contact(
+    body: PTContactIn,
+    patient: Patient = Depends(current_patient),
+    db: DBSession = Depends(get_db),
+):
+    patient.pt_email = body.pt_email
+    db.commit()
+    db.refresh(patient)
     return patient
 
 

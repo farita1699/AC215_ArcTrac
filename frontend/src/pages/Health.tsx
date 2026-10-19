@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { Button, Card, fmtDate } from '../components/ui'
+import PTContact from '../components/PTContact'
 
 export default function Health() {
   const [pain, setPain] = useState(2)
@@ -52,6 +53,7 @@ export default function Health() {
         </form>
       </Card>
 
+      <PTContact />
       <Card title="Previous check-ins">
         {updates.data?.length ? (
           <ul className="divide-y divide-neutral-100 text-sm">

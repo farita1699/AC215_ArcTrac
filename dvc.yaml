@@ -1,0 +1,10 @@
+stages:
+  version-corpus:
+    cmd: python scripts/data_version.py
+    deps:
+      - scripts/data_version.py
+      - data/literature
+      - data/eval
+    outs:
+      - data/version_manifest.json:
+          cache: false

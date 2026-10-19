@@ -36,5 +36,17 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 
+    # Outgoing mail for "Send report to my PT" (app/services/mailer.py). Empty
+    # host = forwarding disabled (the API returns 503). docker compose sets the
+    # host to the local `mailpit` catcher; see .env.example for real providers.
+    smtp_host: str = ""
+    smtp_port: int = 1025
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_starttls: bool = False
+    smtp_ssl: bool = False
+    smtp_from: str = "ArcTrac <no-reply@arctrac.local>"
+    smtp_timeout_s: float = 15.0
+
 
 settings = Settings()

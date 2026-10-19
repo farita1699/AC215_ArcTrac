@@ -64,8 +64,10 @@ objective 3): all state is in Postgres and the video volume.
       criterion: 100% of injected red flags caught)
    7. `status=complete`
 3. The frontend polls `GET /sessions/{id}` every 2 s until terminal.
-4. `POST /sessions/{id}/forward` stamps `forwarded_to_pt_at` (proposal
-   objective 7; delivery mechanism is a later milestone).
+4. `POST /sessions/{id}/forward` emails the stored report via SMTP, then records
+   `forwarded_to_pt_at` and the recipient after acceptance. Mailpit provides a
+   local inbox; `.env` configures a real provider. A Postgres row lock serializes
+   concurrent clicks. `PATCH /patients/me/pt-contact` saves the destination.
 
 `process_session` takes only an id so it can move to a Celery / Cloud Tasks
 worker later (proposal "task queue design") without changing the API.
@@ -92,6 +94,7 @@ once real data is in the DB.
 |---|---|---|
 | GET | `/api/v1/health` | liveness |
 | GET | `/api/v1/patients/me` | current (demo) patient |
+| PATCH | `/api/v1/patients/me/pt-contact` | save or clear the PT email |
 | GET | `/api/v1/patients/me/plan` | prescribed exercises |
 | GET / POST | `/api/v1/health-updates` | check-ins |
 | POST | `/api/v1/sessions` | upload video → 202 |
@@ -145,7 +148,7 @@ ArcTrac/
 |---|---|
 | Dockerfiles + `pyproject.toml` (uv) per container | `backend/`, `services/*/` |
 | One-command pipeline | `make up` / `docker compose up --build` |
-| Data/version tracking | `data/` layout + DVC note; `model_version` field returned by CV and agent and stored in `session_metrics.raw` |
+| Data/version tracking | DVC corpus stage + lock, SHA-256 inventory, large dataset pointers and per-session input/model/evidence snapshots; see `docs/DATA_VERSIONING.md` |
 | RAG: collection, chunking, vector DB | `ingest.py` (chunking), `sync.py` (incremental sync), `rag.py` (embed + retrieve), `literature_chunks` table |
 | One documented retrieval flow | literature sync (on agent start) then `POST /recommend` → citations in the response (document with sample input/output in the README) |
 | Vision: ingestion/preprocessing + baseline model | `services/cv-pipeline`: frame sampling + MediaPipe Pose baseline; `docs/cv/README.md` |
