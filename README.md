@@ -10,6 +10,73 @@ Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
+## Milestone 2 deliverables
+
+Where each required deliverable lives in this repository.
+
+### Virtual environment setup
+
+Everything runs in Docker containers on a local machine (setup:
+[Getting started](#getting-started-read-this-first)). Running instances —
+`docker compose ps` ([text output](docs/m2/running_instances.txt)) shows all six
+services up, and the app served by them:
+
+| | |
+|---|---|
+| ![Frontend dashboard](docs/m2/screenshots/frontend_dashboard.jpg) | ![Backend Swagger UI](docs/m2/screenshots/backend_swagger.jpg) |
+| Frontend (localhost:3000) | Backend API docs (localhost:8000/docs) |
+
+### End-to-end containerized pipeline
+
+- **Dockerfiles**: [`backend/`](backend/Dockerfile), [`frontend/`](frontend/Dockerfile),
+  [`services/cv-pipeline/`](services/cv-pipeline/Dockerfile), [`services/agent/`](services/agent/Dockerfile);
+  build + run instructions in [Getting started](#getting-started-read-this-first)
+  (one command: `docker compose up --build`).
+- **`pyproject.toml` (uv) per container**: [backend](backend/pyproject.toml),
+  [cv-pipeline](services/cv-pipeline/pyproject.toml), [agent](services/agent/pyproject.toml)
+  (frontend is Node: [`package.json`](frontend/package.json)).
+- **Compose + scripts**: [`docker-compose.yml`](docker-compose.yml), [`Makefile`](Makefile).
+- **Pipeline documentation**: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and this README.
+- **End-to-end evidence**: [`docs/m2/e2e_run_2026-10-16.md`](docs/m2/e2e_run_2026-10-16.md) —
+  7 team-recorded videos through upload → CV → scoring → agent, with logs,
+  per-session outputs ([raw JSON](docs/m2/e2e_sessions_2026-10-16.json)) and the
+  verified LLM recommendation.
+- **Data versioning**: [`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md) —
+  SHA-256 corpus manifest + DVC; every session stores its video hash, input
+  snapshot and model/policy versions.
+
+### RAG pipeline (LLM track)
+
+- **Containerized scripts** in [`services/agent/app/`](services/agent/app):
+  [`fetch_pmc.py`](services/agent/app/fetch_pmc.py) (data collection),
+  [`ingest.py`](services/agent/app/ingest.py) (chunking),
+  [`rag.py`](services/agent/app/rag.py) (Gemini embeddings + pgvector retrieval),
+  [`sync.py`](services/agent/app/sync.py) (incremental DB integration).
+- **Design and usage docs**: [Literature sync](#literature-sync),
+  [`data/literature/README.md`](data/literature/README.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- **Run logs with sample data**: sync summaries in the agent log and
+  [`docs/m2/e2e_run_2026-10-16.md`](docs/m2/e2e_run_2026-10-16.md) (agent log excerpt).
+- **End-to-end retrieval example**: [`docs/retrieval/eval_vertex.md`](docs/retrieval/eval_vertex.md) —
+  hit@k/MRR on 28 labelled questions plus two full query → retrieved-context
+  examples ([Retrieval evaluation](#retrieval-evaluation)).
+
+### Vision pipeline (CV track)
+
+- **Containerized ingestion/preprocessing + baseline model**:
+  [`services/cv-pipeline/`](services/cv-pipeline) — frame sampling, MediaPipe
+  Pose Landmarker baseline, angle extraction, rep counting, quality gate.
+- **Datasets, hyperparameters, model versions**: [`docs/cv/README.md`](docs/cv/README.md).
+- **Experiment logs + next iteration**: reference-angle results on team
+  recordings in [`docs/m2/e2e_run_2026-10-16.md`](docs/m2/e2e_run_2026-10-16.md);
+  planned experiments in [`docs/cv/README.md`](docs/cv/README.md#experiments-pending-team-recordings).
+
+### Application mock-up
+
+- **Mock-up** from the Milestone 1 proposal: [`docs/mockup/m1_mock_design.png`](docs/mockup/m1_mock_design.png).
+- **Working skeleton with UI ↔ backend interaction**: the React frontend
+  ([`frontend/`](frontend)) drives the full flow against the real API — record →
+  CV analysis → score → recommendation → PT report (dashboard screenshot above).
+
 ## Getting started (read this first)
 
 Everything runs in Docker, so you only need two things installed:

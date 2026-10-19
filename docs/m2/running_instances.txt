@@ -1,0 +1,7 @@
+SERVICE    IMAGE                    STATUS                        PORTS
+agent      arctrac-agent            Up About a minute             0.0.0.0:8002->8002/tcp, [::]:8002->8002/tcp
+backend    arctrac-backend          Up About a minute             0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+cv         arctrac-cv               Up About a minute             0.0.0.0:8001->8001/tcp, [::]:8001->8001/tcp
+db         pgvector/pgvector:pg16   Up About a minute (healthy)   0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp
+frontend   arctrac-frontend         Up About a minute             0.0.0.0:3000->80/tcp, [::]:3000->80/tcp
+mailpit    axllent/mailpit:latest   Up About a minute (healthy)   0.0.0.0:8025->8025/tcp, [::]:8025->8025/tcp
