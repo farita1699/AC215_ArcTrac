@@ -7,7 +7,7 @@ data-version:  ## refresh the Git-managed corpus inventory and DVC dependency lo
 	$(DVC) repro version-corpus
 
 data-check:  ## fail if source/evaluation data differs from the committed inventory
-	python scripts/data_version.py --check
+	python3 scripts/data_version.py --check
 
 data-status:
 	$(DVC) status
