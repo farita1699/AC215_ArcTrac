@@ -154,3 +154,40 @@ def test_run_and_report_with_a_stubbed_agent(monkeypatch, tmp_path):
     assert "| f08 | " in text and "flags described ×1, no stray flags ×1" in text
     assert "| LLM's first draft passed the verifier | 0/1 | 0.00 |" in text
     assert "**f08 run 1**" in text and "**f21 run 1**" not in text
+
+
+@pytest.mark.parametrize(("body", "trend", "ok"), [
+    # Real Gemini wording from the benchmark: uneven-reps feedback, not a ROM trend.
+    ("Your later repetitions dropped in height by 21 degrees [1].", "up", True),
+    ("Contact your therapist if your later repetitions continue to decline [1].", "up", True),
+    ("Your peak was lower than your target [1].", "up", True),
+    ("That is 2.0 degrees lower than your session 5 days ago [1].", "down", True),
+    # Real trend claims are still caught.
+    ("That is 2.0 degrees lower than your session 5 days ago [1].", "up", False),
+    ("You showed a 2° improvement from your session 7 days ago [1].", "down", False),
+    ("Your range is up from last time [1].", "first", False),
+    ("Your peak dropped by 4° since your last session [1].", "first", False),
+])
+def test_trend_check_needs_a_comparison_with_an_earlier_session(body, trend, ok):
+    case = {**CASE, "flags": {}, "expect": {"escalate": False, "trend": trend}}
+    assert ef.score(case, resp(body))["trend"][0] is ok
+
+
+def test_rescore_reads_saved_answers_without_calling_the_agent(monkeypatch, tmp_path, capsys):
+    case = next(c for c in CASES if c["id"] == "f12")
+    saved = {"id": "f12", "run": 1, "latency_s": 9.0, "agent_rounds": 1, "fallback": None,
+             "case": case, "checks": {"trend": [False, "stale"]},
+             "response": {"summary": "You reached 90° against your 90° target.",
+                          "body": "Your later repetitions dropped in height by 24 degrees; "
+                                  "rest between repetitions [9].",
+                          "escalate": False, "model_version": "agent-x", "service_issues": [],
+                          "citations": [{"id": 9, "source_id": "card_uneven_reps"}]}}
+    out = tmp_path / "saved.jsonl"
+    out.write_text(json.dumps(saved) + "\n", encoding="utf-8")
+    cases_file = tmp_path / "cases.jsonl"
+    cases_file.write_text(json.dumps(case), encoding="utf-8")
+    monkeypatch.setattr(main, "draft", lambda req: pytest.fail("rescore must not call the agent"))
+    ef.main_cli([str(cases_file), "--rescore", str(out)])
+    text = capsys.readouterr().out
+    assert "- Re-scored from saved answers: `saved.jsonl`" in text
+    assert "| **All checks (per response)** | 1/1 | 1.00 |" in text

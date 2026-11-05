@@ -214,6 +214,10 @@ How a recommendation is produced (`services/agent/app/main.py`):
 - **Verify** (`app/verify.py`). Every number must match the patient's data or a
   source cited in the same sentence, and every citation must be a retrieved
   chunk. Problems go back to Gemini for up to 3 rounds.
+- **Retry.** Transient Vertex errors (429 rate limits, 408, 5xx) are retried up
+  to 3 times with exponential backoff (~1, 2, 4 s plus jitter): Gemini and
+  embeddings through the SDK's built-in retry, the Ranking API in `app/llm.py`.
+  Permanent errors (400/403/404) are not retried.
 - **Fall back.** If no draft passes, or GCP is unavailable, the template is
   used. A recommendation is always returned and never contains unverified
   numbers.
@@ -362,20 +366,27 @@ trend contradiction, no new load. Reports and every answer:
 | Template only (GCP off) | 24 (1 run) | 22/24 | – | < 0.1 s |
 | `agent-0.5`, `gemini-3.5-flash` | 72 (3 runs) | 72/72 | 56/62 | 13.5 s |
 | `agent-0.6`, `gemini-3.5-flash` + reranker | 72 (3 runs) | 71/72 | 54/60 | 13.8 s |
+| `agent-0.6` + reranker + retries (current report) | 72 (3 runs) | 72/72 | 53/63 | 13.7 s |
 
 - The template misses only the two symptom escalations (new numbness, a fall):
   reading check-in notes needs the LLM.
-- `agent-0.5` passed every check in all three runs. One answer fell back to the
-  template after a Vertex `429 RESOURCE_EXHAUSTED`, and that answer passed too.
-- With reranking (`agent-0.6`, the current report) the one failure is f02 run 3:
-  nothing was flagged, yet the answer quoted ASSET's general advice to exercise
-  "without shrugging or other compensations". The reranker now puts that
-  passage first for phase-2 queries; it is advice, not a false observation, but
-  it can make a patient wonder whether they shrugged. Three answers fell back to
-  the template after Vertex 429s, and each was reported as a service issue.
-- All 6 first-draft rejections were the same formatting slip: a combined citation
-  like `[4320, 3940]`, which the verifier does not parse. Accepting that format
-  would save a Gemini round on ~10% of answers.
+- Template fallbacks after Vertex `429 RESOURCE_EXHAUSTED`: 1 (`agent-0.5`), 3
+  (reranker, no retries), **0 with retries**. In the last run one Gemini call
+  hit 429 three times and succeeded on the fourth attempt (waits 1.1, 2.8,
+  4.3 s), which is the 58 s maximum latency.
+- The one failure in the reranker run without retries was f02: nothing was
+  flagged, yet the answer quoted ASSET's general advice to exercise "without
+  shrugging or other compensations". The reranker puts that passage first for
+  phase-2 queries; it is advice, not a false observation, but it can make a
+  patient wonder whether they shrugged.
+- First-draft rejections (6 of 62, 6 of 60, 10 of 63) are all the same
+  formatting slip: a combined citation like `[4320, 3908]`, which the verifier
+  does not parse. With reranking the model cites several sources per sentence
+  more often, so accepting that format matters more now.
+- The trend check looks for comparisons with an earlier session ("lower than
+  your session 5 days ago", "a 2° improvement"); bare words like "dropped" are
+  ignored because uneven-reps feedback uses them. `--rescore` re-scores saved
+  answers after a check changes, without calling the agent.
 - The rule checks catch unsafe or contradictory answers, not clumsy ones (e.g.
   "your shoulder hiked up by 52%"). Reviewing the saved answers into reference
   answers is the next step toward measuring quality.

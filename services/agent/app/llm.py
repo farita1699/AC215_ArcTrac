@@ -7,9 +7,17 @@ agent falls back to its deterministic template, so the stack still runs on any
 laptop without a GCP account.
 
 Kept to three functions (`generate_json`, `embed`, `rank`) so tests can
-monkeypatch them."""
+monkeypatch them.
 
+Transient Vertex errors (rate limits like 429 RESOURCE_EXHAUSTED, brief 5xx
+outages) are retried with exponential backoff before the agent falls back and
+tells the patient: Gemini and embeddings through the SDK's own retry, the
+Ranking API (plain HTTP) through `_post_with_retry`, both with the same policy."""
+
+import logging
 import os
+import random
+import time
 from functools import lru_cache
 
 import numpy as np
@@ -29,16 +37,51 @@ RANK_TIMEOUT_S = 15
 GEMINI_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "global")
 EMBEDDING_LOCATION = os.getenv("ARCTRAC_EMBEDDING_LOCATION", "us-central1")
 
+# Retry policy for transient errors: 4 attempts in all, waiting ~1, 2, 4 s
+# (+ up to 1 s jitter, each wait capped at 8 s). A call that keeps failing adds
+# about 8-10 s before the fallback, well inside the backend's 120 s timeout.
+RETRY_ATTEMPTS = 4
+RETRY_INITIAL_S = 1.0
+RETRY_MAX_S = 8.0
+RETRY_STATUS = (408, 429, 500, 502, 503, 504)  # not 400/403/404: those do not heal
+
+log = logging.getLogger(__name__)
+
 
 def enabled() -> bool:
     return bool(os.getenv("GOOGLE_CLOUD_PROJECT"))
 
 
+def retry_options() -> types.HttpRetryOptions:
+    """The SDK's built-in retry (off unless configured), with our policy."""
+    return types.HttpRetryOptions(
+        attempts=RETRY_ATTEMPTS, initial_delay=RETRY_INITIAL_S, max_delay=RETRY_MAX_S,
+        http_status_codes=list(RETRY_STATUS),
+    )
+
+
 @lru_cache
 def _client(location: str) -> genai.Client:
     return genai.Client(
-        vertexai=True, project=os.environ["GOOGLE_CLOUD_PROJECT"], location=location
+        vertexai=True, project=os.environ["GOOGLE_CLOUD_PROJECT"], location=location,
+        http_options=types.HttpOptions(retry_options=retry_options()),
     )
+
+
+def _post_with_retry(url: str, **kwargs):
+    """requests.post, retried on RETRY_STATUS with the same backoff as the SDK.
+    Returns the last response; the caller raises for its status."""
+    import requests  # comes with google-auth / google-genai
+
+    for attempt in range(1, RETRY_ATTEMPTS + 1):
+        resp = requests.post(url, **kwargs)
+        if resp.status_code not in RETRY_STATUS or attempt == RETRY_ATTEMPTS:
+            return resp
+        wait = min(RETRY_MAX_S, RETRY_INITIAL_S * 2 ** (attempt - 1)) + random.uniform(0, 1)
+        log.info("HTTP %s from %s; retry %d/%d in %.1f s", resp.status_code, url.split("/")[2],
+                 attempt, RETRY_ATTEMPTS - 1, wait)
+        time.sleep(wait)
+    return resp  # unreachable; keeps type checkers calm
 
 
 def generate_json[T: BaseModel](system: str, prompt: str, schema: type[T]) -> T:
@@ -70,13 +113,12 @@ def rank(query: str, records: list[tuple[str, str, str]]) -> dict[str, float]:
     together. Needs the Discovery Engine API enabled and the service account
     to hold roles/discoveryengine.viewer (see README)."""
     import google.auth.transport.requests
-    import requests  # comes with google-auth / google-genai
 
     creds = _credentials()
     if not creds.valid:
         creds.refresh(google.auth.transport.requests.Request())
     project = os.environ["GOOGLE_CLOUD_PROJECT"]
-    resp = requests.post(
+    resp = _post_with_retry(
         RANK_URL.format(project=project),
         headers={"Authorization": f"Bearer {creds.token}", "X-Goog-User-Project": project},
         json={"model": RERANK_MODEL, "query": query, "ignoreRecordDetailsInResponse": True,

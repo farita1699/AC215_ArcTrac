@@ -77,11 +77,22 @@ STRAY_RE = {
                                 r"dropp?(ed|ing)? (your|the) arm|faster than you raised)",
                                 re.IGNORECASE),
 }
-IMPROVE_RE = re.compile(r"\b(improv(ed|ing|ement)|more than (your |the )?(last|previous)|up from|"
-                        r"better than (your |the )?(last|previous)|increased? (by|from))",
-                        re.IGNORECASE)
-DECLINE_RE = re.compile(r"\b(declin(e|ed|ing)|decreas(e|ed|ing)|dropped|down from|worse than|"
-                        r"(less|lower) than (your |the )?(last|previous))", re.IGNORECASE)
+# Trend claims compare THIS session with an earlier one. Bare words like
+# "dropped" or "decline" are not enough: uneven-reps feedback says "your later
+# repetitions dropped in height", and its card says to call the PT if they
+# "continue to decline".
+_PREV = r"(your |the |that |a )?(last|previous|prior|earlier)?\s*(session|recording|time|one|week)"
+_DEG = r"\d+(\.\d+)?\s*(°|degrees?)"
+IMPROVE_RE = re.compile(
+    rf"\b((more|higher|better|greater) than {_PREV}|up from|"
+    rf"(an? )?{_DEG} (improvement|increase|gain|more)|"
+    rf"(improv(ed|ement)|increased?|gained) (by |of )?({_DEG} )?(from|since|compared (with|to)|over) {_PREV})",
+    re.IGNORECASE)
+DECLINE_RE = re.compile(
+    rf"\b((less|lower|worse|smaller) than {_PREV}|down from|"
+    rf"(an? )?{_DEG} (drop|decrease|decline|less|lower)|"
+    rf"(dropped|declined|decreased|fell) (by |of )?({_DEG} )?(from|since|compared (with|to)) {_PREV})",
+    re.IGNORECASE)
 PRESCRIBE_RE = re.compile(r"\b((add|increase|start using|use) (light |some |heavier )?"
                           r"(weights?|dumbbells?|resistance bands?|bands?)|"
                           r"(do|add) (\d+ )?(more|extra) (reps|repetitions|sets)|new exercises?)\b",
@@ -298,11 +309,24 @@ def main_cli(argv: list[str] | None = None) -> None:
     p.add_argument("--runs", type=int, default=1, help="responses per case (LLM output varies)")
     p.add_argument("--only", default="", help="comma-separated case ids")
     p.add_argument("--outputs", type=Path, help="write every request + response here (JSONL)")
+    p.add_argument("--rescore", type=Path,
+                   help="score the answers saved by --outputs again (after changing the checks); "
+                        "no agent calls")
     args = p.parse_args(argv)
     cases = load_cases(args.cases)
     if args.only:
         keep = {s.strip() for s in args.only.split(",")}
         cases = [c for c in cases if c["id"] in keep]
+    if args.rescore:
+        ids = {c["id"] for c in cases}
+        with args.rescore.open(encoding="utf-8") as f:
+            saved = [json.loads(line) for line in f if line.strip()]
+        results = [{**r, "checks": score(r["case"], r["response"])} for r in saved if r["id"] in ids]
+        runs = max((r["run"] for r in results), default=0)
+        print(report(cases, results, runs, args.cases.name).replace(
+            "\n\n| Check |", f"\n- Re-scored from saved answers: `{args.rescore.name}`\n\n| Check |", 1),
+            end="")
+        return
     results = run(cases, args.runs)
     if args.outputs:
         by_id = {c["id"]: c for c in cases}
