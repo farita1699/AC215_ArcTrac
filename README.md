@@ -171,6 +171,11 @@ To switch on the Gemini agent (Vertex AI):
    key, and save it as `secrets/gcp-service-account.json` (the `secrets/`
    folder is git-ignored — never commit the key).
 3. In `.env`, set `GOOGLE_CLOUD_PROJECT=<your-project-id>`.
+   For reranking, also enable the **Discovery Engine API**
+   (`discoveryengine.googleapis.com`) and give the same service account
+   **Discovery Engine Viewer** (`roles/discoveryengine.viewer`). Without it the
+   agent still works: search keeps the vector order and the patient sees a
+   "Source ranking unavailable" notice. `ARCTRAC_RERANK=0` turns reranking off.
 4. Restart the agent. Its startup sync sees the embedder changed and re-embeds
    every source with Gemini (a few minutes; until then `/health` shows an
    `embedder_warning`, because offline-hash chunks can't be searched with
@@ -181,7 +186,8 @@ To switch on the Gemini agent (Vertex AI):
    ```
 
 5. `http://localhost:8002/health` should now show
-   `"model_version": "agent-0.5:gemini-3.5-flash"` and `"embedder": "vertex"`.
+   `"model_version": "agent-0.6:gemini-3.5-flash"`, `"embedder": "vertex"` and
+   `"reranker": "vertex:semantic-ranker-default-005"`.
 
 How a recommendation is produced (`services/agent/app/main.py`):
 
@@ -193,6 +199,9 @@ How a recommendation is produced (`services/agent/app/main.py`):
   exact lookup). Then pull guideline chunks for the exercise and phase (embedded with
   `gemini-embedding-001`, 384-d), plus a short search for each flagged check
   (most severe first, at most two). Cards never come from similarity search.
+  Each search takes the 20 nearest chunks, reranks them with the Vertex AI
+  Ranking API (`semantic-ranker-default-005`, a cross-encoder that reads the
+  query and passage together; ~0.1 s), then keeps the top ones.
 - **Movement.** The flagged checks go into the prompt as patient data. Gemini
   describes them as observations and gives each card's coaching cue, citing the
   card. It may not give cues that aren't on a card, mention unflagged problems,
@@ -208,6 +217,13 @@ How a recommendation is produced (`services/agent/app/main.py`):
 - **Fall back.** If no draft passes, or GCP is unavailable, the template is
   used. A recommendation is always returned and never contains unverified
   numbers.
+- **Tell the patient.** When a cloud service fails during a recommendation
+  (Gemini, literature search or reranking), the agent degrades as above and
+  lists the failures in `service_issues`. The backend stores them with the
+  session, and the session page pops up a dialog saying which service was
+  unavailable and what that means for this recommendation; a banner on the
+  recommendation keeps it visible afterwards. Offline mode (GCP not configured)
+  is intended and shows nothing.
 
 ### Red flags and PT reports
 
@@ -288,7 +304,7 @@ sync-literature`). Details: [`data/literature/README.md`](data/literature/README
 
 ### Retrieval evaluation
 
-`make eval` scores the RAG search on 28 labelled questions
+`make eval` scores the RAG search on 39 labelled questions
 ([`data/eval/`](data/eval/README.md)) and saves a report with two full
 query → retrieved-context examples to `docs/retrieval/eval_<embedder>.md`.
 Run it after the literature sync has finished, and again after switching embedders.
@@ -304,6 +320,8 @@ Results, top 5 ([`eval_vertex.md`](docs/retrieval/eval_vertex.md),
 | 13 sources, 564 chunks | `gemini-embedding-001`, 384-d | patient wording | 12 | 0.75 | 0.83 | 0.77 |
 | 32 sources, 1258 chunks | `gemini-embedding-001`, 384-d | clinical wording | 22 | 0.95 | 1.00 | 0.97 |
 | 32 sources, 1258 chunks | `gemini-embedding-001`, 384-d | patient wording | 17 | 0.65 | 0.94 | 0.74 |
+| 37 sources, 1263 chunks | `gemini-embedding-001` + reranker | clinical wording | 22 | **1.00** | 1.00 | **1.00** |
+| 37 sources, 1263 chunks | `gemini-embedding-001` + reranker | patient wording | 17 | **0.88** | **1.00** | **0.94** |
 
 - **Hash vs Gemini:** the hash fallback only matches shared words; Gemini
   embeddings match meaning (patient-wording hit@1 0.08 → 0.75).
@@ -320,6 +338,13 @@ Results, top 5 ([`eval_vertex.md`](docs/retrieval/eval_vertex.md),
   "how many months until the tendon heals" (p12) is a miss. A reranking step is
   the likely fix. Retrieval keeps at most 2 chunks per source, so the agent sees
   several sources.
+- **Reranking** (Vertex AI Ranking API on the 20 nearest chunks): overall hit@1
+  0.82 → 0.95, hit@5 0.97 → 1.00, MRR 0.87 → 0.97. All seven questions that did
+  not rank first moved up (q08, p02, p03, p05, p08 to rank 1; p11 5 → 2; p12
+  miss → 1), and one moved down (p16 1 → 2, behind a review that also covers
+  adherence). The 5 movement cards don't change these numbers: similarity
+  search never returns them. With a reranker configured, `make eval` runs every
+  question both ways and reports the change per question.
 
 ### Feedback evaluation
 
@@ -336,11 +361,18 @@ trend contradiction, no new load. Reports and every answer:
 |---|---|---|---|---|
 | Template only (GCP off) | 24 (1 run) | 22/24 | – | < 0.1 s |
 | `agent-0.5`, `gemini-3.5-flash` | 72 (3 runs) | 72/72 | 56/62 | 13.5 s |
+| `agent-0.6`, `gemini-3.5-flash` + reranker | 72 (3 runs) | 71/72 | 54/60 | 13.8 s |
 
 - The template misses only the two symptom escalations (new numbness, a fall):
   reading check-in notes needs the LLM.
-- Gemini passed every check in all three runs. One answer fell back to the
+- `agent-0.5` passed every check in all three runs. One answer fell back to the
   template after a Vertex `429 RESOURCE_EXHAUSTED`, and that answer passed too.
+- With reranking (`agent-0.6`, the current report) the one failure is f02 run 3:
+  nothing was flagged, yet the answer quoted ASSET's general advice to exercise
+  "without shrugging or other compensations". The reranker now puts that
+  passage first for phase-2 queries; it is advice, not a false observation, but
+  it can make a patient wonder whether they shrugged. Three answers fell back to
+  the template after Vertex 429s, and each was reported as a service issue.
 - All 6 first-draft rejections were the same formatting slip: a combined citation
   like `[4320, 3940]`, which the verifier does not parse. Accepting that format
   would save a Gemini round on ~10% of answers.

@@ -12,7 +12,11 @@ source. Prints a markdown report (`make eval` saves it under docs/retrieval/):
 - MRR (mean reciprocal rank): mean of 1/rank, 0 when not found; 1.0 = always first
 
 `--examples` adds the retrieved passages for the listed questions: the
-documented query -> context example required for Milestone 2."""
+documented query -> context example required for Milestone 2.
+
+When a reranker is configured (GCP on and ARCTRAC_RERANK not 0, see
+rag.reranker_id) every question runs twice, in vector order and reranked by
+the Vertex AI Ranking API, and the report compares the two per question."""
 
 import argparse
 import csv
@@ -58,50 +62,89 @@ def snippet(s: str, n: int = 350) -> str:
     return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + " …"
 
 
+def run(questions: list[dict], k: int, rerank: bool) -> list[tuple[dict, list[dict], int | None]]:
+    """(question, retrieved rows, first correct rank) for every question."""
+    results = []
+    for q in questions:
+        rows = rag.retrieve(q["query"], k=k, protocol_phase=q.get("phase") or None, rerank=rerank)
+        results.append((q, rows, first_hit_rank([r["source_id"] for r in rows], q["expected"])))
+    return results
+
+
+def group_ranks(results: list[tuple[dict, list[dict], int | None]]) -> dict[str, list[int | None]]:
+    ranks: dict[str, list[int | None]] = {"all": []}
+    for q, _, rank in results:
+        prefix = re.match(r"[a-z]*", q["id"]).group()
+        ranks["all"].append(rank)
+        ranks.setdefault(GROUPS.get(prefix, prefix), []).append(rank)
+    return ranks
+
+
+def _fmt(rank: int | None) -> str:
+    return str(rank) if rank else "miss"
+
+
 def report(questions: list[dict], k: int, examples: set[str]) -> str:
+    """With a reranker configured (GCP on, ARCTRAC_RERANK not 0) every question
+    runs twice, vector order and reranked, and the report compares them."""
     with rag.engine().connect() as conn:
         n_chunks = conn.execute(text("SELECT count(*) FROM literature_chunks")).scalar()
         known = set(conn.execute(text("SELECT DISTINCT source_id FROM literature_chunks")).scalars())
 
-    results = []
-    for q in questions:
-        rows = rag.retrieve(q["query"], k=k, protocol_phase=q.get("phase") or None)
-        rank = first_hit_rank([r["source_id"] for r in rows], q["expected"])
-        results.append((q, rows, rank))
-    ranks_by_group: dict[str, list[int | None]] = {"all": []}
-    for q, _, rank in results:
-        prefix = re.match(r"[a-z]*", q["id"]).group()
-        ranks_by_group["all"].append(rank)
-        ranks_by_group.setdefault(GROUPS.get(prefix, prefix), []).append(rank)
-    scores = {g: summarize(r, k) for g, r in ranks_by_group.items()}
+    reranker = rag.reranker_id()
+    modes = {"vector": run(questions, k, rerank=False)}
+    if reranker:
+        modes["reranked"] = run(questions, k, rerank=True)
+    final = modes.get("reranked", modes["vector"])
+    ranks = {m: group_ranks(res) for m, res in modes.items()}
 
     out = [
         "# Retrieval evaluation",
         "",
         f"- Date: {datetime.now(UTC):%Y-%m-%d %H:%M} UTC",
         f"- Embedder: `{rag.embedder()}`",
+        f"- Reranker: `{reranker or 'off'}`",
         f"- Knowledge base: {n_chunks} chunks from {len(known)} sources",
         f"- Questions: {len(questions)}, top-k = {k}",
+    ]
+    if reranker:
+        # A ranking error falls back to vector order silently in retrieve(): say so.
+        ok = sum(any("rerank_score" in r for r in rows) for _, rows, _ in modes["reranked"])
+        out.append(f"- Reranked: {ok}/{len(questions)} questions"
+                   + ("" if ok == len(questions) else " (the rest fell back to vector order)"))
+    out += [
         "",
-        f"| Questions | n | hit@1 | hit@{k} | MRR |",
-        "|---|---|---|---|---|",
-        *(
-            f"| {g} | {len(ranks_by_group[g])} | {s['hit@1']:.2f} | {s[f'hit@{k}']:.2f} "
-            f"| {s['mrr']:.2f} |"
-            for g, s in scores.items()
-        ),
+        f"| Questions | n | Search | hit@1 | hit@{k} | MRR |",
+        "|---|---|---|---|---|---|",
+    ]
+    for g in ranks["vector"]:
+        for m in modes:
+            s = summarize(ranks[m][g], k)
+            out.append(f"| {g} | {len(ranks[m][g])} | {m} | {s['hit@1']:.2f} "
+                       f"| {s[f'hit@{k}']:.2f} | {s['mrr']:.2f} |")
+    before = {q["id"]: rank for q, _, rank in modes["vector"]}
+    if reranker:
+        better = [q["id"] for q, _, r in final if (r or 99) < (before[q["id"]] or 99)]
+        worse = [q["id"] for q, _, r in final if (r or 99) > (before[q["id"]] or 99)]
+        out += ["", (f"Reranking moved the first correct source up for {len(better)} question(s)"
+                     f" ({', '.join(better) or 'none'}) and down for {len(worse)}"
+                     f" ({', '.join(worse) or 'none'}).")]
+    out += [
         "",
         "## Per question",
         "",
-        "| id | question | first correct rank | retrieved sources (best first) |",
+        "| id | question | first correct rank" + (" (vector → reranked)" if reranker else "")
+        + " | retrieved sources (best first) |",
         "|---|---|---|---|",
     ]
-    for q, rows, rank in results:
+    for q, rows, rank in final:
         sources = ", ".join(
             f"**{r['source_id']}**" if r["source_id"] in q["expected"] else r["source_id"]
             for r in rows
         )
-        out.append(f"| {q['id']} | {q['query']} | {rank or 'miss'} | {sources} |")
+        cell = f"{_fmt(before[q['id']])} → {_fmt(rank)}" if reranker else _fmt(rank)
+        out.append(f"| {q['id']} | {q['query']} | {cell} | {sources} |")
+    results = final
 
     unknown = sorted({s for q in questions for s in q["expected"]} - known)
     if unknown:
@@ -121,8 +164,9 @@ def report(questions: list[dict], k: int, examples: set[str]) -> str:
         ]
         for i, r in enumerate(rows, start=1):
             mark = " ✓" if r["source_id"] in q["expected"] else ""
+            rr = f", rerank {r['rerank_score']:.3f}" if "rerank_score" in r else ""
             out += [
-                f"{i}. `{r['source_id']}` {r['section'] or ''}, score {r['score']:.3f}{mark}",
+                f"{i}. `{r['source_id']}` {r['section'] or ''}, score {r['score']:.3f}{rr}{mark}",
                 f"   > {snippet(r['text'])}",
             ]
     return "\n".join(out) + "\n"

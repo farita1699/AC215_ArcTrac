@@ -5,7 +5,7 @@ from datetime import datetime
 from email.headerregistry import Address
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 Exercise = Literal["flexion", "abduction", "scaption", "external_rotation"]
 
@@ -100,6 +100,13 @@ class SessionOut(ORMModel):
     metrics: SessionMetricsOut | None = None
     recommendation: RecommendationOut | None = None
 
+    @computed_field
+    @property
+    def service_issues(self) -> list[dict[str, str]]:
+        """Cloud services that failed while this session's recommendation was
+        made (stored in metrics.raw); the app shows them to the patient."""
+        return list((self.metrics.raw if self.metrics else {}).get("service_issues") or [])
+
 
 class SessionSummary(ORMModel):
     id: int
@@ -176,3 +183,6 @@ class AgentRecommendResponse(BaseModel):
     escalation_reason: str | None = None
     model_version: str
     provenance: dict[str, Any] = Field(default_factory=dict)
+    # Cloud services (Gemini, literature search, reranking) that failed while the
+    # agent made this answer; it degraded instead. Empty in offline mode.
+    service_issues: list[dict[str, str]] = Field(default_factory=list)

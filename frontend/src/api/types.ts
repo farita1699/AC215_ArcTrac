@@ -53,6 +53,13 @@ export interface Recommendation {
   created_at: string
 }
 
+// A cloud service that failed while the recommendation was made (the agent fell
+// back to a simpler path). service: 'llm' | 'literature_search' | 'reranking'.
+export interface ServiceIssue {
+  service: string
+  detail: string
+}
+
 // When the exercise was recorded: 'metadata' = from the video file, 'upload' = upload time.
 export type RecordedAtSource = 'metadata' | 'upload'
 
@@ -66,6 +73,7 @@ export interface Session {
   recorded_at_source: RecordedAtSource | null
   metrics: SessionMetrics | null
   recommendation: Recommendation | null
+  service_issues: ServiceIssue[]
 }
 
 export interface SessionSummary {

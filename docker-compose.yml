@@ -89,6 +89,10 @@ services:
       GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-global}
       GOOGLE_APPLICATION_CREDENTIALS: /secrets/gcp-service-account.json
       ARCTRAC_GEMINI_MODEL: ${ARCTRAC_GEMINI_MODEL:-gemini-3.5-flash}
+      # Rerank search results with the Vertex AI Ranking API (needs the Discovery
+      # Engine API, see README). 0 turns it off; without GCP it is off anyway.
+      ARCTRAC_RERANK: ${ARCTRAC_RERANK:-1}
+      ARCTRAC_RERANK_MODEL: ${ARCTRAC_RERANK_MODEL:-semantic-ranker-default-005}
       # Sync literature_chunks with data/literature on startup (only changed sources are re-embedded).
       ARCTRAC_LITERATURE_SYNC: ${ARCTRAC_LITERATURE_SYNC:-1}
     volumes:

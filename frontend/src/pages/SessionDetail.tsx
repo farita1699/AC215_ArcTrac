@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { Button, Card, Stat, StatusBadge, exerciseLabel, fmtDate } from '../components/ui'
 import PTContact from '../components/PTContact'
+import { ServiceIssueBanner, ServiceIssueDialog } from '../components/ServiceIssues'
+import { issuesSeen, markIssuesSeen } from '../components/serviceIssuesSeen'
 
 export default function SessionDetail() {
   const id = Number(useParams().id)
@@ -21,6 +24,9 @@ export default function SessionDetail() {
     mutationFn: () => api.forward(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['session', id] }),
   })
+  // Service-issue dialog: opens by itself once per session (until closed), and
+  // again from the banner's "Details".
+  const [closed, setClosed] = useState<Record<number, boolean>>({})
 
   if (q.isLoading) return <p className="text-sm text-neutral-500">Loading…</p>
   if (q.isError || !q.data) return <p className="text-sm text-red-700">Session not found.</p>
@@ -28,6 +34,12 @@ export default function SessionDetail() {
   const m = s.metrics
   const r = s.recommendation
   const sent = !!r?.forwarded_to_pt_at && !!m?.raw.pt_delivery
+  const issues = s.service_issues ?? []
+  const showIssues = issues.length > 0 && !(closed[id] ?? issuesSeen(id))
+  const closeIssues = () => {
+    markIssuesSeen(id)
+    setClosed((c) => ({ ...c, [id]: true }))
+  }
 
   return (
     <div className="space-y-4">
@@ -81,6 +93,9 @@ export default function SessionDetail() {
           title={r.escalate ? 'Clinician review required' : 'Recommendation'}
           className={r.escalate ? 'border-red-300 bg-red-50' : ''}
         >
+          {issues.length > 0 && (
+            <ServiceIssueBanner issues={issues} onDetails={() => setClosed((c) => ({ ...c, [id]: false }))} />
+          )}
           <p className="font-medium mb-2">{r.summary}</p>
           <p className="text-sm whitespace-pre-line">{r.body}</p>
           {r.escalate && r.escalation_reason && (
@@ -114,6 +129,7 @@ export default function SessionDetail() {
         </Card>
       )}
       {r && <PTContact />}
+      {showIssues && <ServiceIssueDialog issues={issues} onClose={closeIssues} />}
     </div>
   )
 }

@@ -162,6 +162,8 @@ def _process(db: DBSession, session_id: int) -> None:
     metrics.raw = {
         **metrics.raw,
         "agent_model_version": agent.model_version,
+        # Shown to the patient by the app (SessionOut.service_issues).
+        "service_issues": agent.service_issues,
         "provenance": {
             **metrics.raw["provenance"],
             "request": request_snapshot,

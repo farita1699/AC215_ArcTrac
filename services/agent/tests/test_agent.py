@@ -533,3 +533,60 @@ def test_card_cue_reads_real_card_text():
     assert main.card_cue({"text": text_}) == (
         "keep both shoulders level and relaxed, and lift only as high as you can without "
         "the shoulder rising.")
+
+
+# ---- service issues: tell the patient when a cloud service failed ----------------
+
+def test_llm_failure_is_reported_as_a_service_issue(gcp, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+    monkeypatch.setattr(llm, "generate_json", boom)
+    result = main.draft(request())
+    assert result.model_version == main.TEMPLATE_VERSION
+    assert result.service_issues == [{"service": "llm", "detail": "429 RESOURCE_EXHAUSTED"}]
+
+
+def test_search_and_ranking_failures_are_reported_once(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    calls = []
+
+    def retrieve(query, k=5, protocol_phase=None):
+        calls.append(query)
+        if len(calls) == 1:
+            raise RuntimeError("embedding service down")
+        return [dict(CHUNK)]  # no rerank_score: ranking fell back
+
+    monkeypatch.setattr(rag, "retrieve", retrieve)
+    monkeypatch.setattr(rag, "reranker_id", lambda: "vertex:test")
+    result = main.draft(request(movement=MOVEMENT))  # 1 situation + 2 movement searches
+    assert [i["service"] for i in result.service_issues] == ["literature_search", "reranking"]
+
+
+def test_no_service_issues_when_everything_works_or_offline(gcp, monkeypatch):
+    script(monkeypatch, [good_draft()])
+    assert main.draft(request()).service_issues == []
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)  # offline template mode
+    assert main.draft(request()).service_issues == []
+
+
+def test_service_issues_do_not_leak_between_requests(gcp, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(llm, "generate_json", boom)
+    assert main.draft(request()).service_issues
+    script(monkeypatch, [good_draft()])
+    assert main.draft(request()).service_issues == []
+    main.note_issue("llm", "outside a request")  # no collector active: ignored, no error
+
+
+@pytest.mark.parametrize(("raw", "short"), [
+    ("404 NOT_FOUND. {'error': {'code': 404, 'message': 'Publisher model `projects/arctrac/...`'}}",
+     "404 NOT_FOUND."),
+    ("429 RESOURCE_EXHAUSTED. {'error': {'code': 429}}", "429 RESOURCE_EXHAUSTED."),
+    ("403 Client Error: Forbidden for url: https://discoveryengine.googleapis.com/v1/projects/arctrac/x",
+     "403 Client Error: Forbidden"),
+])
+def test_service_issue_detail_is_short_and_hides_the_project(raw, short):
+    assert main.short_detail(raw) == short

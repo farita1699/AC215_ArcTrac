@@ -129,6 +129,28 @@ def test_movement_checks_are_stored_and_reach_the_agent(client, monkeypatch):
     assert seen[0].current.raw["movement"] == expected
 
 
+def test_service_issues_are_stored_and_returned(client, monkeypatch):
+    from app.schemas import AgentRecommendResponse, CVAnalyzeResponse
+    from app.services import clients
+
+    monkeypatch.setattr(clients, "analyze_video", lambda p, e: CVAnalyzeResponse(
+        peak_angle_deg=110, mean_angle_deg=80, rep_count=10, quality_score=0.9, model_version="stub"))
+    issues = [{"service": "llm", "detail": "429 RESOURCE_EXHAUSTED"}]
+    monkeypatch.setattr(clients, "recommend", lambda req: AgentRecommendResponse(
+        summary="ok", body="ok", citations=[], escalate=False, model_version="template",
+        service_issues=issues))
+    r = client.post("/api/v1/sessions", data={"exercise": "flexion"}, files={"video": ("a.mp4", b"x")})
+    s = client.get(f"/api/v1/sessions/{r.json()['id']}").json()
+    assert s["service_issues"] == issues
+    assert s["metrics"]["raw"]["service_issues"] == issues
+
+
+def test_sessions_without_service_issues_return_an_empty_list(client):
+    sessions = client.get("/api/v1/sessions").json()
+    old = client.get(f"/api/v1/sessions/{sessions[-1]['id']}").json()
+    assert isinstance(old["service_issues"], list)
+
+
 def test_forward_emails_pt_and_stamps_once(client, monkeypatch_module):
     from app.models import Patient
     from app.services import mailer

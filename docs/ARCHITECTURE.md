@@ -60,7 +60,10 @@ objective 3): all state is in Postgres and the video volume.
    4. `scoring.compute_recovery_score()` → 0–100 score + deterministic red flags
       (ROM over protocol ceiling, ≥15° decline vs. last 3 sessions)
    5. `POST agent:8002/recommend` with patient, plan, current metrics, history,
-      last 5 health updates
+      last 5 health updates. The answer lists any cloud service that failed
+      while it was made (`service_issues`: Gemini, literature search,
+      reranking); they are stored in `session_metrics.raw` and returned as
+      `SessionOut.service_issues`, and the session page shows them in a dialog
    6. `escalate = agent.escalate OR red_flags` — **deterministic flags always
       win**, so the LLM can never suppress an escalation (proposal success
       criterion: 100% of injected red flags caught)

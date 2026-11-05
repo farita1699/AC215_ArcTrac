@@ -169,8 +169,34 @@ def search_filter(protocol_phase: str | None) -> tuple[str, dict]:
     return "WHERE " + " AND ".join(conds), params
 
 
-def retrieve(query: str, k: int = 5, protocol_phase: str | None = None) -> list[dict]:
+RERANK_POOL = 20  # vector candidates the reranker sees, at least
+
+
+def reranker_id() -> str | None:
+    """'vertex:<model>' when search results are reranked, else None. Needs GCP;
+    ARCTRAC_RERANK=0 turns it off (e.g. to compare in app.evaluate)."""
+    if os.getenv("ARCTRAC_RERANK", "1") == "0" or not llm.enabled():
+        return None
+    return f"vertex:{llm.RERANK_MODEL}"
+
+
+def rerank_rows(query: str, rows: list[dict]) -> list[dict]:
+    """Rows reordered by the Vertex AI Ranking API, best first, each with its
+    `rerank_score`. Equal scores keep the vector order."""
+    scores = llm.rank(query, [(str(r["id"]), f"{r['title']} - {r.get('section') or ''}", r["text"])
+                              for r in rows])
+    for r in rows:
+        r["rerank_score"] = scores.get(str(r["id"]), 0.0)
+    return sorted(rows, key=lambda r: r["rerank_score"], reverse=True)
+
+
+def retrieve(query: str, k: int = 5, protocol_phase: str | None = None,
+             rerank: bool | None = None) -> list[dict]:
+    """Top-k chunks: nearest by embedding, then (when a reranker is configured,
+    or rerank=True) reordered by the Ranking API, then diversified. A reranker
+    error falls back to the vector order, so search never fails because of it."""
     check_embedder_consistency()
+    use_reranker = reranker_id() is not None if rerank is None else rerank
     qv = embed([query], task="query")[0]
     where, params = search_filter(protocol_phase)
     sql = f"""
@@ -180,10 +206,16 @@ def retrieve(query: str, k: int = 5, protocol_phase: str | None = None) -> list[
         ORDER BY embedding <=> CAST(:q AS vector)
         LIMIT :k
     """
-    params |= {"q": str(qv), "k": k * CANDIDATE_FACTOR}
+    pool = max(k * CANDIDATE_FACTOR, RERANK_POOL) if use_reranker else k * CANDIDATE_FACTOR
+    params |= {"q": str(qv), "k": pool}
     with engine().connect() as conn:
-        rows = conn.execute(text(sql), params).mappings().all()
-    return diversify([dict(r) for r in rows], k)
+        rows = [dict(r) for r in conn.execute(text(sql), params).mappings().all()]
+    if use_reranker and rows:
+        try:
+            rows = rerank_rows(query, rows)
+        except Exception as exc:  # API off, quota, network: keep the vector order
+            log.warning("reranking unavailable, using vector order: %s", exc)
+    return diversify(rows, k)
 
 
 def order_cards(rows: list[dict], checks: list[str]) -> list[dict]:

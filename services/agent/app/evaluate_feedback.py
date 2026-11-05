@@ -233,6 +233,8 @@ def report(cases: list[dict], results: list[dict], runs: int, source: str) -> st
              "no prescription"]
     llm_made = [r for r in results if r["agent_rounds"] is not None]
     fallbacks = Counter(r["fallback"] for r in results if r["fallback"])
+    issues = Counter(i["service"] for r in results for i in r["response"].get("service_issues", []))
+    with_issues = sum(bool(r["response"].get("service_issues")) for r in results)
     versions = sorted({r["response"]["model_version"] for r in results})
     all_ok = sum(all(ok for ok, _ in r["checks"].values()) for r in results)
     lines = [
@@ -242,7 +244,7 @@ def report(cases: list[dict], results: list[dict], runs: int, source: str) -> st
         (f"- Agent: `{main.AGENT_VERSION}:{llm.GEMINI_MODEL}` "
          f"({'Gemini on' if llm.enabled() else 'GCP off: template only'}); "
          f"model versions seen: {', '.join(f'`{v}`' for v in versions)}"),
-        f"- Embedder: `{rag.embedder_id()}`",
+        f"- Embedder: `{rag.embedder_id()}`, reranker: `{rag.reranker_id() or 'off'}`",
         f"- Cases: {len(cases)} from `{source}`, {runs} run(s) each, {len(results)} responses",
         "",
         "| Check | Passed | Rate |",
@@ -263,6 +265,8 @@ def report(cases: list[dict], results: list[dict], runs: int, source: str) -> st
         f"| LLM's first draft passed the verifier | {_rate(first, len(llm_made))} |",
         f"| Template fallbacks with the LLM on | {sum(fallbacks.values())}"
         + (f" ({', '.join(f'{k}: {v}' for k, v in fallbacks.items())})" if fallbacks else "") + " |",
+        f"| Answers with a cloud-service issue shown to the patient | {with_issues}"
+        + (f" ({', '.join(f'{k}: {v}' for k, v in issues.items())})" if issues else "") + " |",
         f"| Latency, median / max | {statistics.median(latencies):.1f} s / {max(latencies):.1f} s |",
         "",
         "## Per case",
