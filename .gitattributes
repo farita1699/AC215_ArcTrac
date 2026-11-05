@@ -1,3 +1,9 @@
+# Check out text files under data/ with LF on every OS. The manifest and
+# dvc.lock hash raw bytes, so CRLF copies from core.autocrlf=true on Windows
+# would fail make data-check. text=auto leaves undetected binaries alone; this
+# line must stay above the binary rules so they override it for those types.
+data/** text=auto eol=lf
+
 # Never convert line endings in binary files. Without this, Windows checkouts
 # with core.autocrlf=true can treat some PDFs as text and corrupt them.
 *.pdf binary

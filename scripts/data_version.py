@@ -16,7 +16,10 @@ def manifest(root: Path) -> dict:
         base = root / directory
         if not base.is_dir():
             raise FileNotFoundError(f"Missing corpus directory: {directory}")
-        for path in sorted(base.rglob("*")):
+        # Sort by POSIX path parts, as PosixPath does: WindowsPath sorts
+        # case-insensitively, which would change data_version on Windows.
+        for path in sorted(base.rglob("*"),
+                           key=lambda p: p.relative_to(root).as_posix().split("/")):
             relative = path.relative_to(root)
             if path.is_symlink():
                 raise ValueError(f"Corpus symlinks are not supported: {relative}")
@@ -48,7 +51,8 @@ def main() -> int:
             return 1
         print("Data version verified.")
     else:
-        dest.write_text(expected, encoding="utf-8")
+        # LF on every OS, so DVC hashes the same manifest bytes everywhere.
+        dest.write_text(expected, encoding="utf-8", newline="\n")
         print(f"Wrote {dest.relative_to(root)}")
     return 0
 

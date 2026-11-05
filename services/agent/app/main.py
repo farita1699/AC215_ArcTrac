@@ -413,7 +413,7 @@ def agent_draft(req: RecommendRequest, initial_chunks: list[dict]) -> RecommendR
                 # failure cannot discard an otherwise grounded escalation.
                 provenance = evidence_provenance(list(chunks.values()))
                 provenance.update(escalation_category=draft.escalation_category,
-                                  escalation_evidence=quote)
+                                  escalation_evidence=quote, agent_rounds=round_no)
                 return RecommendResponse(
                     summary="Please contact your physical therapist before continuing.",
                     body=f'Your latest check-in reports: "{quote}". '
@@ -436,7 +436,8 @@ def agent_draft(req: RecommendRequest, initial_chunks: list[dict]) -> RecommendR
                 escalation_reason=(draft.escalation_reason or "flagged by agent")
                 if draft.escalate else None,
                 model_version=f"{AGENT_VERSION}:{llm.GEMINI_MODEL}",
-                provenance=evidence_provenance(list(chunks.values())),
+                # Calls made, including a search-more round: 1 = first draft passed.
+                provenance={**evidence_provenance(list(chunks.values())), "agent_rounds": round_no},
             )
             return result
         log.info("round %d: verifier rejected draft: %s", round_no, problems)
@@ -521,16 +522,21 @@ def draft(req: RecommendRequest) -> RecommendResponse:
         chunks = add_new(chunks, safe_retrieve(query, plan.get("phase"), k=MOVEMENT_K))
     citations = [citation(c) for c in chunks]
 
+    fallback = None  # why the template answered although the LLM is enabled
     if llm.enabled():
         try:
             result = agent_draft(req, chunks)
             if result is not None:
                 return result
             log.warning("no draft passed the verifier in %d rounds; using template", MAX_ROUNDS)
+            fallback = "verifier_rejected"
         except Exception as exc:
             log.warning("LLM unavailable, using template: %s", exc)
+            fallback = "llm_error"
     result = template_draft(req, citations, cards)
     result.provenance = evidence_provenance(chunks)
+    if fallback:
+        result.provenance["fallback"] = fallback
     return result
 
 

@@ -321,6 +321,33 @@ Results, top 5 ([`eval_vertex.md`](docs/retrieval/eval_vertex.md),
   the likely fix. Retrieval keeps at most 2 chunks per source, so the agent sees
   several sources.
 
+### Feedback evaluation
+
+`make eval-feedback` checks the whole answer against the pose input on 24
+labelled cases ([`data/eval/`](data/eval/README.md#feedback-evaluation-set)):
+movement flags alone and combined, rising/falling/first-time ROM, front and side
+views, check-in notes that must or must not escalate, and hard-rule escalations.
+Each case runs through the real `draft()`. The answer is scored with rule checks:
+escalation, flags described, movement cards cited, no unflagged problems, no
+trend contradiction, no new load. Reports and every answer:
+[`docs/eval/`](docs/eval/).
+
+| Mode | Answers | All checks pass | First draft passed verifier | Median latency |
+|---|---|---|---|---|
+| Template only (GCP off) | 24 (1 run) | 22/24 | – | < 0.1 s |
+| `agent-0.5`, `gemini-3.5-flash` | 72 (3 runs) | 72/72 | 56/62 | 13.5 s |
+
+- The template misses only the two symptom escalations (new numbness, a fall):
+  reading check-in notes needs the LLM.
+- Gemini passed every check in all three runs. One answer fell back to the
+  template after a Vertex `429 RESOURCE_EXHAUSTED`, and that answer passed too.
+- All 6 first-draft rejections were the same formatting slip: a combined citation
+  like `[4320, 3940]`, which the verifier does not parse. Accepting that format
+  would save a Gemini round on ~10% of answers.
+- The rule checks catch unsafe or contradictory answers, not clumsy ones (e.g.
+  "your shoulder hiked up by 52%"). Reviewing the saved answers into reference
+  answers is the next step toward measuring quality.
+
 ### Everyday commands
 
 | Command | What it does |
@@ -331,6 +358,7 @@ Results, top 5 ([`eval_vertex.md`](docs/retrieval/eval_vertex.md),
 | `make clean` | Stop the stack **and delete the database volume** — full reset. Re-run `make seed` afterwards; the agent re-embeds the literature on its next start. |
 | `make sync-literature` | Sync the literature knowledge base now (`ARGS=--dry-run` / `--force`); also runs on agent start |
 | `make eval` | Score retrieval on the labelled questions |
+| `make eval-feedback` | Score the agent's answers against the pose input on labelled cases (`RUNS=3`) |
 | `make test` | Backend + agent tests (no Docker or GCP needed; requires `uv`) |
 | `make lint` | Ruff (backend) + oxlint (frontend) |
 

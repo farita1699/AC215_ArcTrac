@@ -26,6 +26,17 @@ stale. DVC is pinned in the Makefile, including its compatible `pathspec` versio
 The manifest uses `cache: false`: these existing sources stay available in a
 normal Git checkout, with no DVC download required.
 
+The manifest and `dvc.lock` hash raw bytes, so they must match on Windows,
+macOS and Linux. Files are listed in case-sensitive POSIX path order on every
+OS, and `.gitattributes` checks out text files under `data/` with LF line
+endings, even with `core.autocrlf=true`. A Windows clone made before that rule
+can still hold CRLF copies, so `make data-check` fails with no edits. Refresh
+them once from Git Bash (it does nothing if `data/` has uncommitted changes):
+
+```bash
+git diff --quiet HEAD -- data && git ls-files -z -- data | xargs -0 rm -- && git checkout -- data
+```
+
 Git checkout restores the corpus at an earlier revision. Literature sync then
 rebuilds the derived chunks as needed; it is not a historical archive by itself.
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "data_version": "6bac279f8b58538df1a5d15d593a5d69510209138757aeb7ff71948774573297",
+  "data_version": "d6df82dea617cd8a709fdcf1e7d815aaa4224c8dbf5d46126b1b94924e09a3a6",
   "files": [
     {
       "path": "data/literature/A Comparison of Rehabilitation Methods.pdf",
@@ -39,8 +39,8 @@
     },
     {
       "path": "data/literature/README.md",
-      "size_bytes": 3665,
-      "sha256": "77f11176bcbf84a670d70e5daf74b0ffdaae3b24f60d404147271176363e1a7d"
+      "size_bytes": 4939,
+      "sha256": "fa26ebc4d6d96c03e75f823a9a3b4a46745cd7d3b8844e4c8b381b4d2a7600e0"
     },
     {
       "path": "data/literature/REHABILITATION AFTER ARTHROSCOPIC ROTATOR CUFF REPAIR.pdf",
@@ -204,8 +204,13 @@
     },
     {
       "path": "data/eval/README.md",
-      "size_bytes": 1864,
-      "sha256": "5f40cb675f63aa78fd623920de5ddbd44681c86fd60ec611dc316a32d1108b4a"
+      "size_bytes": 4874,
+      "sha256": "3555d63244076eb7df1c8c35f1a644356764752f34319c63236b08c116fbf6cf"
+    },
+    {
+      "path": "data/eval/feedback_cases.jsonl",
+      "size_bytes": 7713,
+      "sha256": "76ee65ccb5ac2cbff2ea34989844efe22820d1aec545948ff9d214a48a0e7025"
     },
     {
       "path": "data/eval/retrieval_questions.csv",

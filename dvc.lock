@@ -5,20 +5,20 @@ stages:
     deps:
     - path: data/eval
       hash: md5
-      md5: 9cecda00b88ef542d6592f5c206364f0.dir
-      size: 9436
-      nfiles: 2
+      md5: 07814bf0ac3ea881c785181cdd968992.dir
+      size: 20159
+      nfiles: 3
     - path: data/literature
       hash: md5
-      md5: b32659fd79d202abd4babfe691414a71.dir
-      size: 17480247
+      md5: e955ff08c1c0bac81a82bd09cee4b9d7.dir
+      size: 17481521
       nfiles: 40
     - path: scripts/data_version.py
       hash: md5
-      md5: 0a46a86a11e93a1b991e0dded924e177
-      size: 2217
+      md5: 78a88a4753841d7d071ffe31d24cecec
+      size: 2538
     outs:
     - path: data/version_manifest.json
       hash: md5
-      md5: 717f043ccaaaa3b19955b98bec7d4730
-      size: 8278
+      md5: 51552c209bbb4e546fafd1d98279e0b4
+      size: 8448

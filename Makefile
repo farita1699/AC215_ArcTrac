@@ -1,4 +1,4 @@
-.PHONY: up down logs seed ingest sync-literature eval test lint dev-backend dev-frontend dev-cv dev-agent clean
+.PHONY: up down logs seed ingest sync-literature eval eval-feedback test lint dev-backend dev-frontend dev-cv dev-agent clean
 
 DVC = uvx --from dvc==3.63.0 --with pathspec==0.12.1 dvc
 .PHONY: data-version data-check data-status data-add data-push data-pull
@@ -47,6 +47,15 @@ eval:          ## score retrieval on data/eval questions -> docs/retrieval/eval_
 	docker compose exec -T agent uv run --no-sync python -m app.evaluate /data/eval/retrieval_questions.csv \
 		--examples q01,q15 > docs/retrieval/eval_$$e.md && \
 	sed -n '1,/^## Per question/p' docs/retrieval/eval_$$e.md && echo "full report: docs/retrieval/eval_$$e.md"
+
+RUNS ?= 3
+eval-feedback:  ## score agent feedback vs the pose input (data/eval/feedback_cases.jsonl) -> docs/eval/ (RUNS=3)
+	@mkdir -p docs/eval
+	@m=$$(docker compose exec -T agent uv run --no-sync python -c "from app import llm; print('gemini' if llm.enabled() else 'template')"); \
+	docker compose exec -T agent uv run --no-sync python -m app.evaluate_feedback /data/eval/feedback_cases.jsonl \
+		--runs $(RUNS) --outputs /tmp/feedback_outputs.jsonl > docs/eval/feedback_$$m.md && \
+	docker compose cp agent:/tmp/feedback_outputs.jsonl docs/eval/feedback_$$m.outputs.jsonl && \
+	sed -n '1,/^## Per case/p' docs/eval/feedback_$$m.md && echo "full report: docs/eval/feedback_$$m.md"
 
 # ---- tests --------------------------------------------------------------------
 test:          ## backend + agent tests (no docker or GCP needed)
