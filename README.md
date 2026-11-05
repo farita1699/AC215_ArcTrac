@@ -186,7 +186,7 @@ To switch on the Gemini agent (Vertex AI):
    ```
 
 5. `http://localhost:8002/health` should now show
-   `"model_version": "agent-0.6:gemini-3.5-flash"`, `"embedder": "vertex"` and
+   `"model_version": "agent-0.7:gemini-3.5-flash"`, `"embedder": "vertex"` and
    `"reranker": "vertex:semantic-ranker-default-005"`.
 
 How a recommendation is produced (`services/agent/app/main.py`):
@@ -366,23 +366,26 @@ trend contradiction, no new load. Reports and every answer:
 | Template only (GCP off) | 24 (1 run) | 22/24 | – | < 0.1 s |
 | `agent-0.5`, `gemini-3.5-flash` | 72 (3 runs) | 72/72 | 56/62 | 13.5 s |
 | `agent-0.6`, `gemini-3.5-flash` + reranker | 72 (3 runs) | 71/72 | 54/60 | 13.8 s |
-| `agent-0.6` + reranker + retries (current report) | 72 (3 runs) | 72/72 | 53/63 | 13.7 s |
+| `agent-0.6` + reranker + retries | 72 (3 runs) | 72/72 | 53/63 | 13.7 s |
+| `agent-0.7`: + grouped citations (current report) | 72 (3 runs) | 72/72 | **63/63** | **12.0 s** |
 
 - The template misses only the two symptom escalations (new numbness, a fall):
   reading check-in notes needs the LLM.
 - Template fallbacks after Vertex `429 RESOURCE_EXHAUSTED`: 1 (`agent-0.5`), 3
-  (reranker, no retries), **0 with retries**. In the last run one Gemini call
-  hit 429 three times and succeeded on the fourth attempt (waits 1.1, 2.8,
-  4.3 s), which is the 58 s maximum latency.
+  (reranker, no retries), **0 with retries** (two runs). In the first run with
+  retries one Gemini call hit 429 three times and succeeded on the fourth
+  attempt (waits 1.1, 2.8, 4.3 s), giving a 58 s maximum latency.
 - The one failure in the reranker run without retries was f02: nothing was
   flagged, yet the answer quoted ASSET's general advice to exercise "without
   shrugging or other compensations". The reranker puts that passage first for
   phase-2 queries; it is advice, not a false observation, but it can make a
   patient wonder whether they shrugged.
-- First-draft rejections (6 of 62, 6 of 60, 10 of 63) are all the same
-  formatting slip: a combined citation like `[4320, 3908]`, which the verifier
-  does not parse. With reranking the model cites several sources per sentence
-  more often, so accepting that format matters more now.
+- First-draft rejections before `agent-0.7` (6 of 62, 6 of 60, 10 of 63) were
+  all the same formatting slip: a grouped citation like `[4320, 3908]`, which
+  the verifier read as two invented numbers. The verifier now reads `[a, b]` and
+  `[a; b]` as two citations (an unknown id inside still fails), so every first
+  draft passed and the median answer is ~1.7 s faster. 5 of 72 answers used a
+  grouped citation, and each id in it reached the citation list.
 - The trend check looks for comparisons with an earlier session ("lower than
   your session 5 days ago", "a 2° improvement"); bare words like "dropped" are
   ignored because uneven-reps feedback uses them. `--rescore` re-scores saved

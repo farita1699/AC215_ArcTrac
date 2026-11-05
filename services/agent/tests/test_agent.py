@@ -590,3 +590,40 @@ def test_service_issues_do_not_leak_between_requests(gcp, monkeypatch):
 ])
 def test_service_issue_detail_is_short_and_hides_the_project(raw, short):
     assert main.short_detail(raw) == short
+
+
+# ---- grouped citations: "[7, 8]" is two citations, not two invented numbers ---------
+
+CHUNK_8 = {"id": 8, "source_id": "norberg2023", "title": "Norberg protocol", "section": "p. 1",
+           "text": "Wear the sling for 6 weeks, including while sleeping."}
+
+
+def test_inline_citations_split_grouped_ids_in_order():
+    from app.verify import inline_citations
+    assert inline_citations("a [3] b [4, 5] c [6;7] d [8 ,9]") == [3, 4, 5, 6, 7, 8, 9]
+    assert inline_citations("no [a] or [1-3] or [ ] here") == []
+
+
+@pytest.mark.parametrize("group", ["[7, 8]", "[7,8]", "[7; 8]", "[7] [8]"])
+def test_verifier_accepts_grouped_citations(group):
+    body = (f"You reached 112° against your 120° target with 9 reps. Guidelines aim for "
+            f"140 degrees of flexion by week 12 and a sling for 6 weeks {group}.")
+    assert verify("Peak flexion 112° of 120°.", body, [], data(request()), {7: CHUNK, 8: CHUNK_8}) == []
+
+
+def test_verifier_still_flags_unknown_ids_inside_a_group():
+    body = "You reached 112° against your 120° target. Guidelines aim for 140 degrees [7, 99]."
+    problems = verify("Peak 112° of 120°.", body, [], data(request()), {7: CHUNK})
+    assert problems == ["citation [99] is not one of the provided sources"]
+
+
+def test_grouped_citations_reach_the_citation_list(gcp, monkeypatch):
+    monkeypatch.setattr(main, "safe_retrieve", lambda q, phase, k=3: [CHUNK, CHUNK_8])
+    script(monkeypatch, [good_draft(
+        body="You reached 112° against your 120° target with 9 reps. Aim for 140 degrees "
+             "by week 12 and wear the sling for 6 weeks [7, 8].",
+        cited_chunk_ids=[])])
+    result = main.draft(request())
+    assert result.model_version.startswith(main.AGENT_VERSION)
+    assert result.provenance["agent_rounds"] == 1  # passed on the first draft
+    assert [c["id"] for c in result.citations] == [7, 8]

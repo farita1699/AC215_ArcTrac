@@ -13,7 +13,14 @@ problems are fed back to the LLM for a redraft."""
 import re
 from typing import Any
 
-CITE_RE = re.compile(r"\[(\d+)\]")
+# Inline citations: "[12]", or several ids in one bracket, "[12, 34]" or "[12; 34]"
+# (Gemini often groups them; before, a grouped citation read as two invented numbers).
+CITE_RE = re.compile(r"\[(\d+(?:\s*[,;]\s*\d+)*)\]")
+
+
+def inline_citations(text: str) -> list[int]:
+    """Every chunk id cited in `text`, in order: "[3] ... [4, 5]" -> [3, 4, 5]."""
+    return [int(n) for group in CITE_RE.findall(text) for n in re.findall(r"\d+", group)]
 # Numbers as written in prose: not part of a word/identifier ("phase_2" is skipped
 # here but its 2 still lands in the allowed set via the looser ALLOWED_NUM_RE).
 DRAFT_NUM_RE = re.compile(r"(?<![\w.])\d+(?:\.\d+)?")
@@ -110,7 +117,7 @@ def verify(
     patient_nums = numbers_in(patient_data) | derived_numbers(patient_data) | ALWAYS_ALLOWED
 
     # --- citations point at retrieved chunks ---
-    inline = {int(i) for i in CITE_RE.findall(summary + " " + body)}
+    inline = set(inline_citations(summary + " " + body))
     for cid in sorted(inline | set(cited_ids)):
         if cid not in chunks:
             problems.append(f"citation [{cid}] is not one of the provided sources")
@@ -120,7 +127,7 @@ def verify(
 
     # --- every number is grounded ---
     for sentence in SENTENCE_RE.split(summary) + SENTENCE_RE.split(body):
-        cited_here = {int(i) for i in CITE_RE.findall(sentence)}
+        cited_here = set(inline_citations(sentence))
         source_nums = set().union(
             *(numbers_in(chunks[c]["text"]) for c in cited_here if c in chunks)
         )

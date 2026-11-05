@@ -1,10 +1,9 @@
 # Agent feedback evaluation
 
-- Date: 2026-11-05 23:15 UTC
-- Agent: `agent-0.6:gemini-3.5-flash` (Gemini on); model versions seen: `agent-0.6:gemini-3.5-flash`, `template-0.4`
+- Date: 2026-11-05 23:37 UTC
+- Agent: `agent-0.7:gemini-3.5-flash` (Gemini on); model versions seen: `agent-0.7:gemini-3.5-flash`, `template-0.4`
 - Embedder: `vertex:gemini-embedding-001:384`, reranker: `vertex:semantic-ranker-default-005`
 - Cases: 24 from `feedback_cases.jsonl`, 3 run(s) each, 72 responses
-- Re-scored from saved answers: `saved_gemini.jsonl`
 
 | Check | Passed | Rate |
 |---|---|---|
@@ -19,10 +18,10 @@
 | Agent loop | Value |
 |---|---|
 | Answers written by the LLM | 63/72 (the rest: hard-rule escalations or template) |
-| LLM's first draft passed the verifier | 53/63 | 0.84 |
+| LLM's first draft passed the verifier | 63/63 | 1.00 |
 | Template fallbacks with the LLM on | 0 |
 | Answers with a cloud-service issue shown to the patient | 0 |
-| Latency, median / max | 13.7 s / 58.1 s |
+| Latency, median / max | 12.0 s / 26.8 s |
 
 ## Per case
 

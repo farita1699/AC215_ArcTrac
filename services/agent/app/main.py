@@ -35,10 +35,10 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
 from app import llm, rag, sync
-from app.verify import CITE_RE, verify
+from app.verify import inline_citations, verify
 
 TEMPLATE_VERSION = "template-0.4"
-AGENT_VERSION = "agent-0.6"
+AGENT_VERSION = "agent-0.7"
 ESCALATION_POLICY_VERSION = "escalation-1.1"
 PAIN_ESCALATION_THRESHOLD = 7  # NRS >= 7 after exercise -> withhold recommendations
 MAX_ROUNDS = 3
@@ -455,8 +455,8 @@ def agent_draft(req: RecommendRequest, initial_chunks: list[dict]) -> RecommendR
         else:
             problems = verify(draft.summary, draft.body, draft.cited_chunk_ids, data, chunks)
         if not problems:
-            inline = CITE_RE.findall(draft.summary + " " + draft.body)
-            cited = sorted(set(draft.cited_chunk_ids) | {int(i) for i in inline})
+            inline = inline_citations(draft.summary + " " + draft.body)
+            cited = sorted(set(draft.cited_chunk_ids) | set(inline))
             result = RecommendResponse(
                 summary=draft.summary,
                 body=draft.body,
