@@ -63,6 +63,9 @@ PHASES = {"phase_1", "phase_2", "phase_3", "phase_4", "all", "nonsurgical"}
 EVIDENCE_LEVELS = {
     "cpg", "consensus", "meta_analysis", "systematic_review", "scoping_review", "rct",
     "cohort_study", "narrative_review", "reliability_study", "lab_study", "protocol",
+    # ArcTrac movement cards (data/literature/movement_cards): written by the team,
+    # citing the papers above; not evidence in their own right.
+    "team_guidance",
 }
 SLUG_RE = re.compile(r"^[a-z0-9_]+$")
 

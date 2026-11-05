@@ -10,9 +10,9 @@ stages:
       nfiles: 2
     - path: data/literature
       hash: md5
-      md5: 86d149662ce401e0f1dc3aa96c0686af.dir
-      size: 17474092
-      nfiles: 35
+      md5: b32659fd79d202abd4babfe691414a71.dir
+      size: 17480247
+      nfiles: 40
     - path: scripts/data_version.py
       hash: md5
       md5: 0a46a86a11e93a1b991e0dded924e177
@@ -20,5 +20,5 @@ stages:
     outs:
     - path: data/version_manifest.json
       hash: md5
-      md5: ec8985e1719065375117df994ceff7a9
-      size: 7349
+      md5: 717f043ccaaaa3b19955b98bec7d4730
+      size: 8278

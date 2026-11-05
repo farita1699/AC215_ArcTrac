@@ -74,3 +74,25 @@ year: 2016
 # Phase II (weeks 6-12)
 ...
 ```
+
+## Movement cards (`movement_cards/`)
+
+One short markdown card per CV movement check (`trunk_lean`, `shoulder_hiking`,
+`bent_elbow`, `uneven_reps`, `fast_lowering`; see `docs/cv/README.md`), written
+by the team, so the agent's feedback on *how* an exercise was done has a source
+beyond the papers. Each card says what the camera saw, why it matters after
+rotator cuff repair (citing the papers above by `source_id` and page), one
+coaching cue, and when to tell the PT.
+
+- Header: `source_id: card_<check>` (the agent looks cards up by this id),
+  `intervention_type: movement_feedback`, `evidence_level: team_guidance`,
+  `check: <check>`, `review_status: ...`.
+- Keep a card to one section under ~1100 characters, so it stays a single chunk.
+- The cue line must start `Coaching cue (ArcTrac team):`. The no-GCP template
+  quotes that sentence.
+- Cards are never returned by similarity search. The agent fetches a card only
+  when the CV pipeline flagged its check, so a card about a problem the patient
+  does not have cannot reach the prompt.
+- **Status: drafts.** The cues and "tell your PT" lines are team guidance, not
+  findings from the cited papers, and need review by a physical therapist before
+  real patients use them. Update `review_status` when that happens.

@@ -9,9 +9,10 @@ Contract (mirrors backend/app/schemas.py::AgentRecommendRequest/Response):
 Flow for one request:
     1. Clinical-threshold check (pain >= 7, backend red flags). If hit, withhold
        recommendations and escalate deterministically - no LLM involved.
-    2. Retrieve k chunks from pgvector for the exercise + phase, plus a few for
-       each movement check the CV pipeline flagged (trunk lean, shoulder hiking,
-       ...; see services/cv-pipeline/app/movement.py).
+    2. For each movement check the CV pipeline flagged (trunk lean, shoulder
+       hiking, ...; services/cv-pipeline/app/movement.py), fetch its movement
+       card by exact lookup (data/literature/movement_cards). Then retrieve k
+       chunks from pgvector for the exercise + phase, plus a few per flagged check.
     3. Agent loop (Gemini on Vertex AI, up to MAX_ROUNDS calls):
          draft -> (optionally) the model asks for more evidence -> retrieve ->
          redraft -> verifier (app/verify.py) -> on failure, feed problems back.
@@ -35,8 +36,8 @@ from pydantic import BaseModel, Field
 from app import llm, rag, sync
 from app.verify import CITE_RE, verify
 
-TEMPLATE_VERSION = "template-0.3"
-AGENT_VERSION = "agent-0.4"
+TEMPLATE_VERSION = "template-0.4"
+AGENT_VERSION = "agent-0.5"
 ESCALATION_POLICY_VERSION = "escalation-1.1"
 PAIN_ESCALATION_THRESHOLD = 7  # NRS >= 7 after exercise -> withhold recommendations
 MAX_ROUNDS = 3
@@ -141,11 +142,15 @@ from the starting posture; shoulder_hiking = % by which the gap between ear and 
 shrank; bent_elbow = degrees short of a straight arm; uneven_reps = degrees between the \
 highest and lowest repetition; fast_lowering = lowering time as % of raising time. After \
 the range of motion, describe flagged checks as plain \
-observations, most severe first (e.g. 'your trunk leaned sideways as you lifted'). You may \
-add one short neutral cue that only reverses the observation (e.g. 'try to keep your trunk \
-upright'); any other technique advice needs a cited source. Never mention a movement \
-problem that is not flagged, and do not praise a check that is not_assessed. Movement \
-checks are coaching points, not red flags: never escalate because of them.
+observations, most severe first (e.g. 'your trunk leaned sideways as you lifted'). Never \
+mention a movement problem that is not flagged, and do not praise a check that is \
+not_assessed. Movement checks are coaching points, not red flags: never escalate because \
+of them.
+- SOURCES titled 'ArcTrac movement card: ...' are your care team's coaching notes, one per \
+flagged check. For each flagged check you describe, give its card's coaching cue in your \
+own words and cite the card. Give no technique cue that is not on a card (the right arm \
+position, for example, is the one the PT prescribed). The cards are not research: never \
+call them a study or guideline.
 - Use ONLY the numbers given in PATIENT DATA or in the SOURCES you cite. Never compute \
 new statistics except the difference from the previous session or from the target \
 (angle or repetitions). Never invent numbers.
@@ -179,6 +184,29 @@ def safe_retrieve(query: str, phase: str | None, k: int = RETRIEVE_K) -> list[di
     except Exception as exc:  # DB empty / unreachable should not break the demo
         log.warning("retrieval unavailable: %s", exc)
         return []
+
+
+def safe_cards(checks: list[str]) -> list[dict]:
+    """Movement cards for these checks (exact lookup); [] if the DB is unavailable."""
+    try:
+        return rag.cards(checks)
+    except Exception as exc:
+        log.warning("movement cards unavailable: %s", exc)
+        return []
+
+
+def add_new(chunks: list[dict], more: list[dict]) -> list[dict]:
+    seen = {c["id"] for c in chunks}
+    return chunks + [c for c in more if c["id"] not in seen]
+
+
+CUE_RE = re.compile(r"Coaching cue \(ArcTrac team\):\s*(.+?[.!])(?=\s|$)", re.DOTALL)
+
+
+def card_cue(card: dict) -> str | None:
+    """The coaching-cue sentence of a movement card, for the template."""
+    m = CUE_RE.search(card.get("text") or "")
+    return " ".join(m.group(1).split()) if m else None
 
 
 def _words(s: str | None) -> str:
@@ -430,8 +458,11 @@ def escalation_response(reasons: list[str], citations: list[dict]) -> RecommendR
     )
 
 
-def template_draft(req: RecommendRequest, citations: list[dict]) -> RecommendResponse:
-    """Deterministic fallback: only restates numbers we were given."""
+def template_draft(
+    req: RecommendRequest, citations: list[dict], cards: list[dict] | None = None,
+) -> RecommendResponse:
+    """Deterministic fallback: only restates numbers we were given, plus the
+    coaching cue of the movement card for the most severe flagged check."""
     cur = req.current
     plan = req.plan or {}
     peak = cur["peak_angle_deg"]
@@ -447,11 +478,15 @@ def template_draft(req: RecommendRequest, citations: list[dict]) -> RecommendRes
     elif req.history:
         trend = " This is your first recent recording of this exercise, so no trend is reported."
     target_txt = f" against a target of {target}°" if target else ""
-    form = [describe_check(c, cur.get("rep_count")) for c in flagged_checks(req)]
-    form_txt = (
-        " The camera also noticed that " + "; ".join(form) + ". Your PT can go over this with you."
-        if form else ""
-    )
+    flagged = flagged_checks(req)
+    form = [describe_check(c, cur.get("rep_count")) for c in flagged]
+    form_txt = " The camera also noticed that " + "; ".join(form) + "." if form else ""
+    top_card = next((c for c in cards or []
+                     if flagged and c["source_id"] == rag.card_id(flagged[0]["check"])), None)
+    if top_card and (cue := card_cue(top_card)):
+        form_txt += f" Tip from your care team: {cue[0].upper()}{cue[1:]}"
+    if form:
+        form_txt += " Your PT can go over this with you."
     body = (
         f"Your peak {plan.get('exercise', 'shoulder')} range of motion this session was {peak:.0f}°"
         f"{target_txt}.{trend} You completed {cur['rep_count']} repetitions"
@@ -477,11 +512,13 @@ def draft(req: RecommendRequest) -> RecommendResponse:
         return result
 
     plan = req.plan or {}
-    chunks = safe_retrieve(build_query(req), plan.get("phase"))
+    # Movement cards first (exact lookup for the flagged checks), then the
+    # literature for the patient's situation, then a search per flagged check.
+    flagged = [c["check"] for c in flagged_checks(req)]
+    cards = safe_cards(flagged) if flagged else []
+    chunks = add_new(cards, safe_retrieve(build_query(req), plan.get("phase")))
     for query in movement_queries(req):
-        seen = {c["id"] for c in chunks}
-        chunks += [c for c in safe_retrieve(query, plan.get("phase"), k=MOVEMENT_K)
-                   if c["id"] not in seen]
+        chunks = add_new(chunks, safe_retrieve(query, plan.get("phase"), k=MOVEMENT_K))
     citations = [citation(c) for c in chunks]
 
     if llm.enabled():
@@ -492,7 +529,7 @@ def draft(req: RecommendRequest) -> RecommendResponse:
             log.warning("no draft passed the verifier in %d rounds; using template", MAX_ROUNDS)
         except Exception as exc:
             log.warning("LLM unavailable, using template: %s", exc)
-    result = template_draft(req, citations)
+    result = template_draft(req, citations, cards)
     result.provenance = evidence_provenance(chunks)
     return result
 

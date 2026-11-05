@@ -3,7 +3,9 @@
   * every number in the draft matches the patient's metrics/plan/history, or
     appears in a literature chunk that the same sentence cites;
   * every citation points at a chunk we actually retrieved;
-  * at least one claim is cited when literature was available.
+  * at least one claim is cited when literature was available;
+  * the most important flagged movement check (every moderate one, else the
+    first) is described, and its movement card is cited when one was retrieved.
 
 Returns a list of human-readable problems; empty means the draft passes. The
 problems are fed back to the LLM for a redraft."""
@@ -22,6 +24,18 @@ ALWAYS_ALLOWED = {10.0, 100.0}
 # Fields whose numbers are not clinical facts the draft may repeat.
 SKIP_KEYS = {"id", "session_id", "angle_series", "quality_score", "quality_passed"}
 TOLERANCE = 0.5  # 112.3° may be written as 112°
+# Words showing that a draft describes a movement check (services/cv-pipeline/app/
+# movement.py). Deliberately broad: they only confirm the check was addressed.
+CHECK_MENTION_RE = {
+    "trunk_lean": re.compile(r"\b(lean\w*|trunk|torso|upper body)\b", re.IGNORECASE),
+    "shoulder_hiking": re.compile(
+        r"\b(shrug\w*|hik\w*|hitch\w*|toward (your|the) ear|shoulder (rose|rising|lifted|went up))",
+        re.IGNORECASE),
+    "bent_elbow": re.compile(r"\belbow", re.IGNORECASE),
+    "uneven_reps": re.compile(r"\b(uneven|inconsistent|var(ied|y|ies)|later rep\w*|fad\w*|"
+                              r"tired|fatigue|lower than)", re.IGNORECASE),
+    "fast_lowering": re.compile(r"\b(lower\w*|drop\w*|came down|coming down)", re.IGNORECASE),
+}
 
 
 def numbers_in(value: Any, key: str = "") -> set[float]:
@@ -67,6 +81,28 @@ def _matches(x: float, allowed: set[float]) -> bool:
     return any(abs(x - a) <= TOLERANCE for a in allowed)
 
 
+def movement_problems(text: str, patient_data: dict, chunks: dict[int, dict],
+                      cited: set[int]) -> list[str]:
+    """The most important flagged movement check must be described, citing its
+    card if one was retrieved. Not every flag is required: five sentences
+    cannot always cover all of them."""
+    movement = (patient_data.get("current") or {}).get("movement") or {}
+    flagged = [c for c in movement.get("checks", []) if c.get("status") == "flagged"]
+    required = [c for c in flagged if c.get("severity") == "moderate"] or flagged[:1]
+    problems = []
+    for c in required:
+        name = c.get("check", "")
+        rx = CHECK_MENTION_RE.get(name)
+        if rx and not rx.search(text):
+            problems.append(f"describe the flagged movement check {name} from current.movement "
+                            "as a plain observation")
+        cards = sorted(cid for cid, ch in chunks.items() if ch.get("source_id") == f"card_{name}")
+        if cards and not set(cards) & cited:
+            problems.append(f"give the coaching cue from movement card [{cards[0]}] for {name} "
+                            "and cite it")
+    return problems
+
+
 def verify(
     summary: str, body: str, cited_ids: list[int], patient_data: dict, chunks: dict[int, dict]
 ) -> list[str]:
@@ -80,6 +116,7 @@ def verify(
             problems.append(f"citation [{cid}] is not one of the provided sources")
     if chunks and not inline:
         problems.append("no claim cites a source; add [id] markers after guideline-based claims")
+    problems += movement_problems(summary + " " + body, patient_data, chunks, inline)
 
     # --- every number is grounded ---
     for sentence in SENTENCE_RE.split(summary) + SENTENCE_RE.split(body):

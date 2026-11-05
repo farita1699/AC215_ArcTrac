@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "data_version": "c30409b6114e33077d332ae5c1c26de64f154d553d22b4c170d04b584a6cb741",
+  "data_version": "6bac279f8b58538df1a5d15d593a5d69510209138757aeb7ff71948774573297",
   "files": [
     {
       "path": "data/literature/A Comparison of Rehabilitation Methods.pdf",
@@ -61,6 +61,31 @@
       "path": "data/literature/The American Society of Shoulder and Elbow.pdf",
       "size_bytes": 353817,
       "sha256": "79e203e868f6d986ce038deaf4a4d3aed6c70d670fc6d9c0d95631e48c73f0c1"
+    },
+    {
+      "path": "data/literature/movement_cards/bent_elbow.md",
+      "size_bytes": 1166,
+      "sha256": "2e67cb7adb16a30631dcf64e4085e43cd90d714a23ba8ce4d6e24590d4f6cd66"
+    },
+    {
+      "path": "data/literature/movement_cards/fast_lowering.md",
+      "size_bytes": 1064,
+      "sha256": "d1e8f1c747e6cdb0e3a732e456dcb571debdd7c15c5b980b7aa438306d5a2b12"
+    },
+    {
+      "path": "data/literature/movement_cards/shoulder_hiking.md",
+      "size_bytes": 1351,
+      "sha256": "7337e2a405b5750c1b461da5706982c8bc787d56462f118705c9caf00fd4e45f"
+    },
+    {
+      "path": "data/literature/movement_cards/trunk_lean.md",
+      "size_bytes": 1333,
+      "sha256": "c7db24d212fc148e965441cc9180a3209a61f2a301cc83afaa862e2ee6c66703"
+    },
+    {
+      "path": "data/literature/movement_cards/uneven_reps.md",
+      "size_bytes": 1241,
+      "sha256": "3229c7e2a48fed38fb95e78c3acfa61658ba01b9ea8decf9c203b45fa796aadc"
     },
     {
       "path": "data/literature/pmc/alizadehkhaiyat2015_er_emg.md",

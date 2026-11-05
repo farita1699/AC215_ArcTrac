@@ -181,20 +181,24 @@ To switch on the Gemini agent (Vertex AI):
    ```
 
 5. `http://localhost:8002/health` should now show
-   `"model_version": "agent-0.4:gemini-3.5-flash"` and `"embedder": "vertex"`.
+   `"model_version": "agent-0.5:gemini-3.5-flash"` and `"embedder": "vertex"`.
 
 How a recommendation is produced (`services/agent/app/main.py`):
 
 - **Hard thresholds first.** If pain is ≥ 7/10 or the backend raised a red
   flag, recommendations are withheld and the session escalates. No LLM call is
   made.
-- **Retrieve.** Pull guideline chunks for the exercise and phase (embedded with
-  `gemini-embedding-001`, 384-d), plus a short search for each movement check the
-  CV pipeline flagged (most severe first, at most two).
+- **Retrieve.** For each movement check the CV pipeline flagged, fetch its
+  movement card ([`data/literature/movement_cards/`](data/literature/README.md#movement-cards-movement_cards),
+  exact lookup). Then pull guideline chunks for the exercise and phase (embedded with
+  `gemini-embedding-001`, 384-d), plus a short search for each flagged check
+  (most severe first, at most two). Cards never come from similarity search.
 - **Movement.** The flagged checks go into the prompt as patient data. Gemini
-  describes them as observations and may add a neutral cue ("keep your trunk
-  upright"). It may not mention unflagged problems or escalate on them. Without
-  GCP, the template states them in plain words.
+  describes them as observations and gives each card's coaching cue, citing the
+  card. It may not give cues that aren't on a card, mention unflagged problems,
+  or escalate on them. The verifier requires the most important flag to be
+  described and its card cited. Without GCP, the template states the flags and
+  quotes the top card's cue.
 - **Draft.** Gemini returns structured JSON: summary, body with `[id]` citations,
   escalate flag, and optional extra search queries. If it asks for more
   evidence, the agent retrieves again and Gemini redrafts.

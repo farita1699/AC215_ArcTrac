@@ -143,26 +143,64 @@ def diversify(rows: list[dict], k: int, max_per_source: int = MAX_PER_SOURCE) ->
     return kept
 
 
+# Movement cards (data/literature/movement_cards): one team-written card per CV
+# movement check, source_id "card_<check>". They are fetched by exact lookup for
+# the checks the CV pipeline flagged, never by similarity search, so a card about
+# a problem the patient does not have can never reach the prompt.
+CARD_TYPE = "movement_feedback"
+COLUMNS = "id, source_id, title, section, chunk_index, protocol_phase, evidence_level, year, text"
+
+
+def card_id(check: str) -> str:
+    return f"card_{check}"
+
+
+def search_filter(protocol_phase: str | None) -> tuple[str, dict]:
+    """WHERE clause + params for similarity search. 'all' = documents that span
+    every phase (full protocols, reviews). Without a phase, still never return
+    'nonsurgical' material (it is not post-op advice). Movement cards are excluded."""
+    conds = ["intervention_type IS DISTINCT FROM :card_type"]
+    params: dict = {"card_type": CARD_TYPE}
+    if protocol_phase:
+        conds.append("protocol_phase IN (:phase, 'all')")
+        params["phase"] = protocol_phase
+    else:
+        conds.append("protocol_phase IS DISTINCT FROM 'nonsurgical'")
+    return "WHERE " + " AND ".join(conds), params
+
+
 def retrieve(query: str, k: int = 5, protocol_phase: str | None = None) -> list[dict]:
     check_embedder_consistency()
     qv = embed([query], task="query")[0]
-    sql = """
-        SELECT id, source_id, title, section, chunk_index, protocol_phase, evidence_level,
-               year, text, 1 - (embedding <=> CAST(:q AS vector)) AS score
+    where, params = search_filter(protocol_phase)
+    sql = f"""
+        SELECT {COLUMNS}, 1 - (embedding <=> CAST(:q AS vector)) AS score
         FROM literature_chunks
         {where}
         ORDER BY embedding <=> CAST(:q AS vector)
         LIMIT :k
     """
-    # 'all' = documents that span every phase (full protocols, reviews). Without a
-    # phase, still never return 'nonsurgical' material (it is not post-op advice).
-    if protocol_phase:
-        where = "WHERE protocol_phase IN (:phase, 'all')"
-    else:
-        where = "WHERE protocol_phase IS DISTINCT FROM 'nonsurgical'"
-    params = {"q": str(qv), "k": k * CANDIDATE_FACTOR}
-    if protocol_phase:
-        params["phase"] = protocol_phase
+    params |= {"q": str(qv), "k": k * CANDIDATE_FACTOR}
     with engine().connect() as conn:
-        rows = conn.execute(text(sql.format(where=where)), params).mappings().all()
+        rows = conn.execute(text(sql), params).mappings().all()
     return diversify([dict(r) for r in rows], k)
+
+
+def order_cards(rows: list[dict], checks: list[str]) -> list[dict]:
+    """Card chunks in the order of `checks` (most severe first), then chunk order."""
+    rank = {card_id(c): i for i, c in enumerate(checks)}
+    return sorted(rows, key=lambda r: (rank.get(r["source_id"], len(rank)), r["chunk_index"]))
+
+
+def cards(checks: list[str]) -> list[dict]:
+    """The movement card for each check, by exact source_id: no embedding call."""
+    if not checks:
+        return []
+    sql = f"""
+        SELECT {COLUMNS}, 1.0 AS score FROM literature_chunks
+        WHERE source_id = ANY(:ids) AND intervention_type = :card_type
+    """
+    params = {"ids": [card_id(c) for c in checks], "card_type": CARD_TYPE}
+    with engine().connect() as conn:
+        rows = conn.execute(text(sql), params).mappings().all()
+    return order_cards([dict(r) for r in rows], checks)

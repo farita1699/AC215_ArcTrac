@@ -84,7 +84,7 @@ worker later (proposal "task queue design") without changing the API.
 | `sessions` | One upload; `status` enum `queued → processing → needs_retake / complete / failed` |
 | `session_metrics` | CV output + recovery score; `raw` JSON keeps angle series, quality issues, red flags |
 | `recommendations` | Agent output: summary, body, citations JSON, `escalate`, `forwarded_to_pt_at` |
-| `literature_chunks` | RAG store: chunk text + `vector(384)` + proposal tags (phase, intervention type, evidence level, year); unique per (source_id, chunk_index) |
+| `literature_chunks` | RAG store: chunk text + `vector(384)` + proposal tags (phase, intervention type, evidence level, year); unique per (source_id, chunk_index). Includes the team's movement cards (`card_<check>`, `movement_feedback`), fetched only by exact lookup |
 | `literature_sources` | Sync state per source: content/metadata hashes, chunker version, embedder (written by `services/agent/app/sync.py`) |
 
 Schema is created with `create_all` on startup. Add Alembic before Milestone 3

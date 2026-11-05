@@ -1,10 +1,12 @@
 """Agent loop + verifier tests. No GCP or database needed: retrieval and the
 Gemini call are monkeypatched."""
 
+from pathlib import Path
+
 import pytest
 from app.verify import verify
 
-from app import llm, main
+from app import ingest, llm, main, rag, sync
 from app.main import Draft, RecommendRequest
 
 CHUNK = {
@@ -53,6 +55,12 @@ def good_draft(**kw) -> Draft:
         "cited_chunk_ids": [7], "escalate": False, "escalation_reason": "", "additional_queries": [],
     }
     return Draft(**(base | kw))
+
+
+@pytest.fixture(autouse=True)
+def no_cards(monkeypatch):
+    """No database in tests: movement-card lookup finds nothing unless a test says so."""
+    monkeypatch.setattr(rag, "cards", lambda checks: [])
 
 
 @pytest.fixture
@@ -359,9 +367,9 @@ def test_sessions_without_movement_checks_are_unchanged():
 
 def test_verifier_accepts_numbers_from_movement_checks():
     req = request(movement=MOVEMENT)
-    body = ("You reached 112° against your 120° target with 9 reps. Your trunk leaned "
-            "backward by up to 14° on repetitions 2 and 3. Guidelines aim for 140 degrees "
-            "of flexion by week 12 [7].")
+    body = ("You reached 112° against your 120° target with 9 reps. Your elbow was bent by "
+            "about 55° and your trunk leaned backward by up to 14° on repetitions 2 and 3. "
+            "Guidelines aim for 140 degrees of flexion by week 12 [7].")
     assert verify("Peak flexion 112° of 120°.", body, [7], data(req), {7: CHUNK}) == []
     invented = body.replace("14°", "19°")
     assert verify("Peak flexion 112° of 120°.", invented, [7], data(req), {7: CHUNK})
@@ -412,3 +420,116 @@ def test_movement_checks_never_escalate_on_their_own(monkeypatch):
     monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
     monkeypatch.setattr(main, "safe_retrieve", lambda q, phase, k=3: [])
     assert not main.draft(request(movement=MOVEMENT)).escalate
+
+
+# ---- movement cards (data/literature/movement_cards) ---------------------------
+
+CARDS_DIR = Path(__file__).resolve().parents[3] / "data" / "literature" / "movement_cards"
+
+
+def card_chunk(check: str, cid: int) -> dict:
+    return {"id": cid, "source_id": rag.card_id(check), "chunk_index": 0, "section": check,
+            "title": f"ArcTrac movement card: {check} (team draft, pending PT review)",
+            "text": f"What it is: {check}. Coaching cue (ArcTrac team): cue for {check}. "
+                    "Tell your PT if: it hurts."}
+
+
+def fake_cards(checks):
+    return [card_chunk(c, 100 + i) for i, c in enumerate(checks)]
+
+
+def test_every_movement_check_has_a_valid_one_chunk_card():
+    for check in main.CHECK_QUERIES:
+        meta, body = ingest.parse_markdown(CARDS_DIR / f"{check}.md")
+        tags, errors = sync.validate(meta)
+        assert errors == [], (check, errors)
+        assert meta["source_id"] == rag.card_id(check) and meta["check"] == check
+        assert meta["title"].startswith("ArcTrac movement card:")
+        assert tags["intervention_type"] == rag.CARD_TYPE
+        assert tags["evidence_level"] == "team_guidance"
+        chunks = ingest.chunk_markdown(meta["source_id"], meta["title"], body)
+        assert len(chunks) == 1  # one lookup returns the whole card
+        assert main.card_cue({"text": chunks[0].text})
+
+
+def test_similarity_search_never_returns_cards():
+    where, params = rag.search_filter("phase_2")
+    assert "intervention_type IS DISTINCT FROM :card_type" in where
+    assert params == {"card_type": rag.CARD_TYPE, "phase": "phase_2"}
+    where, _ = rag.search_filter(None)
+    assert ":card_type" in where and "nonsurgical" in where
+
+
+def test_cards_follow_the_order_of_the_checks():
+    rows = [{"source_id": "card_trunk_lean", "chunk_index": 0},
+            {"source_id": "card_bent_elbow", "chunk_index": 0}]
+    ordered = rag.order_cards(rows, ["bent_elbow", "trunk_lean"])
+    assert [r["source_id"] for r in ordered] == ["card_bent_elbow", "card_trunk_lean"]
+
+
+CARD_BODY = ("You reached 112° against your 120° target with 9 reps. Your elbow was bent at the "
+             "top; use the arm position your PT showed you [100]. Guidelines aim for 140 degrees "
+             "of flexion by week 12 [7].")
+
+
+def test_flagged_checks_bring_their_cards_first(gcp, monkeypatch):
+    asked = []
+
+    def cards(checks):
+        asked.append(checks)
+        return fake_cards(checks)
+
+    monkeypatch.setattr(rag, "cards", cards)
+    prompts = script(monkeypatch, [good_draft(body=CARD_BODY, cited_chunk_ids=[100, 7])])
+    result = main.draft(request(movement=MOVEMENT))
+    assert asked == [["bent_elbow", "trunk_lean"]]  # moderate first
+    assert prompts[0].index("[100] ArcTrac movement card") < prompts[0].index("[7] ASSET")
+    assert result.model_version.startswith(main.AGENT_VERSION)
+    assert "card_bent_elbow" in [c["source_id"] for c in result.citations]
+
+
+def test_no_flags_no_card_lookup(gcp, monkeypatch):
+    asked = []
+    monkeypatch.setattr(rag, "cards", lambda checks: asked.append(checks) or [])
+    script(monkeypatch, [good_draft()])
+    main.draft(request())
+    assert asked == []
+
+
+def test_verifier_requires_the_top_check_and_its_card():
+    req = request(movement=MOVEMENT)
+    chunks = {7: CHUNK, 100: card_chunk("bent_elbow", 100)}
+    summary = "Peak flexion 112° of 120°."
+    assert verify(summary, CARD_BODY, [7, 100], data(req), chunks) == []
+    no_card = verify(summary, CARD_BODY.replace(" [100]", ""), [7], data(req), chunks)
+    assert any("movement card [100]" in p for p in no_card)
+    silent = "You reached 112° against your 120° target with 9 reps. Keep going [7]."
+    assert any("bent_elbow" in p for p in verify(summary, silent, [7], data(req), {7: CHUNK}))
+    # Only mild flags: the first one is required.
+    mild = request(movement={"checks": [MOVEMENT["checks"][0]]})
+    assert any("trunk_lean" in p for p in verify(summary, silent, [7], data(mild), {7: CHUNK}))
+    assert verify(summary, silent, [7], data(request()), {7: CHUNK}) == []
+
+
+def test_prompt_takes_cues_only_from_cards():
+    for rule in ("ArcTrac movement card", "cite the card", "Give no technique cue that is not on a card",
+                 "never call them a study"):
+        assert rule in main.SYSTEM_PROMPT
+
+
+def test_template_gives_the_top_cards_cue(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    monkeypatch.setattr(main, "safe_retrieve", lambda q, phase, k=3: [])
+    monkeypatch.setattr(rag, "cards", fake_cards)
+    result = main.draft(request(movement=MOVEMENT))
+    assert "Tip from your care team: Cue for bent_elbow." in result.body
+    assert "cue for trunk_lean" not in result.body.lower()  # only the most severe
+    assert [c["source_id"] for c in result.citations] == ["card_bent_elbow", "card_trunk_lean"]
+
+
+def test_card_cue_reads_real_card_text():
+    meta, body = ingest.parse_markdown(CARDS_DIR / "shoulder_hiking.md")
+    text_ = ingest.chunk_markdown(meta["source_id"], meta["title"], body)[0].text
+    assert main.card_cue({"text": text_}) == (
+        "keep both shoulders level and relaxed, and lift only as high as you can without "
+        "the shoulder rising.")

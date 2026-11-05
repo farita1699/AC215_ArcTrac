@@ -69,7 +69,8 @@ torso height while the arm is at rest. Each check returns `flagged` (with
 `value`, `threshold`, `severity`, the `reps` affected and sometimes a `detail`),
 `ok`, or `not_assessed` with a reason (wrong view, joint hidden, too few reps).
 The backend stores them in `session_metrics.raw.movement`; the agent puts them
-in the LLM's patient data and runs one literature search per flagged check.
+in the LLM's patient data, fetches the movement card for each flagged check
+(`data/literature/movement_cards/`) and runs one literature search per flagged check.
 
 **Thresholds are provisional.** Two choices were adjusted on the team
 recordings (healthy subject, no deliberate faults), where every check now
