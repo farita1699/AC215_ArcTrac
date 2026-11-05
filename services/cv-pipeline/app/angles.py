@@ -6,6 +6,8 @@ horizontally, 180° straight overhead. Flexion, abduction and scaption are all a
 elevation in different planes (forward, sideways, in between), so one formula
 covers all three. External rotation needs the forearm and is not handled yet."""
 
+from dataclasses import dataclass
+
 import numpy as np
 
 # MediaPipe Pose landmark indices (33 per frame).
@@ -54,22 +56,59 @@ def smooth(series: np.ndarray, window: int = 5) -> np.ndarray:
         return np.where(count > 0, total / count, np.nan)
 
 
-def count_reps(series: np.ndarray, low_frac: float = 0.35, high_frac: float = 0.65) -> int:
-    """Count up-and-down repetitions with hysteresis: a rep is counted when the
-    angle rises above `high_frac` of the session's range after having been below
-    `low_frac`. Two thresholds stop jitter near a single threshold from counting
-    one rep twice."""
+@dataclass
+class Rep:
+    """One repetition, as indices into the NaN-free angle array.
+
+    start: last sample below the low threshold before the arm rose
+    rise:  first sample above the high threshold
+    peak:  highest sample
+    fall:  last sample above the high threshold before the arm came back down
+    end:   first sample back below the low threshold; None if the video ended first
+
+    start -> rise and fall -> end cover the same band of angles, so their
+    durations compare raising and lowering speed without counting holds."""
+
+    start: int
+    rise: int
+    peak: int
+    fall: int
+    end: int | None = None
+
+
+def segment_reps(series: np.ndarray, low_frac: float = 0.35, high_frac: float = 0.65) -> list[Rep]:
+    """Up-and-down repetitions with hysteresis: a rep starts when the angle rises
+    above `high_frac` of the session's range after having been below `low_frac`,
+    and ends when it drops below `low_frac` again. Two thresholds stop jitter near
+    a single threshold from counting one rep twice. NaN frames are skipped."""
     a = series[~np.isnan(series)]
     if a.size == 0 or a.max() - a.min() < 1e-6:
-        return 0
+        return []
     lo, hi = a.min(), a.max()
     low = lo + low_frac * (hi - lo)
     high = lo + high_frac * (hi - lo)
-    reps, armed = 0, False
-    for x in a:
+    reps: list[Rep] = []
+    last_low: int | None = None
+    rep: Rep | None = None
+    for i, x in enumerate(a):
         if x < low:
-            armed = True
-        elif x > high and armed:
-            reps += 1
-            armed = False
+            if rep is not None:
+                rep.end = i
+                reps.append(rep)
+                rep = None
+            last_low = i
+        elif rep is not None:
+            if x > a[rep.peak]:
+                rep.peak = i
+            if x > high:
+                rep.fall = i
+        elif x > high and last_low is not None:
+            rep = Rep(start=last_low, rise=i, peak=i, fall=i)
+    if rep is not None:
+        reps.append(rep)
     return reps
+
+
+def count_reps(series: np.ndarray, low_frac: float = 0.35, high_frac: float = 0.65) -> int:
+    """Number of repetitions (see segment_reps)."""
+    return len(segment_reps(series, low_frac, high_frac))

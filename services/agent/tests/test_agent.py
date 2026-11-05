@@ -16,14 +16,18 @@ CHUNK = {
 }
 
 
-def request(pain=2, notes=None, red_flags=None, history=None, timing=None) -> RecommendRequest:
+def request(pain=2, notes=None, red_flags=None, history=None, timing=None,
+            movement=None) -> RecommendRequest:
+    raw = {"red_flags": red_flags or [], "angle_series": [1.0, 55.5, 99.9]}
+    if movement is not None:
+        raw["movement"] = movement
     return RecommendRequest(
         patient={"id": 1, "display_name": "Demo", "medical_history": "8 weeks post-op"},
         plan={"id": 1, "exercise": "flexion", "phase": "phase_2", "target_rom_deg": 120,
               "target_reps": 10, "max_rom_deg": 140},
         current={"peak_angle_deg": 112.4, "mean_angle_deg": 60.0, "rep_count": 9,
                  "quality_score": 0.95, "quality_passed": True, "recovery_score": 92.6,
-                 "raw": {"red_flags": red_flags or [], "angle_series": [1.0, 55.5, 99.9]}},
+                 "raw": raw},
         history=history if history is not None else [
             {"session_id": 3, "exercise": "flexion", "recorded_at": "2026-10-01T10:00:00Z",
              "peak_angle_deg": 104.0, "recovery_score": 88.0}],
@@ -321,3 +325,90 @@ def test_prompt_distinguishes_negated_resolved_and_mild_symptoms():
     for requirement in ("negated/resolved", "mild stable soreness", "not a red flag",
                         "Do not invent", "latest_health_update"):
         assert requirement in main.SYSTEM_PROMPT
+
+
+# ---- movement checks (services/cv-pipeline/app/movement.py) --------------------
+
+MOVEMENT = {"side": "right", "camera_view": "side", "checks": [
+    {"check": "trunk_lean", "status": "flagged", "value": 14, "threshold": 10, "unit": "deg",
+     "severity": "mild", "reps": [2, 3], "detail": "backward"},
+    {"check": "shoulder_hiking", "status": "not_assessed",
+     "reason": "needs a recording facing the camera"},
+    {"check": "bent_elbow", "status": "flagged", "value": 55, "threshold": 30, "unit": "deg",
+     "severity": "moderate", "reps": list(range(1, 10))},
+    {"check": "uneven_reps", "status": "ok", "value": 6, "threshold": 20, "unit": "deg"},
+]}
+
+
+def test_movement_checks_reach_the_llm():
+    req = request(movement=MOVEMENT)
+    assert data(req)["current"]["movement"] == MOVEMENT
+    assert '"trunk_lean"' in main.build_prompt(data(req), {7: CHUNK}, [])
+    assert "current.movement" in main.SYSTEM_PROMPT
+    assert "never escalate because of them" in main.SYSTEM_PROMPT
+    # Each value's meaning is spelled out (Gemini once wrote "elbow bent to 55°" for a 55° bend).
+    for check in main.CHECK_QUERIES:
+        assert f"{check} = " in main.SYSTEM_PROMPT
+
+
+def test_sessions_without_movement_checks_are_unchanged():
+    assert "movement" not in data(request())["current"]
+    assert "movement" not in data(request(movement={"checks": []}))["current"]
+    assert main.movement_queries(request()) == []
+
+
+def test_verifier_accepts_numbers_from_movement_checks():
+    req = request(movement=MOVEMENT)
+    body = ("You reached 112° against your 120° target with 9 reps. Your trunk leaned "
+            "backward by up to 14° on repetitions 2 and 3. Guidelines aim for 140 degrees "
+            "of flexion by week 12 [7].")
+    assert verify("Peak flexion 112° of 120°.", body, [7], data(req), {7: CHUNK}) == []
+    invented = body.replace("14°", "19°")
+    assert verify("Peak flexion 112° of 120°.", invented, [7], data(req), {7: CHUNK})
+
+
+def test_flagged_checks_get_their_own_search_most_severe_first():
+    queries = main.movement_queries(request(movement=MOVEMENT))
+    assert len(queries) == 2
+    assert "elbow straight" in queries[0]  # moderate before mild
+    assert "leaning the trunk" in queries[1]
+    assert all(q.startswith("flexion exercise") for q in queries)
+
+
+def test_draft_retrieves_for_flagged_checks(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    seen: list[tuple[str, int]] = []
+
+    def retrieve(q, phase, k=3):
+        seen.append((q, k))
+        return [dict(CHUNK, id=len(seen))]  # a new chunk per search
+
+    monkeypatch.setattr(main, "safe_retrieve", retrieve)
+    result = main.draft(request(movement=MOVEMENT))
+    assert len(seen) == 3  # situation query + one per flagged check
+    assert [k for _, k in seen[1:]] == [main.MOVEMENT_K] * 2
+    assert len(result.provenance["retrieved_chunks"]) == 3
+
+
+def test_template_states_flagged_checks_only(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    monkeypatch.setattr(main, "safe_retrieve", lambda q, phase, k=3: [])
+    body = main.draft(request(movement=MOVEMENT)).body
+    assert "your elbow was bent by about 55° at the top of the movement on every repetition" in body
+    assert "your trunk leaned backward on repetitions 2 and 3 (up to 14°" in body
+    assert body.index("elbow") < body.index("trunk")  # most severe first
+    assert "shoulder rose" not in body and "uneven" not in body
+    assert "Follow your PT's prescribed limits" in body
+
+
+def test_single_rep_session_does_not_name_the_rep():
+    check = {"check": "bent_elbow", "status": "flagged", "value": 55, "reps": [1]}
+    assert main.describe_check(check, rep_count=1) == (
+        "your elbow was bent by about 55° at the top of the movement")
+    assert main.describe_check(check, rep_count=4).endswith("on repetition 1")
+
+
+def test_movement_checks_never_escalate_on_their_own(monkeypatch):
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    monkeypatch.setattr(main, "safe_retrieve", lambda q, phase, k=3: [])
+    assert not main.draft(request(movement=MOVEMENT)).escalate

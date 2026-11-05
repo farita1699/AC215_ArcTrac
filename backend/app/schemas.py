@@ -140,6 +140,11 @@ class CVAnalyzeResponse(BaseModel):
     quality_issues: list[str] = []
     angle_series: list[float] = []
     model_version: str
+    # How the exercise was performed (services/cv-pipeline/app/movement.py).
+    # Defaults keep older CV services working.
+    side: str | None = None
+    camera_view: str | None = None
+    movement_checks: list[dict[str, Any]] = []
 
 
 class SessionTiming(BaseModel):

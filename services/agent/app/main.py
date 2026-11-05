@@ -9,7 +9,9 @@ Contract (mirrors backend/app/schemas.py::AgentRecommendRequest/Response):
 Flow for one request:
     1. Clinical-threshold check (pain >= 7, backend red flags). If hit, withhold
        recommendations and escalate deterministically - no LLM involved.
-    2. Retrieve k chunks from pgvector for the exercise + phase.
+    2. Retrieve k chunks from pgvector for the exercise + phase, plus a few for
+       each movement check the CV pipeline flagged (trunk lean, shoulder hiking,
+       ...; see services/cv-pipeline/app/movement.py).
     3. Agent loop (Gemini on Vertex AI, up to MAX_ROUNDS calls):
          draft -> (optionally) the model asks for more evidence -> retrieve ->
          redraft -> verifier (app/verify.py) -> on failure, feed problems back.
@@ -33,14 +35,27 @@ from pydantic import BaseModel, Field
 from app import llm, rag, sync
 from app.verify import CITE_RE, verify
 
-TEMPLATE_VERSION = "template-0.2"
-AGENT_VERSION = "agent-0.3"
+TEMPLATE_VERSION = "template-0.3"
+AGENT_VERSION = "agent-0.4"
 ESCALATION_POLICY_VERSION = "escalation-1.1"
 PAIN_ESCALATION_THRESHOLD = 7  # NRS >= 7 after exercise -> withhold recommendations
 MAX_ROUNDS = 3
 MAX_EXTRA_QUERIES = 2
 RETRIEVE_K = 5
 EXTRA_K = 3
+MAX_MOVEMENT_QUERIES = 2  # flagged movement checks that get their own search
+MOVEMENT_K = 2  # chunks per movement search
+SEVERITY_ORDER = {"moderate": 0, "mild": 1}
+
+# Search phrase per movement check (services/cv-pipeline/app/movement.py).
+CHECK_QUERIES = {
+    "trunk_lean": "leaning the trunk to compensate while raising the arm",
+    "shoulder_hiking": "shoulder hiking or shrugging, scapular elevation compensation "
+                       "when raising the arm",
+    "bent_elbow": "keeping the elbow straight during shoulder elevation exercises",
+    "uneven_reps": "range of motion fading across repetitions, fatigue during the exercise",
+    "fast_lowering": "lowering the arm slowly with control, eccentric phase",
+}
 
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -119,6 +134,18 @@ recent entry with is_recent=true. If no history entry is recent, say this is the
 recent recording instead of claiming progress or decline.
 - When mentioning timing, use only the day counts given (days_ago, days_since_previous); \
 never compute or invent dates or durations yourself.
+- current.movement in PATIENT DATA holds camera checks of HOW the exercise was done: \
+camera_view, and per check a status (flagged, ok or not_assessed) with its value, unit and \
+the repetitions affected. What each value means: trunk_lean = degrees the trunk leaned away \
+from the starting posture; shoulder_hiking = % by which the gap between ear and shoulder \
+shrank; bent_elbow = degrees short of a straight arm; uneven_reps = degrees between the \
+highest and lowest repetition; fast_lowering = lowering time as % of raising time. After \
+the range of motion, describe flagged checks as plain \
+observations, most severe first (e.g. 'your trunk leaned sideways as you lifted'). You may \
+add one short neutral cue that only reverses the observation (e.g. 'try to keep your trunk \
+upright'); any other technique advice needs a cited source. Never mention a movement \
+problem that is not flagged, and do not praise a check that is not_assessed. Movement \
+checks are coaching points, not red flags: never escalate because of them.
 - Use ONLY the numbers given in PATIENT DATA or in the SOURCES you cite. Never compute \
 new statistics except the difference from the previous session or from the target \
 (angle or repetitions). Never invent numbers.
@@ -198,6 +225,60 @@ def build_query(req: RecommendRequest) -> str:
     return "; ".join(parts)
 
 
+def movement(req: RecommendRequest) -> dict | None:
+    """How the exercise was performed: the CV movement checks the backend stores
+    in current.raw.movement. None for sessions recorded before they existed."""
+    m = (req.current.get("raw") or {}).get("movement") or {}
+    return m if m.get("checks") else None
+
+
+def flagged_checks(req: RecommendRequest) -> list[dict]:
+    """Flagged movement checks, moderate before mild (otherwise in CV order)."""
+    checks = (movement(req) or {}).get("checks", [])
+    flagged = [c for c in checks if c.get("status") == "flagged"]
+    return sorted(flagged, key=lambda c: SEVERITY_ORDER.get(c.get("severity"), 2))
+
+
+def movement_queries(req: RecommendRequest) -> list[str]:
+    """One search per flagged movement check (most severe first), so the sources
+    can speak to how the exercise was done, not only to how far the arm went."""
+    exercise = _words((req.plan or {}).get("exercise")) or "shoulder"
+    known = [c for c in flagged_checks(req) if c.get("check") in CHECK_QUERIES]
+    return [f"{exercise} exercise after rotator cuff repair: {CHECK_QUERIES[c['check']]}"
+            for c in known[:MAX_MOVEMENT_QUERIES]]
+
+
+def _reps_text(reps: list[int], total: int | None) -> str:
+    if not reps:
+        return ""
+    if total and sorted(reps) == list(range(1, total + 1)):
+        return " on every repetition" if total > 1 else ""  # one rep: nothing to point at
+    if len(reps) == 1:
+        return f" on repetition {reps[0]}"
+    return f" on repetitions {', '.join(map(str, reps[:-1]))} and {reps[-1]}"
+
+
+def describe_check(c: dict, rep_count: int | None = None) -> str:
+    """Plain-language observation for one flagged movement check (template text)."""
+    detail, value = c.get("detail") or "", c.get("value")
+    reps = _reps_text(c.get("reps") or [], rep_count)
+    match c.get("check"):
+        case "trunk_lean":
+            return (f"your trunk leaned{' ' + detail if detail else ''}{reps} "
+                    f"(up to {value}° from your starting posture)")
+        case "shoulder_hiking":
+            return (f"your shoulder rose toward your ear as you lifted{reps} "
+                    f"(the gap between them shrank by up to {value}%)")
+        case "bent_elbow":
+            return f"your elbow was bent by about {value}° at the top of the movement{reps}"
+        case "uneven_reps":
+            return f"your repetitions were uneven ({detail})" if detail else "your repetitions were uneven"
+        case "fast_lowering":
+            return (f"you lowered your arm faster than you raised it{reps} ({detail})"
+                    if detail else f"you lowered your arm faster than you raised it{reps}")
+    return (c.get("check") or "movement").replace("_", " ") + reps
+
+
 def citation(c: dict) -> dict:
     return {
         "id": c["id"], "source_id": c["source_id"], "title": c["title"],
@@ -232,6 +313,8 @@ def rule_reasons(req: RecommendRequest) -> list[str]:
 def patient_data(req: RecommendRequest) -> dict:
     """What the LLM sees (and what the verifier checks numbers against)."""
     cur = {k: v for k, v in req.current.items() if k != "raw"}
+    if m := movement(req):
+        cur["movement"] = m
     return {
         "patient": {"medical_history": req.patient.get("medical_history")},
         "plan": req.plan,
@@ -364,10 +447,16 @@ def template_draft(req: RecommendRequest, citations: list[dict]) -> RecommendRes
     elif req.history:
         trend = " This is your first recent recording of this exercise, so no trend is reported."
     target_txt = f" against a target of {target}°" if target else ""
+    form = [describe_check(c, cur.get("rep_count")) for c in flagged_checks(req)]
+    form_txt = (
+        " The camera also noticed that " + "; ".join(form) + ". Your PT can go over this with you."
+        if form else ""
+    )
     body = (
         f"Your peak {plan.get('exercise', 'shoulder')} range of motion this session was {peak:.0f}°"
         f"{target_txt}.{trend} You completed {cur['rep_count']} repetitions"
         + (f" with a recovery score of {score:.0f}/100." if score is not None else ".")
+        + form_txt
         + " Follow your PT's prescribed limits; do not increase the exercise based on this report."
     )
     return RecommendResponse(
@@ -389,6 +478,10 @@ def draft(req: RecommendRequest) -> RecommendResponse:
 
     plan = req.plan or {}
     chunks = safe_retrieve(build_query(req), plan.get("phase"))
+    for query in movement_queries(req):
+        seen = {c["id"] for c in chunks}
+        chunks += [c for c in safe_retrieve(query, plan.get("phase"), k=MOVEMENT_K)
+                   if c["id"] not in seen]
     citations = [citation(c) for c in chunks]
 
     if llm.enabled():

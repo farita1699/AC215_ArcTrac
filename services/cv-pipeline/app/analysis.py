@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from app import movement
 from app.angles import LANDMARKS, active_side, count_reps, elevation_angle, smooth
 from app.pose import VideoPose
 
@@ -34,6 +35,8 @@ class Analysis:
     quality_issues: list[str] = field(default_factory=list)
     angle_series: list[float] = field(default_factory=list)
     side: str | None = None
+    camera_view: str | None = None
+    movement_checks: list[dict] = field(default_factory=list)  # see app/movement.py
 
 
 def side_series(video: VideoPose, side: str, source: str = ANGLE_SOURCE) -> np.ndarray:
@@ -92,6 +95,7 @@ def analyze(video: VideoPose, exercise: str, source: str = ANGLE_SOURCE) -> Anal
     score = round(person_share * tracked_share, 2)
     if issues:
         score = min(score, 0.5)
+    form = movement.assess(video, side, series, source, MIN_VISIBILITY)
     return Analysis(
         peak_angle_deg=round(float(valid.max()), 1),
         mean_angle_deg=round(float(valid.mean()), 1),
@@ -100,4 +104,6 @@ def analyze(video: VideoPose, exercise: str, source: str = ANGLE_SOURCE) -> Anal
         quality_issues=issues,
         angle_series=[round(float(x), 1) for x in valid],
         side=side,
+        camera_view=form.camera_view,
+        movement_checks=form.checks,
     )

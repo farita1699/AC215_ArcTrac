@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from app.angles import active_side, count_reps, elevation_angle, smooth
+from app.angles import active_side, count_reps, elevation_angle, segment_reps, smooth
 
 # Image coordinates: x right, y DOWN. Shoulder at origin, hip straight below.
 SHOULDER, HIP = (0, 0), (0, 100)
@@ -62,3 +62,18 @@ def test_count_reps_ignores_jitter_near_threshold():
 
 def test_count_reps_still_arm_is_zero():
     assert count_reps(np.full(50, 15.0)) == 0
+
+
+def test_segment_reps_marks_each_phase():
+    s = waves(3, 120)
+    reps = segment_reps(s)
+    assert len(reps) == count_reps(s) == 3
+    for r in reps:
+        assert r.start < r.rise <= r.peak <= r.fall < r.end
+        assert s[r.peak] == pytest.approx(120, abs=1)
+
+
+def test_segment_reps_open_last_rep_has_no_end():
+    s = waves(2, 120)
+    reps = segment_reps(s[: len(s) * 3 // 4])  # video stops with the arm up
+    assert reps[-1].end is None

@@ -53,7 +53,9 @@ objective 3): all state is in Postgres and the video volume.
    returned immediately.
 2. A FastAPI `BackgroundTask` runs `services/pipeline.process_session(id)`:
    1. `status=processing`
-   2. `POST cv:8001/analyze` → peak/mean angle, rep count, quality score
+   2. `POST cv:8001/analyze` → peak/mean angle, rep count, quality score, and
+      movement checks (trunk lean, shoulder hiking, …) stored in
+      `session_metrics.raw.movement` and passed on to the agent
    3. **Quality gate** (`quality_score >= 0.6`) → if fail, `status=needs_retake`, stop
    4. `scoring.compute_recovery_score()` → 0–100 score + deterministic red flags
       (ROM over protocol ceiling, ≥15° decline vs. last 3 sessions)

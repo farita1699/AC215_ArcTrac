@@ -105,6 +105,30 @@ def test_upload_runs_pipeline_with_stubbed_services(client, monkeypatch_module):
     assert client.get("/api/v1/progress").json()["points"][0]["session_id"] == sid
 
 
+def test_movement_checks_are_stored_and_reach_the_agent(client, monkeypatch):
+    from app.schemas import AgentRecommendResponse, CVAnalyzeResponse
+    from app.services import clients
+
+    checks = [{"check": "trunk_lean", "status": "flagged", "value": 14, "threshold": 10,
+               "unit": "deg", "severity": "mild", "reps": [2, 3], "detail": "backward"}]
+    monkeypatch.setattr(clients, "analyze_video", lambda p, e: CVAnalyzeResponse(
+        peak_angle_deg=110, mean_angle_deg=80, rep_count=10, quality_score=0.9,
+        model_version="stub", side="right", camera_view="side", movement_checks=checks))
+    seen = []
+
+    def recommend(req):
+        seen.append(req)
+        return AgentRecommendResponse(summary="ok", body="ok", citations=[],
+                                      escalate=False, model_version="stub")
+
+    monkeypatch.setattr(clients, "recommend", recommend)
+    r = client.post("/api/v1/sessions", data={"exercise": "flexion"}, files={"video": ("a.mp4", b"x")})
+    s = client.get(f"/api/v1/sessions/{r.json()['id']}").json()
+    expected = {"side": "right", "camera_view": "side", "checks": checks}
+    assert s["metrics"]["raw"]["movement"] == expected
+    assert seen[0].current.raw["movement"] == expected
+
+
 def test_forward_emails_pt_and_stamps_once(client, monkeypatch_module):
     from app.models import Patient
     from app.services import mailer
@@ -222,8 +246,11 @@ def test_delete_session_removes_rows_and_video(client):
     from app.models import Session as SessionModel
 
     sessions = client.get("/api/v1/sessions").json()
-    sid = next(s["id"] for s in sessions if s["status"] == "complete")
     with dbmod.SessionLocal() as s:
+        # Other tests insert complete sessions with placeholder paths ("test"), and
+        # list order between same-second rows is not fixed: pick an uploaded one.
+        sid = next(x["id"] for x in sessions if x["status"] == "complete"
+                   and Path(s.get(SessionModel, x["id"]).video_path).exists())
         video = Path(s.get(SessionModel, sid).video_path)
     assert video.exists()
 

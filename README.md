@@ -152,7 +152,10 @@ Add a health check-in with pain ≥ 7 first to see the escalation path.
 on every upload: frames sampled at ~15 fps → 33 body landmarks per frame →
 shoulder elevation angle (shoulder → hip vs. shoulder → elbow) for the arm that
 moves most → smoothed series, peak, mean and rep count → quality gate (length,
-person visible, joints visible, enough movement). External rotation is not
+person visible, joints visible, enough movement). It also checks *how* the reps
+were done — trunk lean, shoulder hiking, bent elbow, uneven reps, dropping the
+arm — and the agent uses those checks in its prompt and literature search
+(thresholds provisional; see the CV doc). External rotation is not
 supported yet and returns a retake message. Design, parameters and model
 versions: [`docs/cv/README.md`](docs/cv/README.md).
 
@@ -178,7 +181,7 @@ To switch on the Gemini agent (Vertex AI):
    ```
 
 5. `http://localhost:8002/health` should now show
-   `"model_version": "agent-0.3:gemini-3.5-flash"` and `"embedder": "vertex"`.
+   `"model_version": "agent-0.4:gemini-3.5-flash"` and `"embedder": "vertex"`.
 
 How a recommendation is produced (`services/agent/app/main.py`):
 
@@ -186,7 +189,12 @@ How a recommendation is produced (`services/agent/app/main.py`):
   flag, recommendations are withheld and the session escalates. No LLM call is
   made.
 - **Retrieve.** Pull guideline chunks for the exercise and phase (embedded with
-  `gemini-embedding-001`, 384-d).
+  `gemini-embedding-001`, 384-d), plus a short search for each movement check the
+  CV pipeline flagged (most severe first, at most two).
+- **Movement.** The flagged checks go into the prompt as patient data. Gemini
+  describes them as observations and may add a neutral cue ("keep your trunk
+  upright"). It may not mention unflagged problems or escalate on them. Without
+  GCP, the template states them in plain words.
 - **Draft.** Gemini returns structured JSON: summary, body with `[id]` citations,
   escalate flag, and optional extra search queries. If it asks for more
   evidence, the agent retrieves again and Gemini redrafts.

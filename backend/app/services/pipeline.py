@@ -104,6 +104,12 @@ def _process(db: DBSession, session_id: int) -> None:
         raw={
             "quality_issues": cv.quality_issues,
             "angle_series": cv.angle_series,
+            # Reaches the agent inside current.raw (the agent lifts it out).
+            "movement": {
+                "side": cv.side,
+                "camera_view": cv.camera_view,
+                "checks": cv.movement_checks,
+            },
             "cv_model_version": cv.model_version,
             "red_flags": score.red_flags,
             "provenance": {
