@@ -8,7 +8,7 @@ Pretrained MediaPipe Pose Landmarker models, run through ArcTrac's unchanged CV 
 - Models (release 1, float16; sha256 of the .task file): lite `59929e1d1ee9…`, full `5134a3aad27a…`, heavy `64437af838a6…`
 - Libraries: mediapipe 1.1.0, opencv-contrib-python 5.0.0.93, numpy 2.5.3, Python 3.12.7 on Darwin arm64
 - ArcTrac version (`app/main.py` MODEL_VERSION): `pose_landmarker_lite-v1+image-angles-0.2+checks-0.1` and the same per model and angle source; the service default is `pose_landmarker_full-v1+image-angles-0.2+checks-0.1`
-- Code: git `a391809`
+- Code: git `be9ce73`
 - Parameters: target_fps 15, lag 5 (fixed; the scan 2–8 is a sensitivity check only), min keypoint frames 30, 1000 subject resamples (seed 0; no interval for a group of fewer than 10 subjects), quality gate `quality_score >= 0.6`
 
 ## Headline: ArcTrac as deployed (image angles), shoulder flexion

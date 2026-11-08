@@ -210,8 +210,8 @@ stages:
       size: 12027
     - path: services/cv-pipeline/eval/uco_eval.py
       hash: md5
-      md5: 0291e588dc548598f696c313323c3957
-      size: 43021
+      md5: 1e900793107d1dbeab8412a525008c40
+      size: 44625
     - path: services/cv-pipeline/eval/uco_report.py
       hash: md5
       md5: c4a9dfec56c1e44cecbafc2e9aa193da
@@ -258,7 +258,7 @@ stages:
       size: 1007197
     - path: docs/cv/eval_uco.md
       hash: md5
-      md5: 076124488dc663c9a289fd0a8bcf4c22
+      md5: 0b49f8153fc9a44906d5db141cde4af8
       size: 35194
     - path: metrics/uco_pose_eval.json
       hash: md5
