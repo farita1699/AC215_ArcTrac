@@ -1,0 +1,118 @@
+{
+  "subjects": 27,
+  "lite": {
+    "videos": 270,
+    "pck_0_2": 0.486,
+    "ms_per_frame": 12.4,
+    "as_is": {
+      "gate_pass_rate": 0.789,
+      "rep_exact_rate": 0.774,
+      "side_correct_rate": 0.778,
+      "peak_error_vs_marker_median_deg": 16.3,
+      "peak_abs_error_vs_marker_median_deg": 17.3,
+      "peak_error_vs_forearm_median_deg": -10.1,
+      "peak_abs_error_vs_forearm_median_deg": 11.5,
+      "peak_in_bracket_rate": 0.65,
+      "profile_peak_error_vs_marker_median_deg": 10.3,
+      "profile_peak_abs_error_vs_marker_median_deg": 11.6,
+      "profile_peak_error_vs_forearm_median_deg": -18.0,
+      "profile_peak_abs_error_vs_forearm_median_deg": 18.0,
+      "profile_peak_in_bracket_rate": 0.763
+    },
+    "forced": {
+      "gate_pass_rate": 1.0,
+      "rep_exact_rate": 0.925,
+      "peak_error_vs_marker_median_deg": 13.7,
+      "peak_abs_error_vs_marker_median_deg": 14.6,
+      "peak_error_vs_forearm_median_deg": -14.1,
+      "peak_abs_error_vs_forearm_median_deg": 14.2,
+      "peak_in_bracket_rate": 0.681,
+      "profile_peak_error_vs_marker_median_deg": 7.7,
+      "profile_peak_abs_error_vs_marker_median_deg": 9.8,
+      "profile_peak_error_vs_forearm_median_deg": -20.2,
+      "profile_peak_abs_error_vs_forearm_median_deg": 20.2,
+      "profile_peak_in_bracket_rate": 0.712
+    }
+  },
+  "full": {
+    "videos": 270,
+    "pck_0_2": 0.563,
+    "ms_per_frame": 13.8,
+    "as_is": {
+      "gate_pass_rate": 0.911,
+      "rep_exact_rate": 0.868,
+      "side_correct_rate": 0.904,
+      "peak_error_vs_marker_median_deg": 13.3,
+      "peak_abs_error_vs_marker_median_deg": 13.9,
+      "peak_error_vs_forearm_median_deg": -14.2,
+      "peak_abs_error_vs_forearm_median_deg": 14.7,
+      "peak_in_bracket_rate": 0.669,
+      "profile_peak_error_vs_marker_median_deg": 7.5,
+      "profile_peak_abs_error_vs_marker_median_deg": 8.6,
+      "profile_peak_error_vs_forearm_median_deg": -20.1,
+      "profile_peak_abs_error_vs_forearm_median_deg": 20.1,
+      "profile_peak_in_bracket_rate": 0.718
+    },
+    "forced": {
+      "gate_pass_rate": 1.0,
+      "rep_exact_rate": 0.955,
+      "peak_error_vs_marker_median_deg": 11.5,
+      "peak_abs_error_vs_marker_median_deg": 12.0,
+      "peak_error_vs_forearm_median_deg": -15.8,
+      "peak_abs_error_vs_forearm_median_deg": 15.9,
+      "peak_in_bracket_rate": 0.688,
+      "profile_peak_error_vs_marker_median_deg": 6.8,
+      "profile_peak_abs_error_vs_marker_median_deg": 8.0,
+      "profile_peak_error_vs_forearm_median_deg": -20.8,
+      "profile_peak_abs_error_vs_forearm_median_deg": 20.8,
+      "profile_peak_in_bracket_rate": 0.705
+    }
+  },
+  "heavy": {
+    "videos": 270,
+    "pck_0_2": 0.612,
+    "ms_per_frame": 24.4,
+    "as_is": {
+      "gate_pass_rate": 0.963,
+      "rep_exact_rate": 0.925,
+      "side_correct_rate": 0.959,
+      "peak_error_vs_marker_median_deg": 11.0,
+      "peak_abs_error_vs_marker_median_deg": 11.4,
+      "peak_error_vs_forearm_median_deg": -16.5,
+      "peak_abs_error_vs_forearm_median_deg": 16.5,
+      "peak_in_bracket_rate": 0.708,
+      "profile_peak_error_vs_marker_median_deg": 8.2,
+      "profile_peak_abs_error_vs_marker_median_deg": 8.7,
+      "profile_peak_error_vs_forearm_median_deg": -19.2,
+      "profile_peak_abs_error_vs_forearm_median_deg": 19.2,
+      "profile_peak_in_bracket_rate": 0.756
+    },
+    "forced": {
+      "gate_pass_rate": 1.0,
+      "rep_exact_rate": 0.955,
+      "peak_error_vs_marker_median_deg": 10.8,
+      "peak_abs_error_vs_marker_median_deg": 11.4,
+      "peak_error_vs_forearm_median_deg": -16.8,
+      "peak_abs_error_vs_forearm_median_deg": 16.8,
+      "peak_in_bracket_rate": 0.704,
+      "profile_peak_error_vs_marker_median_deg": 7.9,
+      "profile_peak_abs_error_vs_marker_median_deg": 8.6,
+      "profile_peak_error_vs_forearm_median_deg": -19.5,
+      "profile_peak_abs_error_vs_forearm_median_deg": 19.5,
+      "profile_peak_in_bracket_rate": 0.75
+    }
+  },
+  "perfect": {
+    "marker_segment": {
+      "profile_peak_error_deg": 13.2,
+      "front_oblique_peak_error_deg": 34.2,
+      "rear_oblique_peak_error_deg": 0.2,
+      "profile_frame_mae_deg": 7.0
+    },
+    "forearm_segment": {
+      "profile_peak_error_deg": 2.3,
+      "front_oblique_peak_error_deg": 2.3,
+      "rear_oblique_peak_error_deg": 4.5
+    }
+  }
+}
