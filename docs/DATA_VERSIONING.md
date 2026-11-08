@@ -91,7 +91,10 @@ H.264) and 583 annotation files. The official layout is unchanged:
 
 ```
 data/raw/uco-phyrehab/clips_mp4/<subject 0-26>/<exercise 09|11|13|15>/
-    cam0.mp4 ... cam4.mp4   five synchronised viewpoints (0 and 1 frontal, 3 and 4 side)
+    cam0.mp4 ... cam4.mp4   five synchronised viewpoints. Cams 0-2 share one horizontal
+                            angle at 15 / 180 / 100 cm and face the exercised arm, so
+                            they are near-profile views of flexion; cams 3 and 4 are
+                            front- and rear-oblique (which is which depends on the arm)
     camN_p2d.txt            per frame: x y pixels of shoulder, elbow, wrist
     p3d.txt                 per frame: x y z (OptiTrack, metres) of the same joints;
                             a line "0" means no 3-D value for that frame
