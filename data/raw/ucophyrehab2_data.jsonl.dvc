@@ -1,0 +1,13 @@
+md5: 4fd9bfcf6ddc7fe4e65ab53f937a004b
+frozen: true
+deps:
+- checksum: '29832680802206568794113700226575666486'
+  size: 149416
+  hash: md5
+  path: 
+    https://zenodo.org/api/records/17935737/files/ucophyrehab2_data.jsonl/content
+outs:
+- md5: cd67039d464660600a564cfef4b25742
+  size: 149416
+  hash: md5
+  path: ucophyrehab2_data.jsonl

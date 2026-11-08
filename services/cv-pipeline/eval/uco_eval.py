@@ -1,0 +1,825 @@
+"""Score pretrained pose models on UCO Physical Rehabilitation: ArcTrac's own
+outputs (app/analysis.analyze, unchanged) and the raw landmarks against motion
+capture and the UCOPhyRehab++ repetition labels. Nothing is trained.
+
+    uv run --locked --project services/cv-pipeline --extra eval \\
+        python services/cv-pipeline/eval/uco_eval.py [--subjects 0,1,2] [--wandb]
+
+Reads the landmark cache of uco_poses.py (no video is decoded here) and writes
+
+- data/processed/uco-phyrehab/eval/per_clip.csv: one row per model x angle source
+  x arm selection (side_mode) x video, plus "perfect" rows: the same angle code on
+  UCO's own 2-D points, i.e. what the camera view costs each marker segment;
+- data/processed/uco-phyrehab/eval/aggregate.csv: those metrics by model x source
+  x side_mode x exercise x camera or view, with 95% CIs from resampling subjects
+  (none for groups of fewer than metrics.MIN_CI_SUBJECTS people);
+- metrics/uco_pose_eval.json: headline numbers per model (DVC metrics);
+- docs/cv/eval_uco.md: the report (uco_report.py).
+
+Arm selection (side_mode): UCO volunteers raise BOTH arms, ArcTrac's patients one.
+"as_is" scores ArcTrac as deployed, picking the arm itself; "forced" hides the
+other arm's elbow so the unchanged code measures the prescribed (marked) arm.
+Metrics that do not depend on that choice (marked-arm tracking, arm vs vertical,
+per-frame and keypoint errors, perfect keypoints, external rotation) are on the
+as_is rows only.
+
+With --wandb or `wandb.enabled` in params.yaml the run is also logged to Weights
+& Biases: numbers and tables only, never frames (the videos show identifiable
+people and may not be redistributed)."""
+
+import argparse
+import csv
+import json
+import math
+import subprocess
+import sys
+from collections import defaultdict
+from collections.abc import Callable
+from dataclasses import dataclass
+from importlib.metadata import version
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app import analysis, pose  # noqa: E402
+from app.angles import LANDMARKS, count_reps, smooth  # noqa: E402
+from eval import metrics, uco, uco_report  # noqa: E402
+from eval.uco_poses import MODEL_SHA256, load_params  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[3]
+SOURCES = ("image", "world")
+SIDE_MODES = ("as_is", "forced")  # ArcTrac picks the arm / the marked arm is measured
+BOUNDS = ("marker", "forearm")  # lower and upper bound of the true peak (gt_peaks)
+PERFECT = "perfect"  # model name of the perfect-keypoints rows
+GATE = 0.6  # backend/app/core/config.py quality_threshold
+MIN_GAP_ROWS = 5  # p3d "0" rows (0.2 s); shorter dropouts are bridged by the smoothing
+CHECKS = ("trunk_lean", "shoulder_hiking", "bent_elbow", "uneven_reps", "fast_lowering")
+# Files this stage writes or DVC rewrites around it; they do not make the code "dirty".
+GENERATED = ("docs/cv/eval_uco.md", "metrics/uco_pose_eval.json", "dvc.lock", "params.yaml")
+
+COLUMNS = [
+    # side_mode: as_is (ArcTrac picks the arm) or forced (the marked arm); rows that do
+    # not depend on it are as_is
+    "model", "source", "side_mode", "exercise", "movement", "side", "subject", "camera", "view",
+    # data available for the video
+    "sampled_frames", "p2d_rows", "p2d_hand_rows", "p3d_rows", "p3d_missing_rows", "gt_reps",
+    # tracking of the marked arm and runtime (as_is rows)
+    "person_share", "tracked_share", "ms_per_frame",
+    # ArcTrac's response (app.analysis.analyze, production code unchanged). as_is: the
+    # arm ArcTrac picks; forced: the marked arm (side_correct is then blank)
+    "arctrac_side", "side_correct", "peak_deg", "mean_deg", "rep_count", "rep_error",
+    "rep_exact", "quality_score", "gate_pass", "issues", "camera_view",
+    *[f"{c}_{k}" for c in CHECKS for k in ("status", "value")],
+    # ground truth (the same for all cameras of a clip): lower and upper bound of the
+    # peak, repetitions left out for a motion-capture gap at the top, the marker elbow
+    # bend at rest and at the tops
+    "gt_marker_peak", "gt_forearm_peak", "gt_censored_reps", "gt_count_reps",
+    "gt_bend_rest", "gt_bend_top",
+    # arm against straight down, marked arm, same landmarks and frames as ArcTrac (as_is rows)
+    "vertical_peak_deg",
+    # peak minus each bound, and the signed distance outside the bracket between them
+    # (0 inside, < 0 below the marker, > 0 above the forearm)
+    "peak_err_marker", "peak_err_forearm", "peak_err_bracket", "peak_in_bracket",
+    "vertical_err_marker", "vertical_err_forearm", "vertical_err_bracket", "vertical_in_bracket",
+    # perfect rows: UCO's 2-D forearm vs image-down at the ++ tops, and minus the 3-D forearm peak
+    "forearm_peak_deg", "forearm_peak_err",
+    # per frame, against the 3-D marker upper arm vs straight down (marked arm)
+    "frame_mae", "frame_bias", "hip_frame_mae", "hip_frame_bias", "frames_3d",
+    # keypoints only: MediaPipe 2-D vs UCO 2-D, same view and reference (image)
+    "kp_angle_mae", "kp_angle_bias",
+    # 2-D keypoints of the marked arm (image rows; decimal annotation rows only)
+    "kp_frames", "pck_scale_px", *[f"kp_median_px_{j}" for j in uco.JOINTS],
+    "pck_0_2", "pck_0_5", *[f"pck_0_2_{j}" for j in uco.JOINTS], "swap_share",
+    # DIAGNOSTICS, not accuracy: the per-video offset is fitted on the scored ground truth
+    *[f"kp_diag_{k}_px_{j}" for k in ("offset", "resid") for j in uco.JOINTS],
+    # lag sensitivity: a diagnostic only; every reported number uses the fixed lag
+    "lag_best", "ew_px_lag", "ew_px_lag_best",
+]
+
+# Aggregates: (metric, column, statistic, transform, accepted videos only).
+# Videos the gate rejects still produce numbers, so "all measured videos" is the
+# default and *_accepted is what reaches a patient (the backend asks for a retake).
+SPECS = [
+    ("gate_pass", "gate_pass", "mean", None, False),
+    ("reps_exact", "rep_exact", "mean", None, False),
+    ("reps_abs_error", "rep_error", "mean", "abs", False),
+    ("side_correct", "side_correct", "mean", None, False),
+    ("person_share", "person_share", "mean", None, False),
+    ("tracked_share", "tracked_share", "mean", None, False),
+    # Peak errors against BOTH ground-truth bounds (marker = lower, forearm = upper);
+    # neither is primary.
+    *[spec for b in BOUNDS for spec in (
+        (f"peak_error_{b}", f"peak_err_{b}", "median", None, False),
+        (f"peak_abs_error_{b}", f"peak_err_{b}", "median", "abs", False),
+        (f"peak_within_10_{b}", f"peak_err_{b}", "mean", "within10", False),
+        (f"peak_bias_{b}", f"peak_err_{b}", "mean", None, False),
+        (f"peak_error_{b}_accepted", f"peak_err_{b}", "median", None, True),
+        (f"peak_abs_error_{b}_accepted", f"peak_err_{b}", "median", "abs", True),
+        (f"vertical_peak_error_{b}", f"vertical_err_{b}", "median", None, False),
+        (f"vertical_peak_abs_error_{b}", f"vertical_err_{b}", "median", "abs", False))],
+    # The bracket between the bounds: share of videos inside, below the marker, above
+    # the forearm, and the mean distance outside it (0 inside).
+    ("peak_in_bracket", "peak_err_bracket", "mean", "inside", False),
+    ("peak_below_bracket", "peak_err_bracket", "mean", "below", False),
+    ("peak_above_bracket", "peak_err_bracket", "mean", "above", False),
+    ("peak_outside_bracket", "peak_err_bracket", "mean", "abs", False),
+    ("peak_in_bracket_accepted", "peak_err_bracket", "mean", "inside", True),
+    ("vertical_in_bracket", "vertical_err_bracket", "mean", "inside", False),
+    ("forearm_peak_error", "forearm_peak_err", "median", None, False),  # perfect rows
+    ("frame_mae", "frame_mae", "median", None, False),
+    ("frame_bias", "frame_bias", "median", None, False),
+    ("hip_frame_mae", "hip_frame_mae", "median", None, False),
+    ("kp_angle_mae", "kp_angle_mae", "median", None, False),
+    *[(f"kp_median_px_{j}", f"kp_median_px_{j}", "median", None, False) for j in uco.JOINTS],
+    ("pck_0_2", "pck_0_2", "mean", None, False),
+    ("pck_0_5", "pck_0_5", "mean", None, False),
+    *[(f"pck_0_2_{j}", f"pck_0_2_{j}", "mean", None, False) for j in uco.JOINTS],
+    ("swap_rate", "swap_share", "mean", None, False),
+    *[(f"kp_diag_{k}_px_{j}", f"kp_diag_{k}_px_{j}", "median", None, False)
+      for k in ("offset", "resid") for j in uco.JOINTS],
+    ("ms_per_frame", "ms_per_frame", "median", None, False),
+]
+TRANSFORMS = {None: lambda x: x, "abs": abs, "within10": lambda x: float(abs(x) <= 10),
+              "inside": lambda x: float(x == 0), "below": lambda x: float(x < 0),
+              "above": lambda x: float(x > 0)}
+AGG_COLUMNS = ["model", "source", "side_mode", "exercise", "view", "metric", "videos",
+               "subjects", "value", "ci_low", "ci_high"]
+
+
+@dataclass
+class Truth:
+    """Ground truth of one camera's view of a clip."""
+
+    p2d: np.ndarray | None  # (rows, 3, 2) px
+    hand: np.ndarray | None  # (rows,) hand-labelled rows
+    p3d: np.ndarray | None  # (rows, 3, 3) m, +y down, mirrored frame (uco.read_p3d)
+    reps: list[uco.Rep] | None  # UCOPhyRehab++; None when the clip has no entry
+
+
+def gt_holes(p3d: np.ndarray, frames: np.ndarray, lag: int) -> np.ndarray:
+    """Per sampled frame: inside a motion-capture gap (a run of >= MIN_GAP_ROWS "0" rows)."""
+    rows = uco.annotation_rows(frames, len(p3d), lag)
+    gap = metrics.long_runs(np.isnan(p3d).all(axis=(1, 2)), MIN_GAP_ROWS)
+    hole = np.zeros(len(frames), dtype=bool)
+    hole[rows >= 0] = gap[rows[rows >= 0]]
+    return hole
+
+
+def gt_series(p3d: np.ndarray, frames: np.ndarray, lag: int) -> dict[str, np.ndarray]:
+    """Marker upper arm and forearm against straight down, and the marker elbow bend,
+    per sampled frame (unsmoothed; NaN where p3d has no row)."""
+    g3 = uco.at_frames(p3d, frames, lag)
+    return {"marker": metrics.vertical_angle(g3[:, 0], g3[:, 1]),
+            "forearm": metrics.vertical_angle(g3[:, 1], g3[:, 2]),
+            "bend": metrics.elbow_bend(g3[:, 0], g3[:, 1], g3[:, 2])}
+
+
+def observed_tops(p3d: np.ndarray, reps: list[uco.Rep], frames: np.ndarray,
+                  lag: int) -> list[tuple[int, int, int]]:
+    """(repetition, forearm top index, marker top index) for each ++ repetition whose
+    tops are observed: a top that borders a motion-capture gap may lie inside it, so
+    that repetition is left out of both bounds rather than taking the gap's edge."""
+    g, hole = gt_series(p3d, frames, lag), gt_holes(p3d, frames, lag)
+    fore = metrics.rep_top_indices(smooth(g["forearm"]), frames, reps, hole)
+    mark = metrics.rep_top_indices(smooth(g["marker"]), frames, reps, hole)
+    return [(k, f, m) for k, (f, m) in enumerate(zip(fore, mark, strict=True))
+            if f is not None and m is not None]
+
+
+def gt_peaks(p3d: np.ndarray | None, reps: list[uco.Rep] | None, step: int, lag: int) -> dict:
+    """Clip-level ground truth on ArcTrac's sampling grid, smoothed like production.
+    Two BOUNDS on the humeral peak, neither of them primary:
+    - marker (lower bound): upper arm (shoulder -> elbow marker) against straight down.
+      The UCO shoulder is a marker behind/above the joint, so it reads low.
+    - forearm (upper bound): elbow -> wrist marker against straight down. Subjects bend
+      the elbow at the top (the marker elbow angle closes ~20° from rest), so it reads
+      high by that bend.
+    Each is the highest value within each ++ repetition, then the highest repetition;
+    repetitions whose top borders a motion-capture gap are left out (gt_censored_reps),
+    and a clip with no observed top has no peak. Without ++ labels the marker peak is
+    the clip's highest value. gt_bend_rest / gt_bend_top: the marker elbow bend with the
+    arm hanging and at the forearm tops (it includes the off-joint marker, so it
+    estimates the real bend at the top rather than measuring it)."""
+    out: dict = {"gt_reps": len(reps) if reps is not None else None}
+    if p3d is None:
+        return out
+    frames = np.arange(0, len(p3d) + lag, step)
+    g = gt_series(p3d, frames, lag)
+    out["gt_count_reps"] = count_reps(smooth(g["marker"]))  # ArcTrac's counter on the truth
+    rest = (g["marker"] <= metrics.REST_MAX_DEG) & ~np.isnan(g["bend"])  # NaN compares False
+    if rest.any():
+        out["gt_bend_rest"] = float(np.median(g["bend"][rest]))
+    if not reps:
+        out["gt_marker_peak"] = metrics.peak(g["marker"])
+        return out
+    tops = observed_tops(p3d, reps, frames, lag)
+    fore, mark, bend = smooth(g["forearm"]), smooth(g["marker"]), smooth(g["bend"])
+    out["gt_forearm_peak"] = max((float(fore[f]) for _, f, _ in tops), default=None)
+    out["gt_marker_peak"] = max((float(mark[m]) for _, _, m in tops), default=None)
+    out["gt_censored_reps"] = len(reps) - len(tops)
+    at_top = [bend[f] for _, f, _ in tops if not np.isnan(bend[f])]
+    if at_top:
+        out["gt_bend_top"] = float(np.median(at_top))
+    return out
+
+
+def arctrac_fields(a: analysis.Analysis, clip: uco.Clip, gt_reps: int | None) -> dict:
+    measured = bool(a.angle_series)
+    checks = {c["check"]: c for c in (getattr(a, "movement_checks", None) or [])}
+    row = {
+        "arctrac_side": a.side or "",
+        "side_correct": a.side == clip.side,
+        "peak_deg": a.peak_angle_deg if measured else None,
+        "mean_deg": a.mean_angle_deg if measured else None,
+        "rep_count": a.rep_count,
+        "rep_error": None if gt_reps is None else a.rep_count - gt_reps,
+        "rep_exact": None if gt_reps is None else a.rep_count == gt_reps,
+        "quality_score": a.quality_score,
+        "gate_pass": a.quality_score >= GATE,
+        "issues": " | ".join(a.quality_issues),
+        "camera_view": getattr(a, "camera_view", None) or "",
+    }
+    for name in CHECKS:
+        row[f"{name}_status"] = checks.get(name, {}).get("status", "")
+        row[f"{name}_value"] = checks.get(name, {}).get("value")
+    return row
+
+
+def peak_errors(row: dict) -> dict:
+    """Peak minus each ground-truth bound (marker = lower, forearm = upper), whether
+    the peak lies between them, and its signed distance outside them (0 inside)."""
+    out: dict = {}
+    lo, hi = row.get("gt_marker_peak"), row.get("gt_forearm_peak")
+    for pred, prefix in (("peak_deg", "peak"), ("vertical_peak_deg", "vertical")):
+        v = row.get(pred)
+        if missing(v):
+            continue
+        for b in BOUNDS:
+            if not missing(row.get(f"gt_{b}_peak")):
+                out[f"{prefix}_err_{b}"] = v - row[f"gt_{b}_peak"]
+        if not (missing(lo) or missing(hi)):
+            low, high = min(lo, hi), max(lo, hi)
+            out[f"{prefix}_err_bracket"] = v - min(max(v, low), high)
+            out[f"{prefix}_in_bracket"] = low <= v <= high
+    return out
+
+
+def usable_rows(frames: np.ndarray, truth: Truth, lag: int, person: np.ndarray | None = None):
+    """(sample indices, annotation rows) where a frame has a projected (decimal) 2-D
+    row and, if given, a detected person."""
+    rows = uco.annotation_rows(frames, len(truth.p2d), lag)
+    ok = rows >= 0 if person is None else person & (rows >= 0)
+    ok[ok] = ~truth.hand[rows[ok]] & ~np.isnan(truth.p2d[rows[ok]]).any(axis=(1, 2))
+    return np.flatnonzero(ok), rows[ok]
+
+
+def pck_scale(truth: Truth) -> float:
+    """The PCK length of a video: its upper arm's 2-D length at rest (metrics.rest_length)
+    over all projected (decimal) rows."""
+    dec = ~truth.hand & ~np.isnan(truth.p2d).any(axis=(1, 2))
+    return metrics.rest_length(truth.p2d[dec, 0], truth.p2d[dec, 1])
+
+
+def keypoint_fields(frames, image, truth: Truth, side: str, prm: dict) -> dict:
+    """2-D error of the marked arm's shoulder, elbow and wrist, at the fixed lag."""
+    arm, other = uco.arm_landmarks(side), uco.arm_landmarks(uco.other_side(side))
+    person = ~np.isnan(image).all(axis=(1, 2))
+    k, r = usable_rows(frames, truth, prm["lag"], person)
+    out: dict = {"kp_frames": len(k)}
+    if len(k) < prm["min_keypoint_frames"]:
+        return out
+    gt = truth.p2d[r]
+    m = metrics.keypoint_errors(image[k][:, arm, :2], gt)
+    scale = pck_scale(truth)
+    out["pck_scale_px"] = scale
+    for j, joint in enumerate(uco.JOINTS):
+        out[f"kp_median_px_{joint}"] = float(m["median"][j])
+        out[f"pck_0_2_{joint}"] = metrics.pck(m["error"][:, j], scale, 0.2)
+        out[f"kp_diag_offset_px_{joint}"] = float(m["offset"][j])
+        out[f"kp_diag_resid_px_{joint}"] = float(m["residual"][j])
+    out["pck_0_2"] = metrics.pck(m["error"], scale, 0.2)
+    out["pck_0_5"] = metrics.pck(m["error"], scale, 0.5)
+    # Left/right swap: the other arm's elbow AND wrist landmarks are nearer the truth.
+    other_err = np.linalg.norm(image[k][:, other, :2] - gt, axis=2)
+    out["swap_share"] = float(np.mean((other_err[:, 1:] < m["error"][:, 1:]).all(axis=1)))
+    # Lag sensitivity on elbow and wrist (the shoulder marker sits off the joint): a
+    # DIAGNOSTIC only. Choosing the lag by the model's own error would tune on the test
+    # data, so nothing reported uses lag_best; every metric uses the fixed prm["lag"].
+    scan = {}
+    lo, hi = prm["lag_scan"]
+    for lag in range(int(lo), int(hi) + 1):
+        k2, r2 = usable_rows(frames, truth, lag, person)
+        if len(k2) >= prm["min_keypoint_frames"]:
+            d = image[k2][:, arm[1:], :2] - truth.p2d[r2][:, 1:]
+            scan[lag] = float(np.median(np.linalg.norm(d, axis=2)))
+    if scan:
+        best = min(scan, key=lambda lag: (scan[lag], abs(lag - prm["lag"])))
+        out |= {"lag_best": best, "ew_px_lag": scan.get(prm["lag"]), "ew_px_lag_best": scan[best]}
+    return out
+
+
+def gt_vertical_2d(frames, truth: Truth, lag: int, joints=(0, 1)) -> np.ndarray:
+    """A UCO 2-D segment (default the marker upper arm; (1, 2) = forearm) against
+    image-down per sampled frame, decimal rows only."""
+    k, r = usable_rows(frames, truth, lag)
+    out = np.full(len(frames), np.nan)
+    out[k] = metrics.vertical_angle(truth.p2d[r][:, joints[0]], truth.p2d[r][:, joints[1]])
+    return out
+
+
+def marker_vertical(frames, truth: Truth, lag: int) -> np.ndarray | None:
+    if truth.p3d is None:
+        return None
+    return gt_series(truth.p3d, frames, lag)["marker"]
+
+
+def data_fields(truth: Truth) -> dict:
+    out = {}
+    if truth.p2d is not None:
+        out |= {"p2d_rows": len(truth.p2d), "p2d_hand_rows": int(truth.hand.sum())}
+    if truth.p3d is not None:
+        out |= {"p3d_rows": len(truth.p3d),
+                "p3d_missing_rows": int(np.isnan(truth.p3d).all(axis=(1, 2)).sum())}
+    return out
+
+
+def identity(clip: uco.Clip, model: str, source: str, side_mode: str = "as_is") -> dict:
+    return {"model": model, "source": source, "side_mode": side_mode, "exercise": clip.exercise,
+            "movement": clip.movement, "side": clip.side, "subject": clip.subject,
+            "camera": clip.camera, "view": clip.view}
+
+
+def marked_arm_only(cache: dict, side: str) -> dict:
+    """The cached landmarks with the OTHER arm's elbow hidden (visibility 0) on every
+    frame with a person, so the unchanged analysis.analyze measures the marked arm:
+    side_series has no value for the other arm, so active_side cannot pick it. UCO
+    volunteers raise both arms; ArcTrac's patients move one. Only that elbow changes:
+    no movement check reads it (trunk_lean reads the other shoulder and hip,
+    camera_view both shoulders and hips). Visibility 0, not NaN: a NaN never compares
+    below the threshold in side_series. Person frames only: video_pose treats any row
+    that is not all-NaN as a person, so no-person rows must stay all-NaN."""
+    image = cache["image"].copy()
+    person = ~np.isnan(image).all(axis=(1, 2))
+    image[person, LANDMARKS[uco.other_side(side)]["elbow"], 2] = 0.0
+    return cache | {"image": image}
+
+
+def score_video(clip: uco.Clip, model: str, cache: dict, truth: Truth, gt: dict,
+                prm: dict) -> list[dict]:
+    """Rows for one model on one video. Flexion: per angle source, ArcTrac as deployed
+    (side_mode as_is: it picks the arm) and with the marked arm forced. Metrics of the
+    marked arm that do not depend on that choice (tracking, arm vs vertical, per-frame,
+    keypoints) are on the as_is rows only. External rotation (no ArcTrac angle yet):
+    one row with tracking and keypoints."""
+    frames, image, world = cache["frame"], cache["image"], cache["world"]
+    s, e, h = (LANDMARKS[clip.side][j] for j in ("shoulder", "elbow", "hip"))
+    person = ~np.isnan(image).all(axis=(1, 2))
+    # The frames ArcTrac measures on the marked arm: shoulder, elbow and hip visible
+    # (analysis.side_series).
+    tracked = np.min(image[:, [s, e, h], 2], axis=1) >= analysis.MIN_VISIBILITY
+    base = identity(clip, model, "") | data_fields(truth) | gt
+    marked = {
+        "sampled_frames": len(frames),
+        "person_share": float(person.mean()) if len(frames) else None,
+        "tracked_share": float(tracked.mean()) if len(frames) else None,
+        "ms_per_frame": 1000 * cache["seconds"] / len(frames) if len(frames) else None,
+    }
+    kp = keypoint_fields(frames, image, truth, clip.side, prm) if truth.p2d is not None else {}
+    if clip.movement != "flexion":
+        return [base | marked | {"source": "image"} | kp]
+
+    videos = {"as_is": uco.video_pose(cache),
+              "forced": uco.video_pose(marked_arm_only(cache, clip.side))}
+    marker = marker_vertical(frames, truth, prm["lag"])
+    gt2 = gt_vertical_2d(frames, truth, prm["lag"]) if truth.p2d is not None else None
+    rows = []
+    for source in SOURCES:
+        pts = image[:, :, :2] if source == "image" else world
+        vertical = np.where(tracked, metrics.vertical_angle(pts[:, s], pts[:, e]), np.nan)
+        for mode in SIDE_MODES:
+            row = base | {"source": source, "side_mode": mode}
+            row |= arctrac_fields(analysis.analyze(videos[mode], "flexion", source), clip,
+                                  gt.get("gt_reps"))
+            if mode == "forced":
+                row["side_correct"] = None  # true by construction
+            else:
+                row |= marked
+                row["vertical_peak_deg"] = metrics.peak(vertical) if np.any(tracked) else None
+                if marker is not None:
+                    # Production's hip-referenced angle, on the marked arm.
+                    hip = analysis.side_series(videos[mode], clip.side, source)
+                    mae, bias, n = metrics.frame_errors(vertical, marker)
+                    row |= {"frame_mae": mae, "frame_bias": bias, "frames_3d": n}
+                    row["hip_frame_mae"], row["hip_frame_bias"], _ = metrics.frame_errors(
+                        hip, marker)
+                if source == "image":
+                    if gt2 is not None:
+                        row["kp_angle_mae"], row["kp_angle_bias"], _ = metrics.frame_errors(
+                            vertical, gt2)
+                    row |= kp
+            row |= peak_errors(row)
+            rows.append(row)
+    return rows
+
+
+def score_perfect(clip: uco.Clip, truth: Truth, gt: dict, prm: dict, step: int) -> dict | None:
+    """ArcTrac's sampling and smoothing on UCO's own 2-D points as keypoints. What is
+    left is the camera view's cost for each UCO segment: the marker upper arm (against
+    the 3-D marker peak and per frame) and the forearm at the ++ tops (against the 3-D
+    forearm peak). The cost depends on the segment, and ArcTrac's joint-centre arm is
+    neither, so this is not the camera's share of ArcTrac's error."""
+    if truth.p2d is None or clip.movement != "flexion":
+        return None
+    frames = np.arange(0, len(truth.p2d) + prm["lag"], step)
+    vertical = gt_vertical_2d(frames, truth, prm["lag"])
+    row = identity(clip, PERFECT, "image") | data_fields(truth) | gt | {
+        "sampled_frames": len(frames), "kp_frames": int(np.sum(~np.isnan(vertical)))}
+    if row["kp_frames"] < prm["min_keypoint_frames"]:
+        return row
+    row["vertical_peak_deg"] = metrics.peak(vertical)
+    row |= peak_errors(row)
+    if truth.p3d is not None and truth.reps and not missing(gt.get("gt_forearm_peak")):
+        # The 3-D forearm peak's repetitions, so both sides use the same tops.
+        reps = [truth.reps[k] for k, _, _ in observed_tops(truth.p3d, truth.reps, frames,
+                                                           prm["lag"])]
+        fore = smooth(gt_vertical_2d(frames, truth, prm["lag"], joints=(1, 2)))
+        tops = [t for t in metrics.rep_tops(fore, frames, reps) if not math.isnan(t)]
+        if tops:
+            row["forearm_peak_deg"] = max(tops)
+            row["forearm_peak_err"] = max(tops) - gt["gt_forearm_peak"]
+    marker = marker_vertical(frames, truth, prm["lag"])
+    if marker is not None:
+        mae, bias, n = metrics.frame_errors(vertical, marker)
+        row |= {"frame_mae": mae, "frame_bias": bias, "frames_3d": n}
+    return row
+
+
+# ---- aggregation ----------------------------------------------------------------
+
+def exercise_groups(rows: list[dict]) -> list[tuple[str, set[str]]]:
+    present = sorted({r["exercise"] for r in rows})
+    groups = [(e, {e}) for e in present]
+    for movement in ("flexion", "external_rotation"):
+        members = {e for e in present if uco.EXERCISES[e][0] == movement}
+        if len(members) > 1:
+            groups.append((movement, members))
+    return groups
+
+
+def view_groups(rows: list[dict]) -> list[tuple[str, Callable[[dict], bool]]]:
+    cams = sorted({r["camera"] for r in rows})
+    groups = [(f"cam{c}", lambda r, c=c: r["camera"] == c) for c in cams]
+    for v in uco.VIEWS:
+        if any(r["view"] == v for r in rows):
+            groups.append((v, lambda r, v=v: r["view"] == v))
+    return groups + [("all", lambda r: True)]
+
+
+def missing(v) -> bool:
+    return (v is None or (isinstance(v, str) and not v)
+            or (isinstance(v, float | np.floating) and math.isnan(v)))
+
+
+def aggregate(rows: list[dict], n_boot: int, seed: int) -> list[dict]:
+    by_group = defaultdict(list)
+    for r in rows:
+        by_group[(r["model"], r["source"], r["side_mode"])].append(r)
+    out = []
+    for (model, source, mode), rs in by_group.items():
+        for ex_name, ex_set in exercise_groups(rs):
+            ex_rows = [r for r in rs if r["exercise"] in ex_set]
+            for view_name, pick in view_groups(ex_rows):
+                sel = [r for r in ex_rows if pick(r)]
+                key = {"model": model, "source": source, "side_mode": mode,
+                       "exercise": ex_name, "view": view_name}
+                for metric, column, stat, transform, accepted in SPECS:
+                    vals, subj = [], []
+                    for r in sel:
+                        if accepted and not r.get("gate_pass"):
+                            continue
+                        if not missing(r.get(column)):
+                            vals.append(float(TRANSFORMS[transform](r[column])))
+                            subj.append(r["subject"])
+                    if not vals:
+                        continue
+                    value, lo, hi = metrics.bootstrap_ci(vals, subj, stat, n_boot, seed,
+                                                         min_subjects=metrics.MIN_CI_SUBJECTS)
+                    out.append(key | {"metric": metric, "videos": len(vals),
+                                      "subjects": len(set(subj)), "value": value,
+                                      "ci_low": lo, "ci_high": hi})
+                for b in BOUNDS:  # Bland-Altman limits of agreement against each bound
+                    measured = [r for r in sel if not missing(r.get(f"peak_err_{b}"))]
+                    ba = metrics.agreement(np.array([r[f"peak_err_{b}"] for r in measured]))
+                    for name in ("loa_low", "loa_high"):
+                        if name in ba:
+                            out.append(key | {"metric": f"peak_{name}_{b}", "videos": len(measured),
+                                              "subjects": len({r["subject"] for r in measured}),
+                                              "value": ba[name], "ci_low": None, "ci_high": None})
+    return out
+
+
+def headline(agg: dict, models: list[str]) -> dict:
+    """Per model, ArcTrac in production mode (image angles) on all flexion videos and on
+    the profile cameras 0-2 (side-on, as patients film flexion): with the arm ArcTrac
+    picks (as_is) and with the marked arm forced. Peak errors against both ground-truth
+    bounds, neither primary. PCK and runtime do not depend on the arm selection."""
+    def cell(model, metric, view="all", mode="as_is", source="image"):
+        for ex in ("flexion", "09", "13"):  # one flexion exercise has no "flexion" group
+            c = agg.get((model, source, mode, ex, view, metric))
+            if c is not None:
+                return c
+        return None
+
+    def get(model, metric, view="all", mode="as_is", digits=3):
+        c = cell(model, metric, view, mode)
+        return None if c is None else round(c["value"], digits)
+
+    out: dict = {}
+    for m in models:
+        videos = cell(m, "gate_pass")
+        entry: dict = {"videos": videos["videos"] if videos else 0,
+                       "pck_0_2": get(m, "pck_0_2"),
+                       "ms_per_frame": get(m, "ms_per_frame", digits=1)}
+        for mode in SIDE_MODES:
+            d = {"gate_pass_rate": get(m, "gate_pass", mode=mode),
+                 "rep_exact_rate": get(m, "reps_exact", mode=mode)}
+            if mode == "as_is":
+                d["side_correct_rate"] = get(m, "side_correct")
+            for prefix, view in (("", "all"), ("profile_", "profile")):
+                for b in BOUNDS:
+                    d[f"{prefix}peak_error_vs_{b}_median_deg"] = get(
+                        m, f"peak_error_{b}", view, mode, digits=1)
+                    d[f"{prefix}peak_abs_error_vs_{b}_median_deg"] = get(
+                        m, f"peak_abs_error_{b}", view, mode, digits=1)
+                d[f"{prefix}peak_in_bracket_rate"] = get(m, "peak_in_bracket", view, mode)
+            entry[mode] = d
+        out[m] = entry
+    # UCO's own 2-D points against the 3-D markers: what the view costs each segment.
+    out[PERFECT] = {
+        name: {f"{v.replace('-', '_')}_peak_error_deg": get(PERFECT, metric, v, digits=1)
+               for v in uco.VIEWS}
+        for name, metric in (("marker_segment", "vertical_peak_error_marker"),
+                             ("forearm_segment", "forearm_peak_error"))}
+    out[PERFECT]["marker_segment"]["profile_frame_mae_deg"] = get(
+        PERFECT, "frame_mae", "profile", digits=1)
+    return out
+
+
+# ---- output -----------------------------------------------------------------
+
+def fmt(v) -> str:
+    """Stable CSV text: rounded floats, 1/0 booleans, blanks for missing values."""
+    if missing(v):
+        return ""
+    if isinstance(v, bool | np.bool_):
+        return "1" if v else "0"
+    if isinstance(v, float | np.floating):
+        return str(round(float(v), 3))
+    return str(v)
+
+
+def write_csv(path: Path, rows: list[dict], columns: list[str]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(columns)
+        for r in rows:
+            w.writerow([fmt(r.get(c)) for c in columns])
+
+
+def sort_key(models: list[str]):
+    order = {m: i for i, m in enumerate([*models, PERFECT])}
+    return lambda r: (r["exercise"], int(r["subject"]), r["camera"], order[r["model"]],
+                      SOURCES.index(r["source"]), SIDE_MODES.index(r["side_mode"]))
+
+
+def git_version() -> str:
+    """The commit of the code, with "-dirty" if a tracked file other than GENERATED
+    differs from it. `git describe --dirty` cannot be used: DVC deletes a stage's
+    outputs before running it, so inside `dvc repro` the tree always looked dirty."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True,
+                              check=True).stdout.strip()
+
+    try:
+        head = git("describe", "--always", "--abbrev=7")
+        changed = git("status", "--porcelain", "--untracked-files=no", "--", ".",
+                      *(f":(exclude){p}" for p in GENERATED))
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    return head + ("-dirty" if changed else "")
+
+
+def dvc_md5(pointer: Path) -> str | None:
+    """md5 of a .dvc pointer's output (a folder hash ends in .dir)."""
+    if not pointer.is_file():
+        return None
+    import yaml
+
+    outs = yaml.safe_load(pointer.read_text()).get("outs") or [{}]
+    return outs[0].get("md5")
+
+
+def expected_stamps(models: list[str]) -> dict[str, tuple[str, str, str]]:
+    """Per model, what its cache files must have been made with (uco_poses.stamp):
+    the pinned model file, the installed mediapipe and the current app/pose.py."""
+    here = (version("mediapipe"), uco.sha256(Path(pose.__file__)))
+    return {m: (MODEL_SHA256[m], *here) for m in models}
+
+
+def provenance(models: list[str], poses: Path, labels: Path, data: Path,
+               stamps: dict[str, tuple[str, str, str]]) -> dict:
+    """Where every number came from. Model hashes and mediapipe come from the stamps of
+    the cache files actually scored; the rest from the folders' manifest.json."""
+    from app import main  # MODEL_VERSION as the service reports it (imports FastAPI)
+
+    manifests = {}
+    for m in models:
+        path = poses / m / "manifest.json"
+        manifests[m] = json.loads(path.read_text()) if path.is_file() else {}
+    default = main.MODEL_VERSION
+    first = next((x for x in manifests.values() if x), {})
+    return {
+        "git": git_version(),
+        "data_md5": dvc_md5(data.parent.with_suffix(".dvc")),
+        "labels_md5": dvc_md5(labels.with_name(labels.name + ".dvc")),
+        "model_sha256": {m: stamps[m][0] for m in models},
+        "mediapipe": ", ".join(sorted({stamps[m][1] for m in models})),
+        "pose_py_sha256": ", ".join(sorted({stamps[m][2] for m in models})),
+        "opencv": first.get("opencv"),
+        "numpy": first.get("numpy"),
+        "python": first.get("python"),
+        "machine": first.get("machine"),
+        "workers": sorted({w for x in manifests.values() for w in x.get("workers", [])}),
+        "model_version_default": default,
+        # The string main.py builds from env vars, rebuilt for each model and angle source.
+        "model_versions": {
+            f"{m}/{s}": default.replace(main.pose.model_name(), f"pose_landmarker_{m}", 1)
+            .replace(f"+{analysis.ANGLE_SOURCE}-angles", f"+{s}-angles", 1)
+            for m in models for s in SOURCES},
+    }
+
+
+def flatten(d: dict, prefix: str = "") -> dict:
+    """{"lite": {"as_is": {"x": 1}}} -> {"lite/as_is/x": 1}, dropping None values."""
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, dict):
+            out |= flatten(v, f"{prefix}{k}/")
+        elif v is not None:
+            out[f"{prefix}{k}"] = v
+    return out
+
+
+def log_wandb(project: str, entity: str | None, config: dict, head: dict,
+              agg_rows: list[dict], clip_rows: list[dict]) -> None:
+    """Numbers and tables only: no frames, crops or videos ever leave the machine."""
+    try:
+        import wandb
+    except ImportError:
+        print("warning: wandb is not installed (use `--extra eval`); not logging to W&B",
+              file=sys.stderr)
+        return
+    try:
+        mode = wandb.setup().settings.mode
+        online = mode not in ("offline", "dryrun", "disabled")
+        if online and not wandb.login(prompt=False, verify=False):  # never prompts
+            print("warning: not logged in to W&B (run `wandb login`, or set WANDB_MODE=offline); "
+                  "not logging", file=sys.stderr)
+            return
+        run = wandb.init(project=project, entity=entity or None, job_type="evaluation",
+                         config=config, tags=["uco-phyrehab", *config["params"]["uco"]["models"]])
+    except Exception as exc:  # network, auth, ...: the evaluation itself is done
+        print(f"warning: could not start a W&B run ({exc}); not logging", file=sys.stderr)
+        return
+
+    def cell(v):
+        if missing(v):
+            return None
+        return float(v) if isinstance(v, float | np.floating) else v
+
+    try:
+        run.log(flatten(head) | {
+            "aggregate": wandb.Table(
+                columns=AGG_COLUMNS, allow_mixed_types=True,
+                data=[[cell(r.get(c)) for c in AGG_COLUMNS] for r in agg_rows]),
+            "per_clip": wandb.Table(
+                columns=COLUMNS, allow_mixed_types=True,
+                data=[[cell(r.get(c)) for c in COLUMNS] for r in clip_rows]),
+        })
+        print(f"W&B: logged run {run.name or run.id} ({mode})", flush=True)
+    finally:
+        run.finish()
+
+
+def main() -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--params", type=Path, default=REPO / "params.yaml")
+    p.add_argument("--data", type=Path, default=REPO / "data/raw/uco-phyrehab/clips_mp4")
+    p.add_argument("--labels", type=Path, default=REPO / "data/raw/ucophyrehab2_data.jsonl")
+    p.add_argument("--poses", type=Path, default=REPO / "data/processed/uco-phyrehab/poses")
+    p.add_argument("--out", type=Path, default=REPO / "data/processed/uco-phyrehab/eval")
+    p.add_argument("--metrics", type=Path, default=REPO / "metrics/uco_pose_eval.json")
+    p.add_argument("--report", type=Path, default=REPO / "docs/cv/eval_uco.md")
+    p.add_argument("--models", help="comma-separated, e.g. lite,full (default: params)")
+    p.add_argument("--exercises", help="comma-separated, e.g. 09,13 (default: params)")
+    p.add_argument("--subjects", help="comma-separated or 'all' (default: params)")
+    p.add_argument("--cameras", help="comma-separated (default: params)")
+    p.add_argument("--wandb", action="store_true", help="log to W&B even if params say no")
+    args = p.parse_args()
+
+    params = load_params(args.params)
+    prm = dict(params["uco"])
+
+    def pick(flag, key):
+        if flag is None:
+            return prm[key]
+        return flag if flag == "all" else [t.strip() for t in flag.split(",") if t.strip()]
+
+    models = pick(args.models, "models")
+    requested = pick(args.subjects, "subjects")
+    if gone := uco.missing_subjects(args.data, requested):
+        sys.exit(f"subject folder(s) {', '.join(gone)} missing under {args.data}: run make "
+                 "data-pull (a partial copy would be scored as if it were the whole dataset)")
+    exercises, subjects, cameras = uco.normalize(
+        pick(args.exercises, "exercises"), requested, pick(args.cameras, "cameras"), args.data)
+    prm |= {"models": models, "exercises": exercises, "subjects": subjects, "cameras": cameras}
+
+    clips = uco.clips(args.data, exercises, subjects, cameras)
+    absent = [str(uco.pose_file(args.poses, m, c)) for m in models for c in clips
+              if not uco.pose_file(args.poses, m, c).is_file()]
+    if absent:
+        sys.exit(f"{len(absent)} landmark file(s) missing, e.g. {absent[0]}; run uco_poses.py "
+                 "for each model with the same selection first")
+
+    reps_db = uco.read_reps(args.labels)
+    step = uco.sample_step(uco.FPS, float(prm["target_fps"]))
+    lag = int(prm["lag"])
+    want = expected_stamps(models)
+    p3d_cache, gt_cache, rows = {}, {}, []
+    stamps = defaultdict(set)  # per model: what made its cache files
+    for clip in clips:
+        key = (clip.subject, clip.exercise)
+        if key not in p3d_cache:
+            p3d_cache[key] = uco.read_p3d(clip.p3d) if clip.p3d.is_file() else None
+            if clip.movement == "flexion":
+                gt_cache[key] = gt_peaks(p3d_cache[key], reps_db.get(key), step, lag)
+            else:
+                gt_cache[key] = {"gt_reps": len(reps_db[key]) if key in reps_db else None}
+        p2d, hand = uco.read_p2d(clip.p2d) if clip.p2d.is_file() else (None, None)
+        truth = Truth(p2d, hand, p3d_cache[key], reps_db.get(key))
+        for m in models:
+            cache = uco.load_pose(uco.pose_file(args.poses, m, clip))
+            # The ground truth is sampled on the grid the cache must have been made on.
+            if (abs(cache["fps"] - uco.FPS) > 0.01
+                    or float(cache["target_fps"]) != float(prm["target_fps"])):
+                sys.exit(f"{clip.name} ({m}): cached at {cache['target_fps']} fps from a "
+                         f"{cache['fps']} fps video; params want {prm['target_fps']} fps from "
+                         f"{uco.FPS}; rerun uco_poses.py")
+            made = (cache["model_sha256"], cache["mediapipe"], cache["pose_py_sha256"])
+            if made != want[m]:
+                sys.exit(f"{clip.name} ({m}): cached with model {made[0][:12]}, mediapipe "
+                         f"{made[1]}, pose.py {made[2][:12]}; this checkout has {want[m][0][:12]}, "
+                         f"{want[m][1]}, {want[m][2][:12]}; rerun uco_poses.py")
+            stamps[m].add(made)
+            rows += score_video(clip, m, cache, truth, gt_cache[key], prm)
+        if (perfect := score_perfect(clip, truth, gt_cache[key], prm, step)) is not None:
+            rows.append(perfect)
+        print(f"scored {clip.name}", flush=True)
+    rows.sort(key=sort_key(models))
+
+    agg_rows = aggregate(rows, int(prm["bootstrap"]), int(prm["seed"]))
+    agg_rows.sort(key=lambda r: ([*models, PERFECT].index(r["model"]), SOURCES.index(r["source"]),
+                                 SIDE_MODES.index(r["side_mode"]), r["exercise"], r["view"],
+                                 r["metric"]))
+    agg = {(r["model"], r["source"], r["side_mode"], r["exercise"], r["view"], r["metric"]): r
+           for r in agg_rows}
+    # How many people the numbers cover: a quick --subjects run must not pass for the full table.
+    head = {"subjects": len(subjects)} | headline(agg, models)
+    prov = provenance(models, args.poses, args.labels, args.data,
+                      {m: next(iter(s)) for m, s in stamps.items()})
+
+    write_csv(args.out / "per_clip.csv", rows, COLUMNS)
+    write_csv(args.out / "aggregate.csv", agg_rows, AGG_COLUMNS)
+    # UTF-8 and LF on every OS: DVC hashes these bytes, and the report has non-ASCII text.
+    args.metrics.parent.mkdir(parents=True, exist_ok=True)
+    args.metrics.write_text(json.dumps(head, indent=2) + "\n", encoding="utf-8", newline="\n")
+    args.report.parent.mkdir(parents=True, exist_ok=True)
+    args.report.write_text(uco_report.render(
+        rows=rows, agg=agg, head=head, prov=prov, prm=prm, models=models,
+        all_subjects=list(uco.SUBJECTS), clips=clips), encoding="utf-8", newline="\n")
+    print(f"wrote {args.out / 'per_clip.csv'} ({len(rows)} rows), {args.out / 'aggregate.csv'}, "
+          f"{args.metrics}, {args.report}")
+
+    wb = params.get("wandb") or {}
+    if args.wandb or wb.get("enabled"):
+        config = {"params": {"uco": prm, "wandb": wb}, "provenance": prov}
+        log_wandb(wb.get("project", "arctrac-cv-eval"), wb.get("entity"), config, head,
+                  agg_rows, rows)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -30,14 +30,17 @@ The manifest and `dvc.lock` hash raw bytes, so they must match on Windows,
 macOS and Linux. Files are listed in case-sensitive POSIX path order on every
 OS, and `.gitattributes` checks out text files under `data/` with LF line
 endings, even with `core.autocrlf=true`. The same goes for
-`scripts/data_version.py`, which DVC hashes as a dependency of the stage. A
+`scripts/data_version.py`, which DVC hashes as a dependency of the stage, and
+for the code and Git-tracked outputs of the pose-model evaluation stages
+(`services/cv-pipeline/`, `docs/cv/eval_uco.md`, `metrics/`): with CRLF copies
+DVC would report those stages as changed and re-extract every landmark file. A
 Windows clone made before those rules can still hold CRLF copies, so
-`make data-check` fails and `dvc status` reports the stage as changed with no
-edits. Refresh them once from Git Bash (it does nothing if either path has
-uncommitted changes):
+`make data-check` fails and `dvc status` reports stages as changed with no
+edits. Refresh them once from Git Bash (it does nothing if any of these paths
+has uncommitted changes):
 
 ```bash
-git diff --quiet HEAD -- data scripts/data_version.py && git ls-files -z -- data scripts/data_version.py | xargs -0 rm -- && git checkout -- data scripts/data_version.py
+git diff --quiet HEAD -- data scripts/data_version.py services/cv-pipeline docs/cv/eval_uco.md metrics && git ls-files -z -- data scripts/data_version.py services/cv-pipeline docs/cv/eval_uco.md metrics | xargs -0 rm -- && git checkout -- data scripts/data_version.py services/cv-pipeline docs/cv/eval_uco.md metrics
 ```
 
 Deleting and checking out is needed: `git checkout-index -f` rewrites the files
@@ -55,6 +58,17 @@ count, size and an md5 of the folder listing); the bytes live in the bucket.
 | Pointer | Contents | Size |
 |---|---|---|
 | `data/raw/uco-phyrehab.dvc` | UCO Physical Rehabilitation, shoulder subset (below) | 2.96 GB, 1,123 files |
+| `data/raw/ucophyrehab2_data.jsonl.dvc` | UCOPhyRehab++ repetition start/end frames and physiotherapist scores for the same clips (CC BY 4.0, Zenodo 10.5281/zenodo.17935737), imported from Zenodo | 149 KB |
+| `models/pose_landmarker_{lite,full,heavy}.task.dvc` | MediaPipe Pose Landmarker release 1, float16 (Apache-2.0): the files the CV Dockerfile downloads, imported from Google's model bucket | 5.8 / 9.4 / 30.7 MB |
+
+The last two rows are `dvc import-url` pointers: each records its source URL and the
+file's md5, and the pinned sha256 values are checked again by
+`services/cv-pipeline/eval/uco_poses.py`. `make data-pull` restores them from the
+bucket once someone has run `make data-push`; until then,
+`uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc update <pointer>`
+downloads them from the source (a changed upstream file then shows up as a diff
+in the pointer). The pose-model evaluation that uses them is described in
+`docs/cv/README.md`.
 
 Remote: `gs://ac215-cguo-arctrac-dvc/dvc` (project `ac215-cguo`, region
 `us-central1`, Standard class, public access prevention enforced, 7-day soft
@@ -67,12 +81,15 @@ Credentials are never committed: DVC uses each person's own Google login.
    (`roles/storage.objectViewer` to pull, `roles/storage.objectAdmin` to push).
 2. Once per machine: `gcloud auth application-default login` (a browser opens;
    pick the account that was granted; in WSL add `--no-launch-browser`).
-3. `make data-pull` downloads everything the current commit points to. For one
+3. `make data-pull` downloads the datasets and model files the current commit
+   points to (the `.dvc` pointers under `data/raw/` and `models/`). For one
    dataset only: `uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc pull data/raw/uco-phyrehab.dvc`.
+   Pipeline outputs (landmarks, evaluation tables) come from `make eval-cv`.
 
 After switching branches or commits, `make data-pull` again fetches the data
 that revision points to. `make data-status` lists "not in cache" entries until
-you pull; that is expected.
+you pull; that is expected. It also lists the `uco-poses` and `uco-eval` stages
+as changed until a full `make eval-cv` run and its `dvc.lock` are committed.
 
 ### UCO Physical Rehabilitation (shoulder subset)
 
@@ -96,8 +113,10 @@ data/raw/uco-phyrehab/clips_mp4/<subject 0-26>/<exercise 09|11|13|15>/
                             they are near-profile views of flexion; cams 3 and 4 are
                             front- and rear-oblique (which is which depends on the arm)
     camN_p2d.txt            per frame: x y pixels of shoulder, elbow, wrist
-    p3d.txt                 per frame: x y z (OptiTrack, metres) of the same joints;
-                            a line "0" means no 3-D value for that frame
+    p3d.txt                 per frame: x y z (OptiTrack, metres, +y down) of the same
+                            joints; a line "0" means no 3-D value for that frame. The
+                            frame is mirrored (left-handed), so flip one axis before a
+                            cross product or a signed angle such as external rotation
 ```
 
 Points an evaluation must handle (checked on the local copy):
@@ -105,9 +124,12 @@ Points an evaluation must handle (checked on the local copy):
 - Every annotation file has exactly 5 fewer lines than its video has frames
   (485 of 485 here), and overlays show line `i` belongs to video frame `i + 5`.
   The first 5 frames have no ground truth.
-- Only the exercised arm's shoulder, elbow and wrist are annotated. There is no
-  hip, so ArcTrac's trunk-based elevation angle needs another reference (e.g.
-  the vertical) when compared with ground truth.
+- Only the exercised arm's shoulder, elbow and wrist are annotated, although
+  volunteers raise both arms in 09/13. There is no hip, so ArcTrac's trunk-based
+  elevation angle needs another reference (e.g. the vertical) when compared with
+  ground truth. The cameras are not level (cam0 looks up ~18°, cam1 down ~10°),
+  so image "down" and MediaPipe's camera-aligned world "down" differ from gravity
+  by that pitch.
 - Some annotation files are missing: 53/54 flexion clips and 45/54 external
   rotation clips have 3-D ground truth; 485 of the 540 per-camera 2-D files exist.
 - The upstream `dataset_2d.json` / `dataset_3d.json` are partial exports (40 of

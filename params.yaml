@@ -1,0 +1,25 @@
+# Parameters of the DVC stages in dvc.yaml. Change a value here and `dvc repro`
+# reruns only the stages that use it; `dvc exp run --temp -S <key>=<value>` tries one
+# without touching the workspace (compare runs with `dvc exp show`).
+
+# Pose-model evaluation on UCO Physical Rehabilitation (stages uco-poses, uco-eval;
+# docs/cv/eval_uco.md). Pretrained models are only run and scored, never trained.
+uco:
+  exercises: ["09", "13"]   # flexion, left / right arm; add "11", "15" for external rotation
+  subjects: all             # the release's 27 subjects (all must be pulled), or e.g. [0, 1, 2]
+  cameras: [0, 1, 2, 3, 4]
+  models: [lite, full, heavy]  # MediaPipe Pose Landmarker release 1, float16
+  target_fps: 15            # ArcTrac's sampling (app/pose.py TARGET_FPS): every 2nd frame at 25 fps
+  # Annotation row i = video frame i + lag. Fixed at the dataset's documented 5-row
+  # offset; never choose it from model error (that tunes on the test data).
+  lag: 5
+  lag_scan: [2, 8]          # sensitivity diagnostic only: per-video best lag, feeds no result
+  min_keypoint_frames: 30   # fewer usable 2-D rows than this: no keypoint metrics for the video
+  workers: auto             # extraction processes (auto = half the cores): speed only, not landmarks
+  bootstrap: 1000           # subject resamples per confidence interval
+  seed: 0
+
+wandb:
+  enabled: false            # true: uco-eval also logs its numbers and tables (no media) to W&B
+  project: arctrac-cv-eval
+  entity: null              # the team's W&B entity, so everyone logs to one shared project

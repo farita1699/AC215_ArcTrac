@@ -1,4 +1,4 @@
-.PHONY: up down logs seed ingest sync-literature eval eval-feedback test lint dev-backend dev-frontend dev-cv dev-agent clean
+.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv test lint dev-backend dev-frontend dev-cv dev-agent clean
 
 DVC = uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc
 .PHONY: data-version data-check data-status data-add data-push data-pull
@@ -19,8 +19,8 @@ data-add:  ## version a research dataset, e.g. make data-add DATA=data/raw/uco-p
 data-push:
 	$(DVC) push
 
-data-pull:
-	$(DVC) pull
+data-pull:  ## datasets and model files (the .dvc pointers); pipeline outputs come from make eval-cv
+	$(DVC) pull -R data/raw models
 
 # ---- one-command run ----------------------------------------------------------
 up:            ## build + start the whole stack
@@ -56,6 +56,15 @@ eval-feedback:  ## score agent feedback vs the pose input (data/eval/feedback_ca
 		--runs $(RUNS) --outputs /tmp/feedback_outputs.jsonl > docs/eval/feedback_$$m.md && \
 	docker compose cp agent:/tmp/feedback_outputs.jsonl docs/eval/feedback_$$m.outputs.jsonl && \
 	sed -n '1,/^## Per case/p' docs/eval/feedback_$$m.md && echo "full report: docs/eval/feedback_$$m.md"
+
+UCO_INPUTS = data/raw/uco-phyrehab.dvc data/raw/ucophyrehab2_data.jsonl.dvc \
+	models/pose_landmarker_lite.task.dvc models/pose_landmarker_full.task.dvc \
+	models/pose_landmarker_heavy.task.dvc
+
+eval-cv:       ## score MediaPipe lite/full/heavy through the CV pipeline on UCO -> docs/cv/eval_uco.md (dvc repro; needs make data-pull)
+	@$(DVC) status --quiet $(UCO_INPUTS) || { echo "UCO data, labels or model files differ from their committed pointers (partial pull or edited file): run make data-pull first. dvc repro would otherwise re-version them."; exit 1; }
+	$(DVC) repro uco-eval
+	@sed -n '1,/^## What is compared/p' docs/cv/eval_uco.md && echo "full report: docs/cv/eval_uco.md"
 
 # ---- tests --------------------------------------------------------------------
 test:          ## backend + agent tests (no docker or GCP needed)

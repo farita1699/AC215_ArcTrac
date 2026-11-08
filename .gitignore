@@ -41,6 +41,9 @@ data/processed/?*
 *.avi
 *.mkv
 
+# experiment tracking (local W&B run files; the runs themselves live in W&B)
+wandb/
+
 # model weights / embeddings
 *.pt
 *.pth

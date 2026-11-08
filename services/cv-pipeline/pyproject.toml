@@ -15,6 +15,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# UCO pose-model evaluation (eval/, dvc.yaml uco-* stages): reads params.yaml,
+# logs numbers to Weights & Biases. Not installed in the service image.
+eval = ["pyyaml>=6", "wandb>=0.31"]
 
 [build-system]
 requires = ["hatchling"]

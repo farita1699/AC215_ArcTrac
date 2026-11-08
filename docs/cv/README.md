@@ -106,8 +106,87 @@ is shown to the patient:
 - `tests/test_movement.py`: movement checks on synthetic people with injected
   faults (lean, hiking, bent elbow, fading reps, dropping the arm), front and
   side views.
+- `tests/test_uco_eval.py`: the UCO evaluation's parsers, frame alignment,
+  camera roles, angle and ground-truth bounds (including motion-capture gaps at
+  a repetition's top), keypoint metrics and subject bootstrap, plus scoring of
+  synthetic clips whose truth is known, one with both arms rising to test the
+  forced-arm scoring (no video or model).
 - End-to-end check: a synthetic 5 s test video (a moving circle, no person), uploaded through the
   app, returns `needs_retake` with "no person was detected" in ~1.4 s.
+
+## Evaluation on UCO
+
+`services/cv-pipeline/eval/` scores pretrained pose models on public data with
+motion-capture ground truth: UCO Physical Rehabilitation shoulder flexion
+(exercises 09 and 13: left and right arm, 27 healthy volunteers, 5 synchronised
+cameras; see `docs/DATA_VERSIONING.md`). MediaPipe Pose Landmarker lite, full
+and heavy (release 1) run through the unchanged `app/pose.py` and
+`app/analysis.py`, so the numbers describe ArcTrac's own outputs: peak and mean
+angle, reps, quality gate, side, camera view and movement checks. **Nothing is
+trained or fine-tuned.** Report: [`eval_uco.md`](eval_uco.md).
+
+| Stage (`dvc.yaml`) | Script | Output |
+|---|---|---|
+| `uco-poses@<model>`: landmarks, the slow step (~17-20 min for three models with 6 processes on a 12-core Mac) | `eval/uco_poses.py` | `data/processed/uco-phyrehab/poses/<model>/*.npz` + `manifest.json` (model sha256, library versions) |
+| `uco-eval`: scoring from that cache, in seconds | `eval/uco_eval.py` (`uco.py`, `metrics.py`, `uco_report.py`) | `data/processed/uco-phyrehab/eval/per_clip.csv` and `aggregate.csv`, `metrics/uco_pose_eval.json`, `eval_uco.md` |
+
+```bash
+make data-pull   # videos (private bucket), model files, ++ labels; if a model file or
+                 # the labels are missing, see docs/DATA_VERSIONING.md (dvc update)
+make eval-cv     # dvc repro uco-eval: reruns only what changed
+uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc metrics diff   # vs the last commit
+```
+
+`make eval-cv` first checks that the data, labels and model files match their
+committed pointers, because `dvc repro` would otherwise re-version a partial
+copy; `uco_eval.py` also refuses `subjects: all` when a subject folder is
+missing. After a full run, `make data-push` (landmarks and CSVs: numbers only)
+before committing `dvc.lock` with `eval_uco.md` and `metrics/uco_pose_eval.json`,
+so nobody pulls a lock whose outputs are missing.
+
+Settings live in `params.yaml` (`uco:`: exercises, subjects, cameras, models,
+sampling rate, frame lag, bootstrap); `dvc exp run --temp -S <key>=<value>`
+tries a value without touching the workspace (`dvc exp show` compares runs).
+The frame lag stays at 5, the dataset's documented offset: the lag scan is a
+sensitivity diagnostic and must not be used to choose it. For a quick look, run
+both scripts with `--subjects 0,1,2` and point `--out` (and for `uco_eval.py`
+`--poses`, `--metrics`, `--report`) at a scratch folder, so the DVC-tracked
+outputs stay untouched (the report's Reproduce section has the commands). With
+`wandb.enabled: true` (or `uco_eval.py --wandb`) the run is also logged to the
+W&B project `arctrac-cv-eval` (set `wandb.entity` to the team's entity and run
+`wandb login` once; `WANDB_MODE=offline` logs locally): parameters, provenance,
+headline metrics and tables, never frames, because the videos show identifiable
+people and may not be redistributed.
+
+What the report compares, in short:
+
+- **Ground truth.** UCO marks the exercised arm's shoulder, elbow and wrist but
+  no hip, so angles are also compared as the arm against straight down (for the
+  models, the camera's down axis; world-mode values carry a camera-pitch bias,
+  see `eval_uco.md`). Peaks are scored against two bounds, neither primary: the
+  marker upper arm (lower bound; the UCO shoulder is a marker behind and above
+  the joint) and the forearm at the top of each UCOPhyRehab++ repetition (upper
+  bound; subjects bend the elbow at the top, and the marker elbow angle closes
+  ~20° from rest), plus the share of videos
+  whose peak lies between them. Repetitions whose top falls in a motion-capture
+  gap are left out. Rep counts are scored against the ++ repetitions.
+- **Arm selection.** UCO volunteers raise both arms; ArcTrac's patients exercise
+  one. ArcTrac's outputs are scored as deployed (it picks the arm) and with the
+  prescribed arm forced (the other arm's elbow hidden from the unchanged
+  `analyze`), and every table says which it uses.
+- **Alignment.** Annotation row i is video frame i + 5; hand-labelled (integer)
+  2-D rows and `0` (no 3-D) rows are left out.
+- **Views.** For flexion cams 0–2 are near-profile, the side-on view patients
+  are asked for (`camera_view` `side` is the right label there), and cam3/cam4
+  are front- and rear-oblique (left arm: cam3 front, cam4 rear; right arm: the
+  reverse). Results are reported per camera and per view, with 95% confidence
+  intervals from resampling subjects (none for groups of fewer than 10). The
+  *perfect keypoints* rows run the same angle code on UCO's own 2-D points to
+  show what the view costs the marker upper arm and the forearm; neither is
+  ArcTrac's arm, so they are not a ranking of views.
+- **Keypoints.** PCK is scaled by the upper arm's 2-D length at rest; the
+  per-video marker offset and the residual after removing it are diagnostics,
+  not accuracy (the offset is fitted on the same ground truth).
 
 ## Experiments (pending team recordings)
 

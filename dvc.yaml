@@ -8,3 +8,70 @@ stages:
     outs:
       - data/version_manifest.json:
           cache: false
+
+  # Pose-model evaluation on UCO Physical Rehabilitation (docs/cv/eval_uco.md):
+  # pretrained MediaPipe models run through ArcTrac's unchanged CV code and are
+  # scored against motion capture. Nothing is trained. Settings: params.yaml.
+  # Landmarks per model (slow, cached) ...
+  uco-poses:
+    foreach: ${uco.models}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/uco_poses.py --model ${item}
+      deps:
+        - data/raw/uco-phyrehab
+        - models/pose_landmarker_${item}.task
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - uco.exercises
+        - uco.subjects
+        - uco.cameras
+        - uco.target_fps
+      outs:
+        - data/processed/uco-phyrehab/poses/${item}
+
+  # ... then scoring from the cache (seconds), so an angle-code change re-scores
+  # without touching a video.
+  uco-eval:
+    cmd: >-
+      uv run --locked --project services/cv-pipeline --extra eval
+      python services/cv-pipeline/eval/uco_eval.py
+    deps:
+      - data/raw/uco-phyrehab
+      - data/raw/ucophyrehab2_data.jsonl
+      - data/processed/uco-phyrehab/poses
+      - services/cv-pipeline/app/angles.py
+      - services/cv-pipeline/app/analysis.py
+      - services/cv-pipeline/app/movement.py
+      - services/cv-pipeline/app/main.py
+      - services/cv-pipeline/eval/uco.py
+      - services/cv-pipeline/eval/metrics.py
+      - services/cv-pipeline/eval/uco_eval.py
+      - services/cv-pipeline/eval/uco_report.py
+      - services/cv-pipeline/uv.lock
+    params:
+      - uco.exercises
+      - uco.subjects
+      - uco.cameras
+      - uco.models
+      - uco.target_fps
+      - uco.lag
+      - uco.lag_scan
+      - uco.min_keypoint_frames
+      - uco.bootstrap
+      - uco.seed
+      - wandb.enabled
+      - wandb.project
+      - wandb.entity
+    outs:
+      - data/processed/uco-phyrehab/eval/per_clip.csv
+      - data/processed/uco-phyrehab/eval/aggregate.csv
+      - docs/cv/eval_uco.md:
+          cache: false
+    metrics:
+      - metrics/uco_pose_eval.json:
+          cache: false
