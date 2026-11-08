@@ -1,6 +1,8 @@
 """UCO evaluation helpers on synthetic data (no video, no model, no dataset)."""
 
 import math
+import sys
+import types
 
 import numpy as np
 import pytest
@@ -497,3 +499,60 @@ def test_external_rotation_scores_keypoints_only(tmp_path):
 def test_csv_text_is_stable():
     assert [uco_eval.fmt(v) for v in (None, float("nan"), True, np.bool_(False), 1.23456, 7, "x")] \
         == ["", "", "1", "0", "1.235", "7", "x"]
+
+
+# ---- W&B logging -----------------------------------------------------------------
+
+
+def test_log_wandb_one_run_per_model_and_never_a_cut_table(monkeypatch, capsys):
+    """W&B draws one bar per run: each model gets its own run with unprefixed keys and
+    only its own rows, so the charts compare the models. A table over W&B's row limit
+    would be cut silently, so it is skipped with a warning instead."""
+    runs = []
+
+    class Table:
+        MAX_ROWS = 3
+
+        def __init__(self, columns, data, allow_mixed_types=False):
+            self.columns, self.data = columns, data
+
+    class Run:
+        def __init__(self, **kwargs):
+            self.kwargs, self.logged, self.finished = kwargs, {}, False
+            self.name, self.id = kwargs["name"], "id"
+
+        def log(self, data):
+            self.logged |= data
+
+        def finish(self):
+            self.finished = True
+
+    def init(**kwargs):
+        runs.append(Run(**kwargs))
+        return runs[-1]
+
+    offline = types.SimpleNamespace(settings=types.SimpleNamespace(mode="offline"))
+    monkeypatch.setitem(sys.modules, "wandb", types.SimpleNamespace(
+        setup=lambda: offline, login=lambda **_: True, init=init, Table=Table))
+    head = {"subjects": 2,
+            "lite": {"pck_0_2": 0.4, "as_is": {"gate_pass_rate": 0.9}},
+            "full": {"pck_0_2": 0.5, "as_is": {"gate_pass_rate": 1.0}},
+            "perfect": {"marker_segment": {"profile_peak_error_deg": 1.5}}}
+    agg = [{"model": m, "metric": "pck_0_2", "value": 0.5}
+           for m in ("lite", "lite", "lite", "lite", "full", "perfect")]
+    clips = [{"model": m, "subject": "1"} for m in ("lite", "full", "full", "perfect")]
+    uco_eval.log_wandb("proj", None, {"params": {}}, head, agg, clips, ["lite", "full"])
+
+    assert [r.kwargs["name"] for r in runs] == ["lite", "full", "perfect-keypoints"]
+    assert all(r.finished for r in runs)
+    assert len({r.kwargs["config"]["eval_id"] for r in runs}) == 1
+    assert [r.kwargs["config"]["model"] for r in runs] == ["lite", "full", "perfect"]
+    lite, full, perfect = (r.logged for r in runs)
+    assert lite["pck_0_2"] == 0.4 and full["as_is/gate_pass_rate"] == 1.0
+    assert not any(k.startswith(("lite/", "full/")) for r in runs for k in r.logged)
+    assert "aggregate" not in lite and "4 rows" in capsys.readouterr().err  # 4 > MAX_ROWS
+    assert len(lite["per_clip"].data) == 1
+    assert len(full["aggregate"].data) == 1 and len(full["per_clip"].data) == 2
+    assert perfect["marker_segment/profile_peak_error_deg"] == 1.5
+    row = perfect["per_clip"].data[0]
+    assert len(perfect["aggregate"].data) == 1 and row[uco_eval.COLUMNS.index("model")] == "perfect"

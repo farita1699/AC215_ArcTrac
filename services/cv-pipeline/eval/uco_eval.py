@@ -23,9 +23,10 @@ Metrics that do not depend on that choice (marked-arm tracking, arm vs vertical,
 per-frame and keypoint errors, perfect keypoints, external rotation) are on the
 as_is rows only.
 
-With --wandb or `wandb.enabled` in params.yaml the run is also logged to Weights
-& Biases: numbers and tables only, never frames (the videos show identifiable
-people and may not be redistributed)."""
+With --wandb or `wandb.enabled` in params.yaml the results are also logged to
+Weights & Biases, one run per model plus one for the perfect keypoints, so W&B's
+charts compare the models: numbers and tables only, never frames (the videos show
+identifiable people and may not be redistributed)."""
 
 import argparse
 import csv
@@ -33,6 +34,7 @@ import json
 import math
 import subprocess
 import sys
+import uuid
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -674,8 +676,13 @@ def flatten(d: dict, prefix: str = "") -> dict:
 
 
 def log_wandb(project: str, entity: str | None, config: dict, head: dict,
-              agg_rows: list[dict], clip_rows: list[dict]) -> None:
-    """Numbers and tables only: no frames, crops or videos ever leave the machine."""
+              agg_rows: list[dict], clip_rows: list[dict], models: list[str]) -> None:
+    """One W&B run per model, plus one for the perfect keypoints. W&B draws one bar per
+    run, so a single run holding every model gave one-bar charts; with a run each and
+    the same metric names, every chart compares the models side by side. The runs of
+    one evaluation share `eval_id` in their config (not a W&B group: the UI would merge
+    a group into one averaged bar). Numbers and tables only: no frames, crops or videos
+    ever leave the machine."""
     try:
         import wandb
     except ImportError:
@@ -689,10 +696,8 @@ def log_wandb(project: str, entity: str | None, config: dict, head: dict,
             print("warning: not logged in to W&B (run `wandb login`, or set WANDB_MODE=offline); "
                   "not logging", file=sys.stderr)
             return
-        run = wandb.init(project=project, entity=entity or None, job_type="evaluation",
-                         config=config, tags=["uco-phyrehab", *config["params"]["uco"]["models"]])
     except Exception as exc:  # network, auth, ...: the evaluation itself is done
-        print(f"warning: could not start a W&B run ({exc}); not logging", file=sys.stderr)
+        print(f"warning: could not reach W&B ({exc}); not logging", file=sys.stderr)
         return
 
     def cell(v):
@@ -700,18 +705,36 @@ def log_wandb(project: str, entity: str | None, config: dict, head: dict,
             return None
         return float(v) if isinstance(v, float | np.floating) else v
 
-    try:
-        run.log(flatten(head) | {
-            "aggregate": wandb.Table(
-                columns=AGG_COLUMNS, allow_mixed_types=True,
-                data=[[cell(r.get(c)) for c in AGG_COLUMNS] for r in agg_rows]),
-            "per_clip": wandb.Table(
-                columns=COLUMNS, allow_mixed_types=True,
-                data=[[cell(r.get(c)) for c in COLUMNS] for r in clip_rows]),
-        })
-        print(f"W&B: logged run {run.name or run.id} ({mode})", flush=True)
-    finally:
-        run.finish()
+    eval_id = uuid.uuid4().hex[:8]
+    for name in [*models, PERFECT]:
+        tables = {"aggregate": ([r for r in agg_rows if r["model"] == name], AGG_COLUMNS),
+                  "per_clip": ([r for r in clip_rows if r["model"] == name], COLUMNS)}
+        if not any(rows for rows, _ in tables.values()):
+            continue
+        data = flatten(head.get(name) or {})  # no model prefix: the same keys in every run
+        for key, (rows, columns) in tables.items():
+            # run.log silently keeps only the first Table.MAX_ROWS rows: skip, never cut.
+            if len(rows) > wandb.Table.MAX_ROWS:
+                print(f"warning: W&B table {key} for {name} has {len(rows)} rows, over W&B's "
+                      f"{wandb.Table.MAX_ROWS}; not logged (the CSV has every row)",
+                      file=sys.stderr)
+                continue
+            data[key] = wandb.Table(columns=columns, allow_mixed_types=True,
+                                    data=[[cell(r.get(c)) for c in columns] for r in rows])
+        try:
+            run = wandb.init(project=project, entity=entity or None, job_type="evaluation",
+                             name="perfect-keypoints" if name == PERFECT else name,
+                             config=config | {"model": name, "eval_id": eval_id,
+                                              "subjects": head["subjects"]},
+                             tags=["uco-phyrehab", name])
+        except Exception as exc:  # network, auth, ...: the evaluation itself is done
+            print(f"warning: could not start a W&B run ({exc}); not logging", file=sys.stderr)
+            return
+        try:
+            run.log(data)
+            print(f"W&B: logged {name} as run {run.name or run.id} ({mode})", flush=True)
+        finally:
+            run.finish()
 
 
 def main() -> int:
@@ -817,7 +840,7 @@ def main() -> int:
     if args.wandb or wb.get("enabled"):
         config = {"params": {"uco": prm, "wandb": wb}, "provenance": prov}
         log_wandb(wb.get("project", "arctrac-cv-eval"), wb.get("entity"), config, head,
-                  agg_rows, rows)
+                  agg_rows, rows, models)
     return 0
 
 

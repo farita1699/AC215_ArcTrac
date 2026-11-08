@@ -152,11 +152,15 @@ sensitivity diagnostic and must not be used to choose it. For a quick look, run
 both scripts with `--subjects 0,1,2` and point `--out` (and for `uco_eval.py`
 `--poses`, `--metrics`, `--report`) at a scratch folder, so the DVC-tracked
 outputs stay untouched (the report's Reproduce section has the commands). With
-`wandb.enabled: true` (or `uco_eval.py --wandb`) the run is also logged to the
-W&B project `arctrac-cv-eval` (set `wandb.entity` to the team's entity and run
-`wandb login` once; `WANDB_MODE=offline` logs locally): parameters, provenance,
-headline metrics and tables, never frames, because the videos show identifiable
-people and may not be redistributed.
+`wandb.enabled: true` (or `uco_eval.py --wandb`) the results are also logged to
+the W&B project `arctrac-cv-eval` (set `wandb.entity` to the team's entity and run
+`wandb login` once; `WANDB_MODE=offline` logs locally): one run per model plus a
+`perfect-keypoints` run, so each chart compares the models side by side, linked
+by a shared `eval_id` in their config. Each run holds the parameters, provenance,
+its headline metrics and its rows of both tables, never frames, because the
+videos show identifiable people and may not be redistributed. W&B keeps only the
+first 10,000 rows of a logged table, so a table over that is skipped with a
+warning; the CSVs always have every row.
 
 What the report compares, in short:
 
