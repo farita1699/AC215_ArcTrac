@@ -264,8 +264,9 @@ those reports can be sent with the button after upgrading.
 
 `make data-version` updates the SHA-256 corpus manifest and DVC dependency lock;
 `make data-check` verifies that the inventory matches the literature/evaluation inputs.
-Large research datasets use `make data-add DATA=data/raw/<dataset>` and DVC
-push/pull after configuring a remote. Each new session also stores its video
+Large research datasets are tracked with DVC in a private GCS bucket: after
+`gcloud auth application-default login`, `make data-pull` fetches them (currently
+the UCO Physical Rehabilitation shoulder subset, 2.96 GB). Each new session also stores its video
 hash, input snapshot, model/policy versions and retrieved evidence. Setup and
 restore instructions: [`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md).
 

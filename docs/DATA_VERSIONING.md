@@ -48,32 +48,92 @@ rebuilds the derived chunks as needed; it is not a historical archive by itself.
 
 ## Large research datasets
 
-Place acquired UI-PRMD/KIMORE data or consented research recordings under
-`data/raw/<dataset>`, and derived angle/pose exports under
-`data/processed/<dataset>`. Then:
+Datasets too large for Git live in a private Google Cloud Storage bucket and are
+tracked with DVC. Git holds only a small pointer file per dataset (path, file
+count, size and an md5 of the folder listing); the bytes live in the bucket.
 
-```bash
-make data-add DATA=data/raw/uiprmd
-make data-add DATA=data/processed/uiprmd
+| Pointer | Contents | Size |
+|---|---|---|
+| `data/raw/uco-phyrehab.dvc` | UCO Physical Rehabilitation, shoulder subset (below) | 2.96 GB, 1,123 files |
+
+Remote: `gs://ac215-cguo-arctrac-dvc/dvc` (project `ac215-cguo`, region
+`us-central1`, Standard class, public access prevention enforced, 7-day soft
+delete). The remote URL is committed in `.dvc/config` so every clone shares it.
+Credentials are never committed: DVC uses each person's own Google login.
+
+### Getting the data
+
+1. Ask Cora to grant your Google account access to the bucket
+   (`roles/storage.objectViewer` to pull, `roles/storage.objectAdmin` to push).
+2. Once per machine: `gcloud auth application-default login` (a browser opens;
+   pick the account that was granted; in WSL add `--no-launch-browser`).
+3. `make data-pull` downloads everything the current commit points to. For one
+   dataset only: `uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc pull data/raw/uco-phyrehab.dvc`.
+
+After switching branches or commits, `make data-pull` again fetches the data
+that revision points to. `make data-status` lists "not in cache" entries until
+you pull; that is expected.
+
+### UCO Physical Rehabilitation (shoulder subset)
+
+Source: Aguilar-Ortega et al., "UCO Physical Rehabilitation: New Dataset and
+Study of Human Pose Estimation Methods on Physical Rehabilitation Exercises",
+*Sensors* 23(21):8862, 2023, doi:10.3390/s23218862;
+<https://github.com/AVAuco/ucophyrehab>. The data is distributed on request by
+the authors (inforeha@uco.es); access was approved for this project. No licence
+is published, so the copy stays in the private bucket and is not redistributed.
+Cite the paper in any report that uses it.
+
+Subset kept: exercises 09/13 (shoulder flexion, seated, left/right) and 11/15
+(external rotation with elastic band, elbows at the side, left/right), all 27
+healthy subjects, all 5 RGB cameras. That is 540 videos (1280x720, 25 fps,
+H.264) and 583 annotation files. The official layout is unchanged:
+
+```
+data/raw/uco-phyrehab/clips_mp4/<subject 0-26>/<exercise 09|11|13|15>/
+    cam0.mp4 ... cam4.mp4   five synchronised viewpoints (0 and 1 frontal, 3 and 4 side)
+    camN_p2d.txt            per frame: x y pixels of shoulder, elbow, wrist
+    p3d.txt                 per frame: x y z (OptiTrack, metres) of the same joints;
+                            a line "0" means no 3-D value for that frame
 ```
 
-Commit the generated `.dvc` pointer files and any updated ignore rules. They
-identify the content stored in the local DVC cache. No dataset is fabricated or
-downloaded by setup, and no remote storage is configured by default.
+Points an evaluation must handle (checked on the local copy):
 
-For team sharing, configure an existing storage destination once (use the same
-DVC wrapper shown by `make -n data-status`):
+- Every annotation file has exactly 5 fewer lines than its video has frames
+  (485 of 485 here), and overlays show line `i` belongs to video frame `i + 5`.
+  The first 5 frames have no ground truth.
+- Only the exercised arm's shoulder, elbow and wrist are annotated. There is no
+  hip, so ArcTrac's trunk-based elevation angle needs another reference (e.g.
+  the vertical) when compared with ground truth.
+- Some annotation files are missing: 53/54 flexion clips and 45/54 external
+  rotation clips have 3-D ground truth; 485 of the 540 per-camera 2-D files exist.
+- The upstream `dataset_2d.json` / `dataset_3d.json` are partial exports (40 of
+  432 clips) of the same values as the text files, so they are not included.
+
+### Adding a dataset
+
+Put it under `data/raw/<dataset>` (derived exports under
+`data/processed/<dataset>`), then:
 
 ```bash
-uvx --from dvc==3.63.0 --with pathspec==0.12.1 dvc remote add --local -d team /path/to/shared/dvc-storage
-make data-push
+make data-add DATA=data/raw/<dataset>   # writes data/raw/<dataset>.dvc
+make data-push                          # upload first...
+git add data/raw/<dataset>.dvc          # ...then commit the pointer
 ```
 
-The destination must be available to the team. After switching Git revisions,
-`make data-pull` downloads the datasets referenced by that revision's pointers.
-For cloud storage, install the appropriate DVC storage extra and configure
-credentials locally. See [DVC add](https://dvc.org/doc/command-reference/add) and
-[remote setup](https://dvc.org/doc/command-reference/remote/add).
+Push the data before pushing the commit, so nobody pulls a pointer whose data is
+missing. A derived table should come from a `dvc.yaml` stage, not `data-add`.
+
+Two details of the setup matter:
+
+- The Makefile runs DVC with the Google Cloud plugin (`dvc[gs]`). Plain `dvc`
+  only supports http(s) and cannot reach a `gs://` remote.
+- `.gitignore` uses `data/raw/?*`, not `data/raw/*`. With `*`, DVC treats
+  `data/raw/` itself as ignored, never sees the `.dvc` pointers in it, and
+  `make data-push` silently uploads nothing.
+
+Not in the bucket yet: UI-PRMD (on Cora's laptop, `data/raw/ui-prmd`) and the
+seven team recordings cited by `docs/m2/e2e_run_2026-10-16.md`.
 
 Patient uploads in the Docker `videos` volume are runtime records, separate from
 the shared research datasets. This workflow does not upload them to a DVC remote.

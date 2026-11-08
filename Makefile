@@ -1,6 +1,6 @@
 .PHONY: up down logs seed ingest sync-literature eval eval-feedback test lint dev-backend dev-frontend dev-cv dev-agent clean
 
-DVC = uvx --from dvc==3.63.0 --with pathspec==0.12.1 dvc
+DVC = uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc
 .PHONY: data-version data-check data-status data-add data-push data-pull
 
 data-version:  ## refresh the Git-managed corpus inventory and DVC dependency lock
@@ -12,7 +12,7 @@ data-check:  ## fail if source/evaluation data differs from the committed invent
 data-status:
 	$(DVC) status
 
-data-add:  ## version a research dataset, e.g. make data-add DATA=data/raw/uiprmd
+data-add:  ## version a research dataset, e.g. make data-add DATA=data/raw/uco-phyrehab
 	@test -n "$(DATA)" || (echo "Set DATA=data/raw/<dataset> or data/processed/<dataset>"; exit 1)
 	$(DVC) add "$(DATA)"
 
