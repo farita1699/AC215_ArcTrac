@@ -1,0 +1,183 @@
+{
+  "what": "median ms per sampled frame over the videos; model = inside the landmarker, total = app/pose.extract with decoding and per-video set-up; one process, one inference thread, models back to back",
+  "videos": [
+    "09/1/cam0.mp4",
+    "09/1/cam1.mp4",
+    "09/1/cam2.mp4",
+    "09/1/cam3.mp4",
+    "09/1/cam4.mp4"
+  ],
+  "machine": "Darwin arm64",
+  "cpu": "Apple M4 Pro",
+  "python": "3.12.7",
+  "libraries": {
+    "mediapipe": "1.1.0",
+    "opencv_contrib_python": "5.0.0.93",
+    "numpy": "2.5.3",
+    "ultralytics": "8.4.208",
+    "torch": "2.15.0",
+    "ai_edge_litert": "2.3.0"
+  },
+  "models": {
+    "lite": {
+      "model_ms_per_frame": 6.44,
+      "total_ms_per_frame": 8.41,
+      "per_video": {
+        "model": {
+          "cam0": 6.49,
+          "cam1": 6.44,
+          "cam2": 6.41,
+          "cam3": 6.44,
+          "cam4": 6.5
+        },
+        "total": {
+          "cam0": 8.46,
+          "cam1": 8.34,
+          "cam2": 8.39,
+          "cam3": 8.49,
+          "cam4": 8.41
+        }
+      }
+    },
+    "full": {
+      "model_ms_per_frame": 8.07,
+      "total_ms_per_frame": 10.09,
+      "per_video": {
+        "model": {
+          "cam0": 7.9,
+          "cam1": 8.3,
+          "cam2": 8.07,
+          "cam3": 8.19,
+          "cam4": 7.47
+        },
+        "total": {
+          "cam0": 9.89,
+          "cam1": 10.24,
+          "cam2": 10.09,
+          "cam3": 10.12,
+          "cam4": 9.54
+        }
+      }
+    },
+    "heavy": {
+      "model_ms_per_frame": 16.68,
+      "total_ms_per_frame": 18.7,
+      "per_video": {
+        "model": {
+          "cam0": 16.68,
+          "cam1": 16.69,
+          "cam2": 16.79,
+          "cam3": 16.68,
+          "cam4": 16.65
+        },
+        "total": {
+          "cam0": 18.67,
+          "cam1": 18.64,
+          "cam2": 19.02,
+          "cam3": 18.79,
+          "cam4": 18.7
+        }
+      }
+    },
+    "yolo26n": {
+      "model_ms_per_frame": 39.64,
+      "total_ms_per_frame": 41.39,
+      "per_video": {
+        "model": {
+          "cam0": 38.97,
+          "cam1": 38.51,
+          "cam2": 39.7,
+          "cam3": 41.08,
+          "cam4": 39.64
+        },
+        "total": {
+          "cam0": 40.74,
+          "cam1": 40.26,
+          "cam2": 41.49,
+          "cam3": 42.87,
+          "cam4": 41.39
+        }
+      }
+    },
+    "yolo26s": {
+      "model_ms_per_frame": 78.2,
+      "total_ms_per_frame": 79.85,
+      "per_video": {
+        "model": {
+          "cam0": 77.39,
+          "cam1": 78.18,
+          "cam2": 78.2,
+          "cam3": 78.37,
+          "cam4": 78.43
+        },
+        "total": {
+          "cam0": 79.08,
+          "cam1": 79.85,
+          "cam2": 79.85,
+          "cam3": 79.99,
+          "cam4": 80.13
+        }
+      }
+    },
+    "yolo26m": {
+      "model_ms_per_frame": 148.95,
+      "total_ms_per_frame": 150.61,
+      "per_video": {
+        "model": {
+          "cam0": 148.95,
+          "cam1": 147.21,
+          "cam2": 148.83,
+          "cam3": 149.75,
+          "cam4": 149.45
+        },
+        "total": {
+          "cam0": 150.61,
+          "cam1": 148.77,
+          "cam2": 150.5,
+          "cam3": 151.44,
+          "cam4": 151.18
+        }
+      }
+    },
+    "movenet_lightning": {
+      "model_ms_per_frame": 3.56,
+      "total_ms_per_frame": 4.88,
+      "per_video": {
+        "model": {
+          "cam0": 3.51,
+          "cam1": 3.54,
+          "cam2": 3.65,
+          "cam3": 3.66,
+          "cam4": 3.56
+        },
+        "total": {
+          "cam0": 4.79,
+          "cam1": 4.88,
+          "cam2": 4.88,
+          "cam3": 4.95,
+          "cam4": 4.97
+        }
+      }
+    },
+    "movenet_thunder": {
+      "model_ms_per_frame": 7.79,
+      "total_ms_per_frame": 9.24,
+      "per_video": {
+        "model": {
+          "cam0": 8.11,
+          "cam1": 7.79,
+          "cam2": 8.06,
+          "cam3": 7.77,
+          "cam4": 7.77
+        },
+        "total": {
+          "cam0": 9.44,
+          "cam1": 9.08,
+          "cam2": 9.53,
+          "cam3": 9.24,
+          "cam4": 9.09
+        }
+      }
+    }
+  }
+}

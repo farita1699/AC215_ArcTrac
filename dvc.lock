@@ -39,18 +39,22 @@ stages:
       hash: md5
       md5: d186240c8b39f77b2479982d83b12fae
       size: 3222
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
     - path: services/cv-pipeline/eval/uco.py
       hash: md5
       md5: 93ca79ef3acede95f26b98707130dc9d
       size: 12027
     - path: services/cv-pipeline/eval/uco_poses.py
       hash: md5
-      md5: f660743a29a2b2218b173233be414880
-      size: 8357
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
     - path: services/cv-pipeline/uv.lock
       hash: md5
-      md5: c3d34a19e41c0c918062d6c929e3b01e
-      size: 422733
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
     params:
       params.yaml:
         uco.cameras:
@@ -87,18 +91,22 @@ stages:
       hash: md5
       md5: d186240c8b39f77b2479982d83b12fae
       size: 3222
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
     - path: services/cv-pipeline/eval/uco.py
       hash: md5
       md5: 93ca79ef3acede95f26b98707130dc9d
       size: 12027
     - path: services/cv-pipeline/eval/uco_poses.py
       hash: md5
-      md5: f660743a29a2b2218b173233be414880
-      size: 8357
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
     - path: services/cv-pipeline/uv.lock
       hash: md5
-      md5: c3d34a19e41c0c918062d6c929e3b01e
-      size: 422733
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
     params:
       params.yaml:
         uco.cameras:
@@ -135,18 +143,22 @@ stages:
       hash: md5
       md5: d186240c8b39f77b2479982d83b12fae
       size: 3222
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
     - path: services/cv-pipeline/eval/uco.py
       hash: md5
       md5: 93ca79ef3acede95f26b98707130dc9d
       size: 12027
     - path: services/cv-pipeline/eval/uco_poses.py
       hash: md5
-      md5: f660743a29a2b2218b173233be414880
-      size: 8357
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
     - path: services/cv-pipeline/uv.lock
       hash: md5
-      md5: c3d34a19e41c0c918062d6c929e3b01e
-      size: 422733
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
     params:
       params.yaml:
         uco.cameras:
@@ -172,9 +184,9 @@ stages:
     deps:
     - path: data/processed/uco-phyrehab/poses
       hash: md5
-      md5: 68bcbd06fd48bd345d8aac0198907043.dir
-      size: 307137217
-      nfiles: 813
+      md5: 8e6000e70f65be5ca934dd6c2b039137.dir
+      size: 475784820
+      nfiles: 2168
     - path: data/raw/uco-phyrehab
       hash: md5
       md5: e39855ac1ad285bf3870eebf49c780a3.dir
@@ -184,6 +196,10 @@ stages:
       hash: md5
       md5: cd67039d464660600a564cfef4b25742
       size: 149416
+    - path: metrics/uco_speed.json
+      hash: md5
+      md5: 3291d9d4554c7af886f993e54019361e
+      size: 4028
     - path: services/cv-pipeline/app/analysis.py
       hash: md5
       md5: 9b193ae188c7b4707d4305a521c50d45
@@ -200,26 +216,38 @@ stages:
       hash: md5
       md5: 4a21f1bf171111a92f483dc6bdff4b83
       size: 15173
+    - path: services/cv-pipeline/eval/coco_pose.py
+      hash: md5
+      md5: c816c646cfcff8abd6d6d0fcd48d316f
+      size: 12287
     - path: services/cv-pipeline/eval/metrics.py
       hash: md5
       md5: 14a49c99166466f1993666a2137dca47
       size: 9345
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
     - path: services/cv-pipeline/eval/uco.py
       hash: md5
       md5: 93ca79ef3acede95f26b98707130dc9d
       size: 12027
     - path: services/cv-pipeline/eval/uco_eval.py
       hash: md5
-      md5: 1e900793107d1dbeab8412a525008c40
-      size: 44625
+      md5: 87d450b112bb6b6f8a129d0ccb70f9a1
+      size: 47473
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
     - path: services/cv-pipeline/eval/uco_report.py
       hash: md5
-      md5: c4a9dfec56c1e44cecbafc2e9aa193da
-      size: 35485
+      md5: 4a4091f5f1e9efa36fbb0ec549a833cb
+      size: 47741
     - path: services/cv-pipeline/uv.lock
       hash: md5
-      md5: c3d34a19e41c0c918062d6c929e3b01e
-      size: 422733
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
     params:
       params.yaml:
         uco.bootstrap: 1000
@@ -241,26 +269,393 @@ stages:
         - lite
         - full
         - heavy
+        uco.movenet:
+        - movenet_lightning
+        - movenet_thunder
         uco.seed: 0
         uco.subjects: all
         uco.target_fps: 15
+        uco.yolo:
+        - yolo26n
+        - yolo26s
+        - yolo26m
         wandb.enabled: false
         wandb.entity:
         wandb.project: arctrac-cv-eval
     outs:
     - path: data/processed/uco-phyrehab/eval/aggregate.csv
       hash: md5
-      md5: 45c620d8cdfc1290f216e54ca03ffb84
-      size: 822568
+      md5: 272897e85cb45b4b763d68a118bb5c84
+      size: 1645689
     - path: data/processed/uco-phyrehab/eval/per_clip.csv
       hash: md5
-      md5: b0d9be8334c171a3fb7f6da04ffbc433
-      size: 1007197
+      md5: 6a013fadb77d2e0de91beed6875e5228
+      size: 1980954
     - path: docs/cv/eval_uco.md
       hash: md5
-      md5: 0b49f8153fc9a44906d5db141cde4af8
-      size: 35194
+      md5: d0b3547efd26ebbae5297220dbb0f452
+      size: 60308
     - path: metrics/uco_pose_eval.json
       hash: md5
-      md5: f3356fb404d0d5b120a75765fdac047d
-      size: 4290
+      md5: 1ada8f8d06df31c73d15a0832c6bc60f
+      size: 11467
+  uco-poses-yolo@yolo26n:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/uco_poses.py --model yolo26n
+    deps:
+    - path: data/raw/uco-phyrehab
+      hash: md5
+      md5: e39855ac1ad285bf3870eebf49c780a3.dir
+      size: 2962523501
+      nfiles: 1123
+    - path: models/yolo26n-pose.pt
+      hash: md5
+      md5: af743a72087d8101c1025b9165056f79
+      size: 7878574
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/coco_pose.py
+      hash: md5
+      md5: c816c646cfcff8abd6d6d0fcd48d316f
+      size: 12287
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        uco.cameras:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        uco.exercises:
+        - '09'
+        - '13'
+        uco.subjects: all
+        uco.target_fps: 15
+    outs:
+    - path: data/processed/uco-phyrehab/poses/yolo26n
+      hash: md5
+      md5: 764372a0402d232ad9ecc35c20294d76.dir
+      size: 27630307
+      nfiles: 271
+  uco-poses-yolo@yolo26s:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/uco_poses.py --model yolo26s
+    deps:
+    - path: data/raw/uco-phyrehab
+      hash: md5
+      md5: e39855ac1ad285bf3870eebf49c780a3.dir
+      size: 2962523501
+      nfiles: 1123
+    - path: models/yolo26s-pose.pt
+      hash: md5
+      md5: eb298cba6818ba11f68ce2ac9e00f8cf
+      size: 24151790
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/coco_pose.py
+      hash: md5
+      md5: c816c646cfcff8abd6d6d0fcd48d316f
+      size: 12287
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        uco.cameras:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        uco.exercises:
+        - '09'
+        - '13'
+        uco.subjects: all
+        uco.target_fps: 15
+    outs:
+    - path: data/processed/uco-phyrehab/poses/yolo26s
+      hash: md5
+      md5: 50cb21e8a87caa36b55c433054bc492e.dir
+      size: 27573826
+      nfiles: 271
+  uco-poses-yolo@yolo26m:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/uco_poses.py --model yolo26m
+    deps:
+    - path: data/raw/uco-phyrehab
+      hash: md5
+      md5: e39855ac1ad285bf3870eebf49c780a3.dir
+      size: 2962523501
+      nfiles: 1123
+    - path: models/yolo26m-pose.pt
+      hash: md5
+      md5: 15c9f4406edc0e3b42c3454d5175986e
+      size: 49036866
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/coco_pose.py
+      hash: md5
+      md5: c816c646cfcff8abd6d6d0fcd48d316f
+      size: 12287
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        uco.cameras:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        uco.exercises:
+        - '09'
+        - '13'
+        uco.subjects: all
+        uco.target_fps: 15
+    outs:
+    - path: data/processed/uco-phyrehab/poses/yolo26m
+      hash: md5
+      md5: a2fbce5fa75367fe6b0918b41262bfc7.dir
+      size: 27439014
+      nfiles: 271
+  uco-poses-movenet@movenet_lightning:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/uco_poses.py --model movenet_lightning
+    deps:
+    - path: data/raw/uco-phyrehab
+      hash: md5
+      md5: e39855ac1ad285bf3870eebf49c780a3.dir
+      size: 2962523501
+      nfiles: 1123
+    - path: models/movenet_lightning.tflite
+      hash: md5
+      md5: 85b00d58595b0cf391ecd97c88c57399
+      size: 4758512
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/coco_pose.py
+      hash: md5
+      md5: c816c646cfcff8abd6d6d0fcd48d316f
+      size: 12287
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        uco.cameras:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        uco.exercises:
+        - '09'
+        - '13'
+        uco.subjects: all
+        uco.target_fps: 15
+    outs:
+    - path: data/processed/uco-phyrehab/poses/movenet_lightning
+      hash: md5
+      md5: b946b04a1c5f6020b5f374c053c63597.dir
+      size: 43031159
+      nfiles: 271
+  uco-poses-movenet@movenet_thunder:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/uco_poses.py --model movenet_thunder
+    deps:
+    - path: data/raw/uco-phyrehab
+      hash: md5
+      md5: e39855ac1ad285bf3870eebf49c780a3.dir
+      size: 2962523501
+      nfiles: 1123
+    - path: models/movenet_thunder.tflite
+      hash: md5
+      md5: 79f70a81ff84589ae74250a7ea914a09
+      size: 12584128
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/coco_pose.py
+      hash: md5
+      md5: c816c646cfcff8abd6d6d0fcd48d316f
+      size: 12287
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        uco.cameras:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        uco.exercises:
+        - '09'
+        - '13'
+        uco.subjects: all
+        uco.target_fps: 15
+    outs:
+    - path: data/processed/uco-phyrehab/poses/movenet_thunder
+      hash: md5
+      md5: aa1935594e6fe28a4d295b593d983df7.dir
+      size: 42973297
+      nfiles: 271
+  uco-speed:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/uco_speed.py
+    deps:
+    - path: data/raw/uco-phyrehab
+      hash: md5
+      md5: e39855ac1ad285bf3870eebf49c780a3.dir
+      size: 2962523501
+      nfiles: 1123
+    - path: models/movenet_lightning.tflite
+      hash: md5
+      md5: 85b00d58595b0cf391ecd97c88c57399
+      size: 4758512
+    - path: models/movenet_thunder.tflite
+      hash: md5
+      md5: 79f70a81ff84589ae74250a7ea914a09
+      size: 12584128
+    - path: models/pose_landmarker_full.task
+      hash: md5
+      md5: 83879689d373d143be094c972355e48e
+      size: 9398198
+    - path: models/pose_landmarker_heavy.task
+      hash: md5
+      md5: 453dec4d02ccc4d3ce812b6de84fa516
+      size: 30664242
+    - path: models/pose_landmarker_lite.task
+      hash: md5
+      md5: 04a75ddf7c811ac7a1a4523266dd7d88
+      size: 5777746
+    - path: models/yolo26m-pose.pt
+      hash: md5
+      md5: 15c9f4406edc0e3b42c3454d5175986e
+      size: 49036866
+    - path: models/yolo26n-pose.pt
+      hash: md5
+      md5: af743a72087d8101c1025b9165056f79
+      size: 7878574
+    - path: models/yolo26s-pose.pt
+      hash: md5
+      md5: eb298cba6818ba11f68ce2ac9e00f8cf
+      size: 24151790
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/coco_pose.py
+      hash: md5
+      md5: c816c646cfcff8abd6d6d0fcd48d316f
+      size: 12287
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/uco_speed.py
+      hash: md5
+      md5: b72b731d537ef62d121ba613e1a13a42
+      size: 7950
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        uco.models:
+        - lite
+        - full
+        - heavy
+        uco.movenet:
+        - movenet_lightning
+        - movenet_thunder
+        uco.target_fps: 15
+        uco.yolo:
+        - yolo26n
+        - yolo26s
+        - yolo26m
+    outs:
+    - path: metrics/uco_speed.json
+      hash: md5
+      md5: 3291d9d4554c7af886f993e54019361e
+      size: 4028
