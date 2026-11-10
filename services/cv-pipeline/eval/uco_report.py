@@ -81,6 +81,12 @@ def speed_text(speed) -> str:
             "several processes sharing the CPU and do not compare models.")
 
 
+def deg_n(agg, key, metric) -> str:
+    """deg() plus the number of videos behind it."""
+    c = agg.get((*key, metric))
+    return "–" if c is None else f"{deg(agg, key, metric)}, {c['videos']} videos"
+
+
 def frac(agg, key, metric) -> str:
     """A share as 0.xx [95% CI]."""
     c = agg.get((*key, metric))
@@ -260,7 +266,10 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips, speed=Non
         "patients filming on phones at home (portrait video, other lighting and distances).",
         "- UCO volunteers raise **both** arms in 09/13; ArcTrac's patients exercise one. As-is "
         "side, gate and rep numbers therefore mostly measure which arm ArcTrac picks; the "
-        "forced numbers measure the prescribed arm.",
+        "forced numbers measure the prescribed arm"
+        + (". For MoveNet the gate also fails on the forced arm: its keypoint confidences sit "
+           "below the visibility threshold tuned for MediaPipe." if any(
+               family(m) == "movenet" for m in models) else "."),
         "- No hip or trunk marker: ArcTrac's trunk-referenced angle is compared with the arm "
         "against straight down, so trunk lean mixes into its error.",
         "- *Arm vs straight down* uses the camera's down axis, not gravity (cam0 is pitched up "
@@ -276,7 +285,9 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips, speed=Non
         "- No deliberate faults: the movement checks can only be tested for false flags here.",
         f"- {len(prm['subjects'])} subjects: "
         + ("differences between models here may be chance." if few else
-           "differences of a few degrees between models are within the intervals."),
+           "differences of a few degrees between models are often within the intervals "
+           "(the peak errors of every model here overlap); the keypoint and arm-angle "
+           "columns separate some models, so read each table's intervals."),
         "- Model outputs can differ slightly between machines and library versions; the "
         "versions above produced these numbers.",
         *([
@@ -344,7 +355,7 @@ def headline_section(agg, head, models, fx, speed) -> list[str]:
         "and side numbers mostly measure the arm picker.",
         "",
         *table(["Model", "Arm", "Videos", "Gate pass", "Reps exact", "Side correct", "PCK@0.2",
-                "CPU ms/frame"], body),
+                "CPU ms/frame, model"], body),
         "Rates count all videos, including ones the gate would send back for a retake. PCK@0.2 "
         "(2-D keypoints of the marked arm, below) and speed do not depend on the arm. "
         + speed_text(speed),
@@ -421,13 +432,17 @@ def comparison_section(agg, models, fx, speed) -> list[str]:
         "- The comparison models predict the 17 COCO keypoints, placed at MediaPipe's "
         "indices. Each model's own keypoint confidence stands in for MediaPipe's visibility "
         "against ArcTrac's unchanged threshold of 0.5, chosen for MediaPipe: a model whose "
-        "confidences run lower loses more frames to it (*marked arm tracked*), which costs "
-        "gate passes but not the keypoint columns. The confidences also mean something else: "
+        "confidences run lower loses more frames to it (*marked arm tracked*). That costs "
+        "gate passes, and its peak, within-bounds and rep columns rest only on the frames it is "
+        "confident on, but the keypoint columns use every frame with a person. The confidences "
+        "also mean something else: "
         "MediaPipe's visibility falls for a joint hidden behind the body, while the COCO-trained "
         "models learn to score every labelled joint, hidden ones included (COCO labels them "
         "too), so a joint behind the body can still score high. As-is arm choice, the gate and "
         "the movement checks therefore do not see the same \"visible\" joints across "
-        "families; compare models on the forced rows and the keypoint columns.",
+        "families; compare models on the forced peak, within-bounds and rep columns and the "
+        "keypoint columns, and read the gate column as the fit of their confidences to "
+        "ArcTrac's threshold.",
         "- They have no 3-D world landmarks, so they are scored on image angles only, "
         "ArcTrac's production setting; world rows below are MediaPipe's.",
         "- How each runs, as its authors ship it: " + "; ".join(how[f] for f in compared)
@@ -543,9 +558,12 @@ def by_view_section(agg, models, fx) -> list[str]:
                              f"{lo['value']:+.1f} to {hi['value']:+.1f}" if lo and hi else "–",
                              rate(agg, key, f"peak_within_10_{b}", ci=False),
                              deg(agg, key, f"peak_abs_error_{b}", signed=False),
-                             deg(agg, key, f"peak_error_{b}_accepted")])
+                             deg_n(agg, key, f"peak_error_{b}_accepted")])
         out += [f"**Agreement, ArcTrac image angles on the marked arm (forced) vs {label}** "
-                "(Bland-Altman: mean difference and 95% limits of agreement)", "",
+                "(Bland-Altman: mean difference and 95% limits of agreement). The last column "
+                "keeps only the videos the gate accepts, with their number: a model that fails "
+                "the gate more often on some views (MoveNet) pools the views differently there, "
+                "so compare it per view.", "",
                 *table(["Model", "View", "Bias", "Limits of agreement", "Within ±10°",
                         "Median abs error", "Median error, accepted videos only"], body)]
 
@@ -577,18 +595,21 @@ def per_frame_section(agg, models, fx) -> list[str]:
         "",
         "Median over videos of each video's mean absolute error (degrees) against the 3-D "
         "marker upper arm vs straight down, on frames where the marked arm's shoulder, elbow and "
-        "hip are visible (so independent of the arm ArcTrac picks). The marker sits off the "
-        "joint, so part of every number here is the marker, not the model. *Keypoints only* "
-        "compares the model's 2-D arm with UCO's 2-D arm in the same image: no view or reference "
-        "difference. World arm-vs-vertical rows (MediaPipe only) carry the camera-pitch bias "
-        "described above.",
+        "hip are visible, i.e. where the model itself rates them at least 0.5 (so independent of "
+        "the arm ArcTrac picks, but not of the model: MoveNet is that confident on fewer frames, "
+        "*marked arm tracked* in the Model comparison, so its arm-vs-vertical and hip-referenced "
+        "cells cover fewer, easier frames than the others'). The marker sits off the joint, so "
+        "part of every number here is the marker, not the model. *Keypoints only* compares the "
+        "model's 2-D arm with UCO's 2-D arm in the same image on every frame with a person, as "
+        "the Model comparison does: no view, reference or confidence difference. World "
+        "arm-vs-vertical rows (MediaPipe only) carry the camera-pitch bias described above.",
         "",
         *table(["Model", "Source", *(f"arm vs vertical, {v}" for v in VIEWS),
                 "hip-referenced, all", "keypoints only, all"],
                [[NAMES.get(m, m), s,
                  *(deg(agg, (m, s, "as_is", fx, v), "frame_mae", signed=False) for v in VIEWS),
                  deg(agg, (m, s, "as_is", fx, "all"), "hip_frame_mae", signed=False),
-                 deg(agg, (m, s, "as_is", fx, "all"), "kp_angle_mae", signed=False)]
+                 deg(agg, (m, s, "as_is", fx, "all"), "kp_angle_mae_all", signed=False)]
                 for m in [*models, "perfect"] for s in sources(m)]),
     ]
 
@@ -688,7 +709,8 @@ def image_flexion(rows, model, mode) -> list[dict]:
 
 
 def movement_section(rows, models, per_clip) -> list[str]:
-    rest = _median(r.get("gt_bend_rest") for r in per_clip.values() if r["movement"] == "flexion")
+    rest = _median(r.get("gt_bend_rest") for r in per_clip.values() if r["movement"] == "flexion"
+                   and not _missing(r.get("gt_bend_top")))  # the clips What is compared uses
     out = ["## Movement checks on clean videos", "",
            "UCO has no deliberate faults, so a flag here is a false alarm unless the video shows "
            "the fault. Image angles. `camera_view` is ArcTrac's guess of the filming angle from "

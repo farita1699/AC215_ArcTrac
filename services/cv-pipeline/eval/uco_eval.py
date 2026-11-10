@@ -61,7 +61,8 @@ GATE = 0.6  # backend/app/core/config.py quality_threshold
 MIN_GAP_ROWS = 5  # p3d "0" rows (0.2 s); shorter dropouts are bridged by the smoothing
 CHECKS = ("trunk_lean", "shoulder_hiking", "bent_elbow", "uneven_reps", "fast_lowering")
 # Files this stage writes or DVC rewrites around it; they do not make the code "dirty".
-GENERATED = ("docs/cv/eval_uco.md", "metrics/uco_pose_eval.json", "dvc.lock", "params.yaml")
+GENERATED = ("docs/cv/eval_uco.md", "metrics/uco_pose_eval.json", "metrics/uco_speed.json",
+             "dvc.lock", "params.yaml")
 
 COLUMNS = [
     # side_mode: as_is (ArcTrac picks the arm) or forced (the marked arm); rows that do

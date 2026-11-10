@@ -7,7 +7,8 @@ same app/pose.py with only its landmarker swapped (eval/coco_pose.py):
 
 - YOLO26-pose: Ultralytics' newest YOLO (release v8.4.0, January 2026), a person
   detector that also predicts 17 COCO keypoints per person. n, s and m are its three
-  smallest sizes; l and x take 2-4x longer than m on a CPU.
+  smallest sizes; l and x were left out to keep the run to a few hours (by Ultralytics'
+  CPU timings l takes ~1.3x and x ~2.6x as long as m, which took 80 min here).
 - MoveNet single-pose: Google's 17-keypoint model for one person, Lightning (fast)
   and Thunder (more accurate), from TensorFlow Hub.
 

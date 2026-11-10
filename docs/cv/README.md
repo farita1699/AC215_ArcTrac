@@ -216,14 +216,17 @@ scored on the same 270 videos per model (`eval/pose_models.py`; params
 
 They run inside ArcTrac's unchanged `app/pose.py`, with only its MediaPipe
 landmarker swapped for an adapter (`eval/coco_pose.py`), so every model gets the
-same decoded frames at the same ~15 fps and then the same angle code, quality
-gate, rep counter and movement checks. The adapter writes the 17 COCO keypoints
-into MediaPipe's 33-landmark layout and uses each model's own keypoint
-confidence as visibility; ArcTrac's 0.5 visibility threshold stays as it is,
-although it was chosen for MediaPipe. Those confidences are not occlusion-aware
-like MediaPipe's visibility (COCO labels hidden joints too), so as-is arm choice,
-the gate and the movement checks do not see the same "visible" joints across
-families: compare models on the forced rows and the keypoint metrics. Neither
+same decoded frames (every 2nd frame: 12.5 fps on UCO's 25 fps videos) and then
+the same angle code, quality gate, rep counter and movement checks. The adapter
+writes the 17 COCO keypoints into MediaPipe's 33-landmark layout and uses each
+model's own keypoint confidence as visibility; ArcTrac's 0.5 visibility
+threshold stays as it is, although it was chosen for MediaPipe. Those
+confidences are not occlusion-aware like MediaPipe's visibility (COCO labels
+hidden joints too), so as-is arm choice, the gate and the movement checks do not
+see the same "visible" joints across families: compare models on the forced
+peak, within-bounds and rep numbers and on the keypoint metrics (MoveNet's
+ArcTrac outputs rest only on the frames it is confident on, and its gate result
+mostly shows how its confidences fit a threshold set for MediaPipe). Neither
 family estimates 3-D world landmarks, so they get image-angle rows only (the
 production setting). Each runs as its authors ship it, on the CPU with one
 inference thread per process like MediaPipe: YOLO26 with Ultralytics' default
@@ -237,6 +240,29 @@ which come from separate sessions with 6 processes sharing the CPU. The view,
 per-frame, keypoint, movement and stability tables include them too; the
 headline, per-camera and lag tables stay MediaPipe-only (every model's
 per-camera numbers are in `aggregate.csv` and W&B).
+
+**Results** (all 27 subjects, 270 videos per model; [`eval_uco.md`](eval_uco.md),
+*Model comparison*). Keypoints: on PCK@0.2, MoveNet Thunder (0.62), MediaPipe
+heavy (0.61) and YOLO26m (0.60) lead, MediaPipe full, ArcTrac's default, sits
+with YOLO26s and MoveNet Lightning (0.55-0.56), and lite and YOLO26n trail
+(0.49-0.50); the 95% intervals separate Thunder, heavy and YOLO26m from lite and
+YOLO26n, and full from lite. On the arm angle error (each model's 2-D upper arm
+against UCO's in the same image) MoveNet Thunder is best (5.3°) and the only
+model its interval separates from others: from MediaPipe full (6.5°), lite,
+YOLO26n and MoveNet Lightning (6.8° each); the rest lie between 5.6° and 6.4°.
+On the peak angle ArcTrac reports (marked arm, side-on cameras) the eight median
+errors lie within about 3° of each other (+4.9° to +8.1° against the lower bound)
+and their intervals overlap: the ground truth's bracket matters more than the
+model. YOLO26m reads lowest, with fewer peaks inside the bracket (58%, against
+70-75% for MediaPipe). With the marked arm, YOLO26 passes the quality gate as
+MediaPipe does (162/162 side-on videos); MoveNet does not (Lightning 13, Thunder
+88), because its confidences fall below ArcTrac's 0.5 visibility threshold, set
+for MediaPipe. On one CPU thread MoveNet Lightning takes 3.6 ms per frame, MoveNet
+Thunder 7.8, MediaPipe full 8.1 and YOLO26 n/s/m 40 / 78 / 149. MediaPipe full
+stays the default: as accurate as YOLO26s at a tenth of the CPU, Apache-2.0, and
+its visibility fits the gate. MoveNet Thunder, the most accurate on the arm angle
+at the same speed, is the candidate worth a second look, with the gate re-tuned
+for its confidences.
 
 Licences matter for adoption, not for this evaluation: MediaPipe and MoveNet are
 Apache-2.0, but YOLO26 (code and weights) is AGPL-3.0, so serving it from ArcTrac
