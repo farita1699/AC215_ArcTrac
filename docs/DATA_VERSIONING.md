@@ -70,15 +70,18 @@ downloads them from the source (a changed upstream file then shows up as a diff
 in the pointer). The pose-model evaluation that uses them is described in
 `docs/cv/README.md`.
 
-Remote: `gs://ac215-cguo-arctrac-dvc/dvc` (project `ac215-cguo`, region
+Remote: `gs://arctrac-team-dvc/dvc` (the team's project `arctrac-team`, region
 `us-central1`, Standard class, public access prevention enforced, 7-day soft
-delete). The remote URL is committed in `.dvc/config` so every clone shares it.
-Credentials are never committed: DVC uses each person's own Google login.
+delete; copied object for object from the first remote,
+`gs://ac215-cguo-arctrac-dvc/dvc`). The remote URL is committed in `.dvc/config`
+so every clone shares it. Credentials are never committed: DVC uses each
+person's own Google login.
 
 ### Getting the data
 
 1. Ask Cora to grant your Google account access to the bucket
-   (`roles/storage.objectViewer` to pull, `roles/storage.objectAdmin` to push).
+   (`roles/storage.objectViewer` to pull, `roles/storage.objectAdmin` to push), or
+   a project role in `arctrac-team` that includes it.
 2. Once per machine: `gcloud auth application-default login` (a browser opens;
    pick the account that was granted; in WSL add `--no-launch-browser`).
 3. `make data-pull` downloads the datasets and model files the current commit

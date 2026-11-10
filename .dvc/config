@@ -3,4 +3,4 @@
     autostage = false
     remote = team
 ['remote "team"']
-    url = gs://ac215-cguo-arctrac-dvc/dvc
+    url = gs://arctrac-team-dvc/dvc
