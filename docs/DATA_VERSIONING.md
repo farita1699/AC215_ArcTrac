@@ -60,9 +60,12 @@ count, size and an md5 of the folder listing); the bytes live in the bucket.
 | `data/raw/uco-phyrehab.dvc` | UCO Physical Rehabilitation, shoulder subset (below) | 2.96 GB, 1,123 files |
 | `data/raw/ucophyrehab2_data.jsonl.dvc` | UCOPhyRehab++ repetition start/end frames and physiotherapist scores for the same clips (CC BY 4.0, Zenodo 10.5281/zenodo.17935737), imported from Zenodo | 149 KB |
 | `models/pose_landmarker_{lite,full,heavy}.task.dvc` | MediaPipe Pose Landmarker release 1, float16 (Apache-2.0): the files the CV Dockerfile downloads, imported from Google's model bucket | 5.8 / 9.4 / 30.7 MB |
+| `models/yolo26{n,s,m}-pose.pt.dvc` | YOLO26-pose (AGPL-3.0), scored for comparison only, imported from Ultralytics' GitHub release v8.4.0 | 7.9 / 24.2 / 49.0 MB |
+| `models/movenet_{lightning,thunder}.tflite.dvc` | MoveNet single-pose v4, float16 (Apache-2.0), scored for comparison only, imported from TensorFlow Hub | 4.8 / 12.6 MB |
 
-The last two rows are `dvc import-url` pointers: each records its source URL and the
-file's md5, and the pinned sha256 values are checked again by
+Every row after the first is a `dvc import-url` pointer: each records its source URL
+and the file's md5, and the sha256 values pinned in
+`services/cv-pipeline/eval/pose_models.py` are checked again by
 `services/cv-pipeline/eval/uco_poses.py`. `make data-pull` restores them from the
 bucket once someone has run `make data-push`; until then,
 `uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc update <pointer>`

@@ -1,3 +1,5 @@
 /pose_landmarker_lite.task
 /pose_landmarker_full.task
 /pose_landmarker_heavy.task
+/movenet_lightning.tflite
+/movenet_thunder.tflite

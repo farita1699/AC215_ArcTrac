@@ -17,7 +17,27 @@ dependencies = [
 dev = ["pytest>=8"]
 # UCO pose-model evaluation (eval/, dvc.yaml uco-* stages): reads params.yaml,
 # logs numbers to Weights & Biases. Not installed in the service image.
-eval = ["pyyaml>=6", "wandb>=0.31"]
+# ultralytics (YOLO26-pose; AGPL-3.0) and ai-edge-litert (MoveNet) only run the
+# comparison models (eval/coco_pose.py); the service never imports them.
+eval = ["pyyaml>=6", "wandb>=0.31", "ultralytics>=8.4", "ai-edge-litert>=2.3",
+        # ultralytics' own dependencies, listed so that on Linux (and WSL) they come from
+        # PyTorch's CPU-only index below rather than as ~3 GB of CUDA wheels.
+        "torch>=2.14", "torchvision>=0.29"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv]
+# ultralytics asks for opencv-python, but MediaPipe already brings
+# opencv-contrib-python: the same cv2 module plus extras. Both installed would
+# overwrite each other's files, so only MediaPipe's copy is kept.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
 
 [build-system]
 requires = ["hatchling"]

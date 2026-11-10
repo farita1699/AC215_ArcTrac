@@ -9,12 +9,24 @@ from collections import Counter
 
 import numpy as np
 
-from eval import metrics, uco
+from eval import metrics, pose_models, uco
 
 VIEWS = (*uco.VIEWS, "all")
 ARM = {"as_is": "as-is", "forced": "forced"}  # side_mode -> table label
 NAMES = {"perfect": "perfect keypoints (marker upper arm)"}
 CHECKS = ("trunk_lean", "shoulder_hiking", "bent_elbow", "uneven_reps", "fast_lowering")
+FAMILY = {"mediapipe": "MediaPipe", "yolo": "YOLO26-pose", "movenet": "MoveNet"}
+
+
+def family(model: str) -> str | None:
+    spec = pose_models.MODELS.get(model)
+    return spec.family if spec else None
+
+
+def sources(model: str) -> tuple[str, ...]:
+    """Angle sources a model has rows for: world only for MediaPipe."""
+    spec = pose_models.MODELS.get(model)
+    return spec.sources if spec else ("image",)
 
 
 def _missing(v) -> bool:
@@ -49,6 +61,37 @@ def num(agg, key, metric, f="{:.1f}") -> str:
     return "–" if c is None else f.format(c["value"])
 
 
+def cpu_ms(speed, model, which="model") -> str:
+    """A model's median CPU ms per sampled frame from uco_speed.py's benchmark."""
+    v = (((speed or {}).get("models") or {}).get(model) or {}).get(f"{which}_ms_per_frame")
+    return "–" if v is None else f"{v:.1f}"
+
+
+def speed_text(speed) -> str:
+    if not (speed or {}).get("models"):
+        return ("No CPU speed: metrics/uco_speed.json is missing (run "
+                "`services/cv-pipeline/eval/uco_speed.py`).")
+    return (f"CPU ms/frame: median over {len(speed.get('videos', []))} videos of one volunteer "
+            f"(`metrics/uco_speed.json`), {speed.get('cpu', '?')}, one process with one "
+            "inference thread, the models run back to back. *Model* is the time inside the pose "
+            "model per sampled frame, measured the same way for every model (its own pre- and "
+            "post-processing included); *total* adds video decoding and each model's per-video "
+            "set-up (MediaPipe builds and closes its landmarker for every video, as the service "
+            "does). The extraction timings in per_clip.csv come from separate sessions with "
+            "several processes sharing the CPU and do not compare models.")
+
+
+def frac(agg, key, metric) -> str:
+    """A share as 0.xx [95% CI]."""
+    c = agg.get((*key, metric))
+    if c is None:
+        return "–"
+    out = f"{c['value']:.2f}"
+    if not _missing(c.get("ci_low")):
+        out += f" [{c['ci_low']:.2f}, {c['ci_high']:.2f}]"
+    return out
+
+
 def arrow(before: str, after: str) -> str:
     """as-is → forced, or one dash when neither exists."""
     return "–" if before == after == "–" else f"{before} → {after}"
@@ -78,7 +121,7 @@ def selection_text(prm, all_subjects, clips) -> list[str]:
     return [f"- Selection: exercises {ex}; {who}; cameras {cams}: {len(clips)} videos per model"]
 
 
-def render(*, rows, agg, head, prov, prm, models, all_subjects, clips) -> str:
+def render(*, rows, agg, head, prov, prm, models, all_subjects, clips, speed=None) -> str:
     flexion = any(uco.EXERCISES[e][0] == "flexion" for e in prm["exercises"])
     fx = "flexion" if {"09", "13"} <= set(prm["exercises"]) else next(
         (e for e in prm["exercises"] if uco.EXERCISES[e][0] == "flexion"), None)
@@ -91,31 +134,56 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips) -> str:
     p2d_rows = sum(int(r.get("p2d_rows") or 0) for r in cam_rows.values())
     per_clip = {(r["subject"], r["exercise"]): r for r in rows}  # clip-level fields
     no3d = sum(int(r.get("p3d_missing_rows") or 0) for r in per_clip.values())
-    shas = ", ".join(f"{m} {short(prov['model_sha256'].get(m))}" for m in models)
-    workers = ", ".join(str(w) for w in prov.get("workers") or []) or "?"
-    version = prov["model_versions"].get(f"{models[0]}/image", "?")
+    mediapipe = [m for m in models if family(m) == "mediapipe"]
+    others = [m for m in models if family(m) != "mediapipe"]
+    shas = "; ".join(
+        f"{pose_models.FAMILIES[f]} "
+        + ", ".join(f"{m} {short(prov['model_sha256'].get(m))}" for m in models if family(m) == f)
+        for f in pose_models.FAMILIES if any(family(m) == f for m in models))
+    runtimes = ", ".join(f"{k} {v}" for k, v in (prov.get("runtimes") or {}).items())
+    version = prov["model_versions"].get(f"{mediapipe[0]}/image", "?") if mediapipe else None
+    other_families = _and(list(dict.fromkeys(FAMILY[family(m)] for m in others))) if others \
+        else ""
+    if others and mediapipe:
+        models_text = (
+            "Pretrained pose models, run through ArcTrac's unchanged CV code (`app/pose.py` → "
+            "`app/analysis.py`, including the movement checks) and scored against motion capture "
+            "and the UCOPhyRehab++ repetition labels: MediaPipe Pose Landmarker, ArcTrac's model, "
+            f"and for comparison {other_families}, which run inside the same `app/pose.py` with "
+            "only its landmarker swapped (`eval/coco_pose.py`).")
+    elif others:
+        models_text = (
+            f"Pretrained {other_families} models, run through ArcTrac's unchanged CV code "
+            "(`app/pose.py` with its MediaPipe landmarker swapped for them, `eval/coco_pose.py`, "
+            "→ `app/analysis.py`, including the movement checks) and scored against motion "
+            "capture and the UCOPhyRehab++ repetition labels. ArcTrac's own model, MediaPipe, "
+            "is not in this run.")
+    else:
+        models_text = (
+            "Pretrained MediaPipe Pose Landmarker models, run through ArcTrac's unchanged CV code "
+            "(`app/pose.py` → `app/analysis.py`, including the movement checks), scored against "
+            "motion capture and the UCOPhyRehab++ repetition labels.")
 
     out = [
         "# Pose-model evaluation on UCO Physical Rehabilitation",
         "",
-        "Pretrained MediaPipe Pose Landmarker models, run through ArcTrac's unchanged CV code "
-        "(`app/pose.py` → `app/analysis.py`, including the movement checks), scored against "
-        "motion capture and the UCOPhyRehab++ repetition labels. Nothing is trained or "
-        "fine-tuned. Generated by `services/cv-pipeline/eval/uco_eval.py` (`make eval-cv`); "
-        "do not edit by hand.",
+        models_text + " Nothing is trained or fine-tuned. Generated by "
+        "`services/cv-pipeline/eval/uco_eval.py` (`make eval-cv`); do not edit by hand.",
         "",
         *selection_text(prm, all_subjects, clips),
         f"- Data: `data/raw/uco-phyrehab.dvc` md5 `{prov.get('data_md5')}`; "
         f"{len(with_3d)} of {len(clip_keys)} clips have 3-D ground truth",
         f"- Repetition labels: UCOPhyRehab++ `ucophyrehab2_data.jsonl` (CC BY 4.0, Zenodo "
         f"10.5281/zenodo.17935737) md5 `{prov.get('labels_md5')}`",
-        f"- Models (release 1, float16; sha256 of the .task file): {shas}",
+        f"- Models (sha256 of each file): {shas}",
         f"- Libraries: mediapipe {prov.get('mediapipe')}, opencv-contrib-python "
         f"{prov.get('opencv')}, numpy {prov.get('numpy')}, Python {prov.get('python')} on "
-        f"{prov.get('machine')}",
-        f"- ArcTrac version (`app/main.py` MODEL_VERSION): `{version}` and the same per "
-        "model and angle source; the service default is "
-        f"`{prov.get('model_version_default')}`",
+        f"{prov.get('machine')}"
+        + (f"; comparison runtimes {runtimes} through `eval/coco_pose.py` sha256 "
+           f"{short(prov.get('adapter_sha256'))}" if runtimes else ""),
+        (f"- ArcTrac version (`app/main.py` MODEL_VERSION): `{version}` and the same per "
+         "MediaPipe model and angle source; the service default is "
+         f"`{prov.get('model_version_default')}`" if mediapipe else None),
         f"- Code: git `{prov.get('git')}`",
         f"- Parameters: target_fps {prm['target_fps']}, lag {prm['lag']} (fixed; the scan "
         f"{prm['lag_scan'][0]}–{prm['lag_scan'][1]} is a sensitivity check only), min keypoint "
@@ -132,11 +200,14 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips) -> str:
                 + ". `make eval-cv` scores everyone.", ""]
 
     if flexion and fx:
-        out += headline_section(agg, head, models, fx, workers)
+        if mediapipe:
+            out += headline_section(agg, head, mediapipe, fx, speed)
+        if others:
+            out += comparison_section(agg, models, fx, speed)
 
     out += ["## What is compared", ""]
     if flexion:
-        out += ground_truth_section(rows, models, per_clip)
+        out += ground_truth_section(rows, mediapipe, per_clip)
     censored = sum(int(r.get("gt_censored_reps") or 0) for r in per_clip.values())
     no_top = sum(1 for r in per_clip.values() if r["movement"] == "flexion"
                  and not _missing(r.get("p3d_rows")) and r.get("gt_reps")
@@ -177,10 +248,11 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips) -> str:
         out += per_frame_section(agg, models, fx)
     out += keypoint_section(agg, models, prm, rows)
     if flexion and fx:
-        out += per_camera_section(agg, models, prm, rows)
+        out += per_camera_section(agg, mediapipe or models, prm, rows,
+                                  others if mediapipe else ())
         out += movement_section(rows, models, per_clip)
         out += stability_section(rows, models)
-    out += lag_section(rows, models, prm)
+    out += lag_section(rows, mediapipe or models, prm, others if mediapipe else ())
     out += [
         "## Limits",
         "",
@@ -205,8 +277,15 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips) -> str:
         f"- {len(prm['subjects'])} subjects: "
         + ("differences between models here may be chance." if few else
            "differences of a few degrees between models are within the intervals."),
-        "- MediaPipe output can differ slightly between machines and library versions; the "
+        "- Model outputs can differ slightly between machines and library versions; the "
         "versions above produced these numbers.",
+        *([
+            "- The comparison models are judged through ArcTrac's code as it stands: their "
+            "keypoint confidence (not occlusion-aware, unlike MediaPipe's visibility) meets a "
+            "visibility threshold (0.5) chosen for MediaPipe, and the movement checks' "
+            "thresholds were set with MediaPipe's landmarks. Tuned for them, their gate and check "
+            "numbers could change; their keypoint accuracy would not.",
+        ] if others else []),
         "",
         "## Reproduce",
         "",
@@ -217,7 +296,7 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips) -> str:
         "# quick look on 3 subjects, in a scratch folder (not the DVC-tracked outputs):",
         "uv run --locked --project services/cv-pipeline --extra eval \\",
         "    python services/cv-pipeline/eval/uco_poses.py --model full --subjects 0,1,2 "
-        "--out /tmp/uco/poses",
+        "--out /tmp/uco/poses   # or yolo26n, movenet_thunder, ...",
         "uv run --locked --project services/cv-pipeline --extra eval \\",
         "    python services/cv-pipeline/eval/uco_eval.py --models full --subjects 0,1,2 \\",
         "    --poses /tmp/uco/poses --out /tmp/uco --metrics /tmp/uco/m.json "
@@ -236,7 +315,7 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips) -> str:
     return "\n".join(line for line in out if line is not None)
 
 
-def headline_section(agg, head, models, fx, workers) -> list[str]:
+def headline_section(agg, head, models, fx, speed) -> list[str]:
     body = []
     for m in models:
         for mode in ARM:
@@ -245,7 +324,7 @@ def headline_section(agg, head, models, fx, workers) -> list[str]:
                          rate(agg, key, "gate_pass"), rate(agg, key, "reps_exact"),
                          rate(agg, key, "side_correct") if mode == "as_is" else "–",
                          num(agg, (m, "image", "as_is", fx, "all"), "pck_0_2", "{:.2f}"),
-                         num(agg, (m, "image", "as_is", fx, "all"), "ms_per_frame")])
+                         cpu_ms(speed, m)])
     peaks = []
     for m in models:
         for mode in ARM:
@@ -265,14 +344,14 @@ def headline_section(agg, head, models, fx, workers) -> list[str]:
         "and side numbers mostly measure the arm picker.",
         "",
         *table(["Model", "Arm", "Videos", "Gate pass", "Reps exact", "Side correct", "PCK@0.2",
-                "ms/frame"], body),
+                "CPU ms/frame"], body),
         "Rates count all videos, including ones the gate would send back for a retake. PCK@0.2 "
-        "(2-D keypoints of the marked arm, below) and ms/frame do not depend on the arm. "
-        "ms/frame is per sampled frame (decoding included) with "
-        f"{workers} extraction process(es) sharing the CPU.",
+        "(2-D keypoints of the marked arm, below) and speed do not depend on the arm. "
+        + speed_text(speed),
         "",
         "**Peak angle**: ArcTrac's `peak_angle_deg` minus each ground-truth bound, median over "
-        "videos in degrees [95% CI]. The true peak lies between the bounds (next section), so a "
+        "videos in degrees [95% CI]. The true peak lies between the bounds (*What is compared*, "
+        "below), so a "
         "peak is consistent with it when its error is ≥ 0 against the marker and ≤ 0 against "
         "the forearm (*within bounds*). The profile cams 0–2 are the side-on views ArcTrac asks "
         "patients to film flexion from.",
@@ -280,6 +359,88 @@ def headline_section(agg, head, models, fx, workers) -> list[str]:
         *table(["Model", "Arm", "Cameras", "vs marker (lower bound)", "vs forearm (upper bound)",
                 "Within bounds"], peaks),
     ]
+
+
+def comparison_section(agg, models, fx, speed) -> list[str]:
+    """One row per model: keypoint accuracy and speed on every video, and ArcTrac's
+    outputs on the marked arm (forced) from the profile cams 0-2, i.e. one arm filmed
+    side-on, as patients are asked to film."""
+    body = []
+    for m in models:
+        spec = pose_models.MODELS[m]
+        every = (m, "image", "as_is", fx, "all")
+        side_on = (m, "image", "forced", fx, "profile")
+        body.append([
+            m, FAMILY[spec.family], f"{spec.size / 1e6:.1f}", frac(agg, every, "pck_0_2"),
+            "/".join(num(agg, every, f"kp_median_px_{j}", "{:.0f}") for j in uco.JOINTS),
+            deg(agg, every, "kp_angle_mae_all", signed=False),
+            deg(agg, side_on, "peak_error_marker"), deg(agg, side_on, "peak_error_forearm"),
+            rate(agg, side_on, "peak_in_bracket", ci=False),
+            num(agg, (m, "image", "as_is", fx, "profile"), "tracked_share", "{:.2f}"),
+            rate(agg, side_on, "gate_pass", ci=False), rate(agg, side_on, "reps_exact", ci=False),
+            cpu_ms(speed, m), cpu_ms(speed, m, "total")])
+    present = list(dict.fromkeys(pose_models.MODELS[m].family for m in models))
+    compared = [f for f in present if f != "mediapipe"]
+    described = {"yolo": "YOLO26-pose (Ultralytics' newest YOLO)",
+                 "movenet": "MoveNet single-pose (Google)"}
+    how = {"yolo": "YOLO26 with Ultralytics' defaults (640-pixel input, people with box "
+                   "confidence ≥ 0.25; the most confident one), each frame on its own",
+           "movenet": "MoveNet with the video loop of Google's tutorial, a square crop that "
+                      "follows the body from frame to frame (a frame has a person when a "
+                      "shoulder and a hip score above 0.2)"}
+    licence = {"yolo": "YOLO26 (code and weights) is AGPL-3.0: fine for this evaluation, but "
+                       "serving it from ArcTrac would mean releasing the service under the AGPL "
+                       "or buying an Ultralytics licence",
+               "movenet": "MoveNet is Apache-2.0, like MediaPipe"}
+    return [
+        "## Model comparison: " + _and([FAMILY[f] for f in present]),
+        "",
+        "ArcTrac runs MediaPipe Pose Landmarker. For comparison the same videos also go through "
+        + _and([described[f] for f in compared]) + ", inside ArcTrac's unchanged "
+        "`app/pose.py` with only the landmarker swapped (`eval/coco_pose.py`): the same "
+        "frames, then the same angle code, quality gate, rep counter and movement checks. "
+        "Every model runs on the CPU with one inference thread per process.",
+        "",
+        *table(["Model", "Family", "File MB", "PCK@0.2 [95% CI]", "Median px S/E/W",
+                "Arm angle error, °", "Peak error vs marker", "Peak error vs forearm",
+                "Within bounds", "Marked arm tracked", "Gate pass", "Reps exact",
+                "CPU ms/frame, model", "CPU ms/frame, total"],
+               body),
+        "PCK, pixel and arm-angle errors use every flexion video with projected 2-D "
+        "annotations and every frame in which the model found a person, whatever confidence it "
+        "gave the joints; *arm angle error* is the median over videos of the mean absolute "
+        "difference between the model's 2-D upper arm and UCO's, both against image-down in "
+        "the same picture: no camera-view or reference difference, so the most direct angle "
+        "accuracy here (the shoulder marker's offset from the joint is still in it). The other "
+        "columns are ArcTrac's outputs on the marked arm (forced) from the profile cams 0–2, "
+        "one arm filmed side-on as patients are asked to: peak errors as median [95% CI] "
+        "against each ground-truth bound (*What is compared*, below), within bounds, the share "
+        "of frames with the marked arm's shoulder, elbow and hip visible, the gate and exact "
+        "rep counts. " + speed_text(speed),
+        "",
+        "- The comparison models predict the 17 COCO keypoints, placed at MediaPipe's "
+        "indices. Each model's own keypoint confidence stands in for MediaPipe's visibility "
+        "against ArcTrac's unchanged threshold of 0.5, chosen for MediaPipe: a model whose "
+        "confidences run lower loses more frames to it (*marked arm tracked*), which costs "
+        "gate passes but not the keypoint columns. The confidences also mean something else: "
+        "MediaPipe's visibility falls for a joint hidden behind the body, while the COCO-trained "
+        "models learn to score every labelled joint, hidden ones included (COCO labels them "
+        "too), so a joint behind the body can still score high. As-is arm choice, the gate and "
+        "the movement checks therefore do not see the same \"visible\" joints across "
+        "families; compare models on the forced rows and the keypoint columns.",
+        "- They have no 3-D world landmarks, so they are scored on image angles only, "
+        "ArcTrac's production setting; world rows below are MediaPipe's.",
+        "- How each runs, as its authors ship it: " + "; ".join(how[f] for f in compared)
+        + ". MediaPipe, in VIDEO mode, follows the person and runs its detector only when it "
+        "loses them.",
+        "- Licences: MediaPipe is Apache-2.0. " + "; ".join(licence[f] for f in compared) + ".",
+        "",
+    ]
+
+
+def _and(items: list[str]) -> str:
+    """"a", "a and b", "a, b and c"."""
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
 def ground_truth_section(rows, models, per_clip) -> list[str]:
@@ -296,7 +457,7 @@ def ground_truth_section(rows, models, per_clip) -> list[str]:
     agree = sum(int(r["gt_count_reps"]) == int(r["gt_reps"]) for r in counted)
     mp_bend = _median(r.get("bent_elbow_value") for r in rows if r["model"] in models
                       and r["source"] == "image" and r["side_mode"] == "forced"
-                      and r["view"] == "profile")
+                      and r["view"] == "profile")  # models: the MediaPipe ones
     bend_text = (
         f" the marker elbow angle goes from a median {rest:.0f}° of bend at rest to {top:.0f}° at "
         f"the repetition tops ({n_bend} clips). Part of that is the off-joint marker, so it "
@@ -356,12 +517,12 @@ def by_view_section(agg, models, fx) -> list[str]:
         body = []
         for m in models:
             for mode in ARM:
-                for s in ("image", "world"):
+                for s in sources(m):
                     body.append(["ArcTrac (hip-referenced)", m, ARM[mode], s,
                                  *(deg(agg, (m, s, mode, fx, v), f"peak_error_{b}")
                                    for v in VIEWS)])
         for m in models:
-            for s in ("image", "world"):
+            for s in sources(m):
                 body.append(["arm vs straight down", m, "marked", s,
                              *(deg(agg, (m, s, "as_is", fx, v), f"vertical_peak_error_{b}")
                                for v in VIEWS)])
@@ -418,8 +579,9 @@ def per_frame_section(agg, models, fx) -> list[str]:
         "marker upper arm vs straight down, on frames where the marked arm's shoulder, elbow and "
         "hip are visible (so independent of the arm ArcTrac picks). The marker sits off the "
         "joint, so part of every number here is the marker, not the model. *Keypoints only* "
-        "compares MediaPipe's 2-D arm with UCO's 2-D arm in the same image: no view or reference "
-        "difference. World arm-vs-vertical rows carry the camera-pitch bias described above.",
+        "compares the model's 2-D arm with UCO's 2-D arm in the same image: no view or reference "
+        "difference. World arm-vs-vertical rows (MediaPipe only) carry the camera-pitch bias "
+        "described above.",
         "",
         *table(["Model", "Source", *(f"arm vs vertical, {v}" for v in VIEWS),
                 "hip-referenced, all", "keypoints only, all"],
@@ -427,8 +589,7 @@ def per_frame_section(agg, models, fx) -> list[str]:
                  *(deg(agg, (m, s, "as_is", fx, v), "frame_mae", signed=False) for v in VIEWS),
                  deg(agg, (m, s, "as_is", fx, "all"), "hip_frame_mae", signed=False),
                  deg(agg, (m, s, "as_is", fx, "all"), "kp_angle_mae", signed=False)]
-                for m in [*models, "perfect"] for s in ("image", "world")
-                if not (m == "perfect" and s == "world")]),
+                for m in [*models, "perfect"] for s in sources(m)]),
     ]
 
 
@@ -475,7 +636,7 @@ def keypoint_section(agg, models, prm, rows) -> list[str]:
                         "PCK@0.5", "Swap"], body)]
     if diag:
         out += ["**Diagnostic, not model accuracy: per-video offset fitted on the ground truth.** "
-                "The offset is the median of (MediaPipe − UCO marker) over each video, fitted on "
+                "The offset is the median of (model − UCO marker) over each video, fitted on "
                 "the same ground truth it is scored against, so it absorbs any constant model "
                 "bias as well as marker placement; the residual, the error left once it is "
                 "removed, cannot see constant model error. Use the median error and PCK above "
@@ -485,7 +646,7 @@ def keypoint_section(agg, models, prm, rows) -> list[str]:
     return out
 
 
-def per_camera_section(agg, models, prm, rows) -> list[str]:
+def per_camera_section(agg, models, prm, rows, others=()) -> list[str]:
     body = []
     for e in sorted({r["exercise"] for r in rows if r["movement"] == "flexion"}):
         for c in prm["cameras"]:
@@ -513,7 +674,9 @@ def per_camera_section(agg, models, prm, rows) -> list[str]:
             "Tracked = share of sampled frames with a person / with the marked arm's shoulder, "
             "elbow and hip visible. The gate needs both shares ≥ 0.8 for the arm ArcTrac "
             "measures, which as-is is the arm it picked and can be the other one. Arm vs "
-            "vertical uses the marked arm: error vs the marker / vs the forearm.", "",
+            "vertical uses the marked arm: error vs the marker / vs the forearm."
+            + (" MediaPipe models only; the comparison models' per-camera numbers are in "
+               "aggregate.csv and W&B." if others else ""), "",
             *table(["Exercise", "Camera", "View", "Model", "Person / marked arm tracked",
                     "Gate pass", "Reps exact", "Side correct", "Peak error vs marker",
                     "Peak error vs forearm", "Arm vs vertical peak error"], body)]
@@ -558,49 +721,63 @@ def movement_section(rows, models, per_clip) -> list[str]:
 
 
 def stability_section(rows, models) -> list[str]:
-    if len(models) < 2:
+    """Spread of one video's peak across models: the MediaPipe models, and all models
+    when comparison models are scored too."""
+    mediapipe = [m for m in models if family(m) == "mediapipe"]
+    groups = [g for g in (mediapipe, models if len(models) > len(mediapipe) else [])
+              if len(g) >= 2]
+    if not groups:
         return []
 
-    def spread(col, mode):
+    def spread(col, mode, group):
         per = {}
         for r in rows:
-            if (r["model"] in models and r["source"] == "image" and r["side_mode"] == mode
+            if (r["model"] in group and r["source"] == "image" and r["side_mode"] == mode
                     and r["movement"] == "flexion" and not _missing(r.get(col))):
                 per.setdefault((r["exercise"], r["subject"], r["camera"]), {})[r["model"]] = r[col]
         return np.array([max(v.values()) - min(v.values())
-                         for v in per.values() if len(v) == len(models)])
+                         for v in per.values() if len(v) == len(group)])
 
-    sides = {}
-    for r in rows:
-        if (r["model"] in models and r["source"] == "image" and r["side_mode"] == "as_is"
-                and r["movement"] == "flexion" and r.get("arctrac_side")):
-            key = (r["exercise"], r["subject"], r["camera"])
-            sides.setdefault(key, set()).add(r["arctrac_side"])
-    split = sum(len(v) > 1 for v in sides.values())
-    body = []
-    for label, arm, col, mode in (("ArcTrac (hip-referenced)", "as-is", "peak_deg", "as_is"),
-                                  ("ArcTrac (hip-referenced)", "forced", "peak_deg", "forced"),
-                                  ("arm vs straight down", "marked", "vertical_peak_deg", "as_is")):
-        s = spread(col, mode)
-        if s.size:
-            body.append([label, arm, str(s.size), f"{np.median(s):.1f}",
-                         f"{np.percentile(s, 90):.1f}", f"{s.max():.1f}"])
+    def split(group):
+        sides = {}
+        for r in rows:
+            if (r["model"] in group and r["source"] == "image" and r["side_mode"] == "as_is"
+                    and r["movement"] == "flexion" and r.get("arctrac_side")):
+                key = (r["exercise"], r["subject"], r["camera"])
+                sides.setdefault(key, set()).add(r["arctrac_side"])
+        return sum(len(v) > 1 for v in sides.values()), len(sides)
+
+    body, picks = [], []
+    for group in groups:
+        name = ", ".join(group) if group is mediapipe else f"all {len(group)} models"
+        n_split, n = split(group)
+        picks.append(f"{n_split} of {n} videos across {name}")
+        for label, arm, col, mode in (
+                ("ArcTrac (hip-referenced)", "as-is", "peak_deg", "as_is"),
+                ("ArcTrac (hip-referenced)", "forced", "peak_deg", "forced"),
+                ("arm vs straight down", "marked", "vertical_peak_deg", "as_is")):
+            sp = spread(col, mode, group)
+            if sp.size:
+                body.append([name, label, arm, str(sp.size), f"{np.median(sp):.1f}",
+                             f"{np.percentile(sp, 90):.1f}", f"{sp.max():.1f}"])
     return ["## Stability across models", "",
-            "Spread (max − min) of one video's peak across " + ", ".join(models) + ", image "
+            "Spread (max − min) of one video's peak across the models of a group, image "
             "angles: how much the choice of model alone moves the number. As-is, the spread "
-            f"also includes models picking different arms ({split} of {len(sides)} videos); "
-            "forced, every model measures the marked arm, as arm-vs-vertical always does.", "",
-            *table(["Angle", "Arm", "Videos", "Median spread", "90th percentile", "Max"], body)]
+            f"also includes models picking different arms ({'; '.join(picks)}); forced, every "
+            "model measures the marked arm, as arm-vs-vertical always does.", "",
+            *table(["Models", "Angle", "Arm", "Videos", "Median spread", "90th percentile",
+                    "Max"], body)]
 
 
-def lag_section(rows, models, prm) -> list[str]:
+def lag_section(rows, models, prm, others=()) -> list[str]:
     out = ["## Lag sensitivity (diagnostic only)", "",
            f"Every number above uses the fixed lag {prm['lag']}, the dataset's documented offset "
            "(every annotation file is exactly 5 lines shorter than its video). As a sensitivity "
            f"check only, each video's lag between {prm['lag_scan'][0]} and {prm['lag_scan'][1]} "
            "with the lowest median elbow/wrist error was also found (the shoulder marker sits off "
            "the joint, so it is left out). It feeds no reported number: choosing the lag from the "
-           "models' own error would tune on the test data.", ""]
+           "models' own error would tune on the test data."
+           + (" MediaPipe models only; per_clip.csv has every model's." if others else ""), ""]
     body = []
     for m in models:
         for c in prm["cameras"]:

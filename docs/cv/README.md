@@ -122,13 +122,22 @@ motion-capture ground truth: UCO Physical Rehabilitation shoulder flexion
 cameras; see `docs/DATA_VERSIONING.md`). MediaPipe Pose Landmarker lite, full
 and heavy (release 1) run through the unchanged `app/pose.py` and
 `app/analysis.py`, so the numbers describe ArcTrac's own outputs: peak and mean
-angle, reps, quality gate, side, camera view and movement checks. **Nothing is
-trained or fine-tuned.** Report: [`eval_uco.md`](eval_uco.md).
+angle, reps, quality gate, side, camera view and movement checks. For comparison,
+YOLO26-pose (n, s, m) and MoveNet (Lightning, Thunder) run through the same code
+with only the landmarker swapped (below). **Nothing is trained or fine-tuned.**
+Report: [`eval_uco.md`](eval_uco.md).
 
 | Stage (`dvc.yaml`) | Script | Output |
 |---|---|---|
-| `uco-poses@<model>`: landmarks, the slow step (~17-20 min for three models with 6 processes on a 12-core Mac) | `eval/uco_poses.py` | `data/processed/uco-phyrehab/poses/<model>/*.npz` + `manifest.json` (model sha256, library versions) |
+| `uco-poses@<model>`: MediaPipe landmarks (~6 min per model with 6 processes on a 12-core Mac) | `eval/uco_poses.py` | `data/processed/uco-phyrehab/poses/<model>/*.npz` + `manifest.json` (model sha256, library versions) |
+| `uco-poses-yolo@<model>`, `uco-poses-movenet@<model>`: the comparison models' landmarks, the slow part (measured: MoveNet 3-10 min each; YOLO26 n/s/m about 20-25 / 40 / 80 min) | `eval/uco_poses.py` with `eval/coco_pose.py` | the same, per model |
+| `uco-speed`: CPU speed of every model, back to back on 5 videos (~10 min) | `eval/uco_speed.py` | `metrics/uco_speed.json` |
 | `uco-eval`: scoring from that cache, in seconds | `eval/uco_eval.py` (`uco.py`, `metrics.py`, `uco_report.py`) | `data/processed/uco-phyrehab/eval/per_clip.csv` and `aggregate.csv`, `metrics/uco_pose_eval.json`, `eval_uco.md` |
+
+The landmark folders are kept between runs (`persist` in `dvc.yaml`): when a
+dependency changes, `uco_poses.py` re-uses every file whose stamp still matches
+instead of DVC deleting the folder and re-extracting hours of video, and
+`make eval-cv` (`dvc repro --pull`) downloads landmarks someone already pushed.
 
 ```bash
 make data-pull   # videos (private bucket), model files, ++ labels; if a model file or
@@ -191,6 +200,51 @@ What the report compares, in short:
 - **Keypoints.** PCK is scaled by the upper arm's 2-D length at rest; the
   per-video marker offset and the residual after removing it are diagnostics,
   not accuracy (the offset is fitted on the same ground truth).
+
+### Comparison with YOLO26-pose and MoveNet
+
+Is MediaPipe the right model for ArcTrac? Two other pretrained families are
+scored on the same 270 videos per model (`eval/pose_models.py`; params
+`uco.yolo` and `uco.movenet`):
+
+- **YOLO26-pose** n, s and m: Ultralytics' newest YOLO (release v8.4.0), a person
+  detector that also predicts 17 COCO keypoints. l and x were left out to keep the
+  run to a few hours: by Ultralytics' CPU timings l takes ~1.3x and x ~2.6x as
+  long as m, and m alone took 80 min here.
+- **MoveNet** single-pose Lightning and Thunder (TensorFlow Hub v4, float16):
+  Google's 17-keypoint model for one person, run on LiteRT.
+
+They run inside ArcTrac's unchanged `app/pose.py`, with only its MediaPipe
+landmarker swapped for an adapter (`eval/coco_pose.py`), so every model gets the
+same decoded frames at the same ~15 fps and then the same angle code, quality
+gate, rep counter and movement checks. The adapter writes the 17 COCO keypoints
+into MediaPipe's 33-landmark layout and uses each model's own keypoint
+confidence as visibility; ArcTrac's 0.5 visibility threshold stays as it is,
+although it was chosen for MediaPipe. Those confidences are not occlusion-aware
+like MediaPipe's visibility (COCO labels hidden joints too), so as-is arm choice,
+the gate and the movement checks do not see the same "visible" joints across
+families: compare models on the forced rows and the keypoint metrics. Neither
+family estimates 3-D world landmarks, so they get image-angle rows only (the
+production setting). Each runs as its authors ship it, on the CPU with one
+inference thread per process like MediaPipe: YOLO26 with Ultralytics' default
+`predict` settings (most confident person, every frame on its own), MoveNet with
+the crop-and-follow loop of Google's MoveNet tutorial.
+
+The report's *Model comparison* section puts them side by side, with speed from
+`uco-speed` (time inside each model per frame, measured the same way for all,
+one process and one thread, back to back), not from the extraction timings,
+which come from separate sessions with 6 processes sharing the CPU. The view,
+per-frame, keypoint, movement and stability tables include them too; the
+headline, per-camera and lag tables stay MediaPipe-only (every model's
+per-camera numbers are in `aggregate.csv` and W&B).
+
+Licences matter for adoption, not for this evaluation: MediaPipe and MoveNet are
+Apache-2.0, but YOLO26 (code and weights) is AGPL-3.0, so serving it from ArcTrac
+would mean releasing the service under the AGPL or buying an Ultralytics licence.
+Ultralytics and LiteRT are only in the `eval` extra (with PyTorch for YOLO, from
+PyTorch's CPU-only index on Linux and WSL, so no CUDA wheels); the service image
+does not install them. YOLO runs with `YOLO_OFFLINE=1`, so Ultralytics sends no
+usage analytics and downloads nothing.
 
 ## Experiments (pending team recordings)
 

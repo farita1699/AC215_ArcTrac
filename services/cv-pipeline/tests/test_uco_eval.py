@@ -3,13 +3,16 @@
 import math
 import sys
 import types
+from contextlib import contextmanager
+from pathlib import Path
 
 import numpy as np
 import pytest
 
+from app import pose
 from app.angles import LANDMARKS, angle_between
 from app.pose import Frame, VideoPose
-from eval import metrics, uco, uco_eval
+from eval import coco_pose, metrics, pose_models, uco, uco_eval, uco_poses, uco_report
 
 # ---- parsers ---------------------------------------------------------------------
 
@@ -460,7 +463,12 @@ def test_aggregate_and_headline_cover_both_bounds_and_arm_selections(tmp_path):
     head = uco_eval.headline(agg, ["full"])
     full = head["full"]
     assert full["videos"] == 4  # one flexion exercise: no "flexion" group to look up
-    assert set(full) == {"videos", "pck_0_2", "ms_per_frame", "as_is", "forced"}
+    assert set(full) == {"videos", "pck_0_2", "arm_angle_error_deg", "cpu_model_ms_per_frame",
+                         "cpu_total_ms_per_frame", "as_is", "forced"}
+    assert full["cpu_model_ms_per_frame"] is None  # no benchmark given
+    timed = uco_eval.headline(agg, ["full"], {"models": {"full": {
+        "model_ms_per_frame": 8.4, "total_ms_per_frame": 11.0}}})["full"]
+    assert (timed["cpu_model_ms_per_frame"], timed["cpu_total_ms_per_frame"]) == (8.4, 11.0)
     assert "side_correct_rate" in full["as_is"] and "side_correct_rate" not in full["forced"]
     for mode in ("as_is", "forced"):
         for key in ("peak_error_vs_marker_median_deg", "peak_error_vs_forearm_median_deg",
@@ -470,6 +478,185 @@ def test_aggregate_and_headline_cover_both_bounds_and_arm_selections(tmp_path):
     assert "profile_peak_error_deg" in head["perfect"]["forearm_segment"]
     flat = uco_eval.flatten(head)
     assert "full/forced/peak_in_bracket_rate" in flat and None not in flat.values()
+
+
+def adapter_shaped(cache):
+    """The cache as the YOLO26/MoveNet adapters write it: the 16 MediaPipe-only landmarks
+    NaN with visibility 0, NaN world landmarks, and two frames without a person."""
+    image = cache["image"].copy()
+    hidden = sorted(set(range(33)) - set(coco_pose.COCO_TO_MEDIAPIPE))
+    image[:, hidden, :2], image[:, hidden, 2] = np.nan, 0.0
+    image[[3, 4]] = np.nan
+    return cache | {"image": image, "world": np.full_like(cache["world"], np.nan)}
+
+
+def test_comparison_models_are_scored_on_image_angles_only(tmp_path):
+    cache, truth, step, lag = synthetic_clip("right", n_reps=3, peak=150.0)
+    cache = adapter_shaped(cache)
+    clip = uco.Clip(tmp_path, "7", "13", 0)
+    gt = uco_eval.gt_peaks(truth.p3d, truth.reps, step, lag)
+    rows = uco_eval.score_video(clip, "yolo26n", cache, truth, gt, PRM)
+    assert [(r["source"], r["side_mode"]) for r in rows] == [("image", "as_is"),
+                                                            ("image", "forced")]
+    as_is = rows[0]
+    assert as_is["person_share"] == pytest.approx(1 - 2 / len(cache["frame"]))
+    assert as_is["gate_pass"] and rows[1]["rep_exact"] and as_is["pck_0_2"] == 1.0
+    # The arm angle on every frame with a person, whatever the visibility.
+    assert as_is["kp_angle_mae_all"] == pytest.approx(0, abs=1e-6)
+    low = cache | {"image": cache["image"].copy()}
+    low["image"][::2, LANDMARKS["right"]["elbow"], 2] = 0.3  # half the frames below 0.5
+    again = uco_eval.score_video(clip, "yolo26n", low, truth, gt, PRM)[0]
+    assert again["kp_angle_mae_all"] == pytest.approx(0, abs=1e-6)
+    assert again["tracked_share"] < as_is["tracked_share"]
+
+
+def fake_versions(monkeypatch):
+    """Library versions without importing them (the tests do not need PyTorch)."""
+    monkeypatch.setattr(uco_poses, "version",
+                        lambda lib: {"torch": "2.15.0+cpu"}.get(lib, f"v-{lib}"))
+
+
+def test_expected_stamps_add_the_runtime_and_adapter_of_comparison_models(monkeypatch):
+    fake_versions(monkeypatch)
+    want = uco_eval.expected_stamps(["full", "yolo26n", "movenet_thunder"])
+    base = {"model_sha256", "mediapipe", "pose_py_sha256"}
+    assert set(want["full"]) == base  # unchanged: caches made before the comparison stay valid
+    assert set(want["yolo26n"]) == base | {"ultralytics", "torch", "adapter_sha256"}
+    assert set(want["movenet_thunder"]) == base | {"ai_edge_litert", "adapter_sha256"}
+    assert want["yolo26n"]["model_sha256"] == pose_models.get("yolo26n").sha256
+    adapter = uco.sha256(Path(coco_pose.__file__))
+    assert want["yolo26n"]["adapter_sha256"] == want["movenet_thunder"]["adapter_sha256"] == adapter
+    assert want["full"]["pose_py_sha256"] == uco.sha256(Path(pose.__file__))
+    assert (want["yolo26n"]["ultralytics"], want["yolo26n"]["torch"]) == ("v-ultralytics",
+                                                                          "2.15.0")  # no +cpu
+    assert want["movenet_thunder"]["ai_edge_litert"] == "v-ai-edge-litert"
+
+
+def test_a_cache_file_is_reused_only_while_its_whole_stamp_matches(tmp_path, monkeypatch):
+    fake_versions(monkeypatch)
+    weights = tmp_path / "yolo26n-pose.pt"
+    weights.write_bytes(b"weights")
+    want = uco_poses.stamp(pose_models.get("yolo26n"), weights, 15)
+    video = VideoPose(fps=25.0, width=64, height=48,
+                      frames=[Frame(t_ms=0, image=np.zeros((33, 3)), world=np.zeros((33, 3)))])
+    path = tmp_path / "13_1_cam0.npz"
+    uco.save_pose(path, video, 1.0, want | {"workers": "6"})
+    assert uco_poses.is_current(path, want)
+    for key in ("adapter_sha256", "torch", "model_sha256", "target_fps"):
+        assert not uco_poses.is_current(path, want | {key: "changed"}), key
+    assert not uco_poses.is_current(tmp_path / "missing.npz", want)
+
+
+def test_extract_one_swaps_the_landmarker_only_for_comparison_models(tmp_path, monkeypatch):
+    calls = []
+
+    @contextmanager
+    def swapped(family):
+        calls.append(("swap", family))
+        yield
+
+    def extract(video, model_path, target_fps):
+        calls.append(("extract", model_path))
+        return VideoPose(fps=25.0, width=4, height=4, frames=[Frame(t_ms=0)])
+
+    monkeypatch.setattr(uco_poses.coco_pose, "swapped", swapped)
+    monkeypatch.setattr(uco_poses.pose, "extract", extract)
+    for model, family in (("full", None), ("yolo26s", "yolo"), ("movenet_lightning", "movenet")):
+        calls.clear()
+        uco_poses.extract_one(("v.mp4", str(tmp_path / f"{model}.npz"), f"{model}.bin", 15.0,
+                               {"model": model, "workers": "1"}))
+        assert calls == [("swap", family)] * bool(family) + [("extract", f"{model}.bin")], model
+
+
+def test_selected_models_in_report_order():
+    prm = {"models": ["lite", "full"], "yolo": ["yolo26n"], "movenet": ["movenet_thunder"]}
+    assert pose_models.selected(prm) == ["lite", "full", "yolo26n", "movenet_thunder"]
+    assert pose_models.selected({"models": ["full"]}) == ["full"]
+    with pytest.raises(ValueError, match="unknown pose model"):
+        pose_models.get("yolo99")
+    assert pose_models.get("movenet_lightning").sources == ("image",)
+    assert pose_models.get("heavy").sources == ("image", "world")
+
+
+def test_report_compares_models_and_keeps_the_headline_mediapipe(tmp_path):
+    models, rows, clips = ["full", "yolo26n"], [], []
+    for subject in ("1", "2"):
+        cache, truth, step, lag = synthetic_clip("right", n_reps=3, peak=150.0)
+        gt = uco_eval.gt_peaks(truth.p3d, truth.reps, step, lag)
+        for cam in (0, 3):
+            clip = uco.Clip(tmp_path, subject, "13", cam)
+            clips.append(clip)
+            for m in models:
+                rows += uco_eval.score_video(clip, m, cache, truth, gt, PRM)
+            rows.append(uco_eval.score_perfect(clip, truth, gt, PRM, step))
+    agg = {(r["model"], r["source"], r["side_mode"], r["exercise"], r["view"], r["metric"]): r
+           for r in uco_eval.aggregate(rows, n_boot=20, seed=0)}
+    for r in rows:  # a bent elbow only YOLO sees: the MediaPipe-only sentence must not use it
+        if r["model"] == "yolo26n":
+            r["bent_elbow_value"] = 77.0
+    prov = {"model_sha256": {m: pose_models.get(m).sha256 for m in models},
+            "model_versions": {"full/image": "pose_landmarker_full-v1+image-angles-0.2"},
+            "runtimes": {"torch": "2.15.0", "ultralytics": "8.4.208"},
+            "adapter_sha256": "ab" * 32, "workers": [6], "mediapipe": "1.1.0", "git": "abc1234"}
+    prm = PRM | {"subjects": ["1", "2"], "exercises": ["13"], "cameras": [0, 3],
+                 "target_fps": 15, "bootstrap": 20, "seed": 0}
+    text = uco_report.render(rows=rows, agg=agg, head={"subjects": 2} | uco_eval.headline(
+        agg, models), prov=prov, prm=prm, models=models,
+        all_subjects=[str(s) for s in range(27)], clips=clips)
+    headline, rest = text.split("## Headline")[1].split("## Model comparison: MediaPipe and "
+                                                        "YOLO26-pose")
+    assert "| full | as-is |" in headline and "yolo26n" not in headline
+    comparison = rest.split("## What is compared")[0]
+    assert "| full | MediaPipe | 9.4 |" in comparison
+    assert "| yolo26n | YOLO26-pose | 7.9 |" in comparison and "MoveNet" not in comparison
+    assert "| ArcTrac (hip-referenced) | full | as-is | world |" in text
+    assert "| yolo26n | as-is | world |" not in text and "| yolo26n | world |" not in text
+    assert "ultralytics 8.4.208" in text and "AGPL-3.0" in text
+    per_camera = text.split("## Per camera")[1].split("## Movement checks")[0]
+    assert "| full |" in per_camera and "yolo26n" not in per_camera
+    lag = text.split("## Lag sensitivity")[1].split("## Limits")[0]
+    assert "| full |" in lag and "yolo26n" not in lag
+    full_bend = np.median([r["bent_elbow_value"] for r in rows if r["model"] == "full"
+                           and r["source"] == "image" and r["side_mode"] == "forced"
+                           and r["view"] == "profile"])
+    assert f"reads a median {full_bend:.0f}°" in text and "reads a median 77°" not in text
+    stability = text.split("## Stability across models")[1].split("## Lag")[0]
+    assert "| all 2 models |" in stability
+
+
+def test_comparison_table_cells_read_their_own_aggregates():
+    m, ex = "yolo26n", "13"
+    every, side_on = (m, "image", "as_is", ex, "all"), (m, "image", "forced", ex, "profile")
+    agg = {}
+
+    def put(key, metric, value):
+        agg[(*key, metric)] = {"value": value, "videos": 10, "ci_low": None, "ci_high": None}
+
+    put(every, "pck_0_2", 0.61)
+    for j, joint in enumerate(uco.JOINTS):
+        put(every, f"kp_median_px_{joint}", 11 + j)
+    put(every, "kp_angle_mae_all", 4.3)
+    put(side_on, "peak_error_marker", 1.5)
+    put(side_on, "peak_error_forearm", -2.5)
+    put(side_on, "peak_in_bracket", 0.3)
+    put((m, "image", "as_is", ex, "profile"), "tracked_share", 0.87)
+    put(side_on, "gate_pass", 0.7)
+    put(side_on, "reps_exact", 0.9)
+    # Decoys a wrong lookup would print: other arm, other view, other metric.
+    put(every, "pck_0_5", 0.99)
+    put(every, "kp_angle_mae", 66.0)
+    put(every, "tracked_share", 0.11)
+    for key in ((m, "image", "as_is", ex, "profile"), (m, "image", "forced", ex, "all")):
+        for metric in ("peak_error_marker", "peak_error_forearm", "peak_in_bracket", "gate_pass",
+                       "reps_exact"):
+            put(key, metric, 0.05)
+    speed = {"models": {m: {"model_ms_per_frame": 35.2, "total_ms_per_frame": 40.1}},
+             "videos": [1, 2, 3, 4, 5], "cpu": "test CPU"}
+    lines = uco_report.comparison_section(agg, [m], ex, speed)
+    row = next(line for line in lines if line.startswith(f"| {m} |"))
+    assert row == ("| yolo26n | YOLO26-pose | 7.9 | 0.61 | 11/12/13 | 4.3 | +1.5 | -2.5 | 3/10 | "
+                   "0.87 | 7/10 | 9/10 | 35.2 | 40.1 |")
+    assert any("test CPU" in line for line in lines)
 
 
 def test_score_video_drops_hand_rows_and_scores_perfect_keypoints(tmp_path):

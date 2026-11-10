@@ -59,11 +59,13 @@ eval-feedback:  ## score agent feedback vs the pose input (data/eval/feedback_ca
 
 UCO_INPUTS = data/raw/uco-phyrehab.dvc data/raw/ucophyrehab2_data.jsonl.dvc \
 	models/pose_landmarker_lite.task.dvc models/pose_landmarker_full.task.dvc \
-	models/pose_landmarker_heavy.task.dvc
+	models/pose_landmarker_heavy.task.dvc models/yolo26n-pose.pt.dvc \
+	models/yolo26s-pose.pt.dvc models/yolo26m-pose.pt.dvc \
+	models/movenet_lightning.tflite.dvc models/movenet_thunder.tflite.dvc
 
-eval-cv:       ## score MediaPipe lite/full/heavy through the CV pipeline on UCO -> docs/cv/eval_uco.md (dvc repro; needs make data-pull)
+eval-cv:       ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for comparison) through the CV pipeline on UCO -> docs/cv/eval_uco.md (dvc repro --pull; needs make data-pull)
 	@$(DVC) status --quiet $(UCO_INPUTS) || { echo "UCO data, labels or model files differ from their committed pointers (partial pull or edited file): run make data-pull first. dvc repro would otherwise re-version them."; exit 1; }
-	$(DVC) repro uco-eval
+	$(DVC) repro --pull uco-eval  # --pull: landmarks already pushed are downloaded, not re-extracted
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_uco.md && echo "full report: docs/cv/eval_uco.md"
 
 # ---- tests --------------------------------------------------------------------

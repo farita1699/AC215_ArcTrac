@@ -1,6 +1,8 @@
 """Score pretrained pose models on UCO Physical Rehabilitation: ArcTrac's own
 outputs (app/analysis.analyze, unchanged) and the raw landmarks against motion
-capture and the UCOPhyRehab++ repetition labels. Nothing is trained.
+capture and the UCOPhyRehab++ repetition labels. Nothing is trained. The models are
+MediaPipe Pose Landmarker (ArcTrac's) and, for comparison, YOLO26-pose and MoveNet
+(eval/pose_models.py); those two have no 3-D world landmarks, so only image rows.
 
     uv run --locked --project services/cv-pipeline --extra eval \\
         python services/cv-pipeline/eval/uco_eval.py [--subjects 0,1,2] [--wandb]
@@ -13,7 +15,8 @@ Reads the landmark cache of uco_poses.py (no video is decoded here) and writes
 - data/processed/uco-phyrehab/eval/aggregate.csv: those metrics by model x source
   x side_mode x exercise x camera or view, with 95% CIs from resampling subjects
   (none for groups of fewer than metrics.MIN_CI_SUBJECTS people);
-- metrics/uco_pose_eval.json: headline numbers per model (DVC metrics);
+- metrics/uco_pose_eval.json: headline numbers per model (DVC metrics), with each model's
+  CPU speed from metrics/uco_speed.json (uco_speed.py) when it exists;
 - docs/cv/eval_uco.md: the report (uco_report.py).
 
 Arm selection (side_mode): UCO volunteers raise BOTH arms, ArcTrac's patients one.
@@ -38,20 +41,19 @@ import uuid
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
-from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app import analysis, pose  # noqa: E402
+from app import analysis  # noqa: E402
 from app.angles import LANDMARKS, count_reps, smooth  # noqa: E402
-from eval import metrics, uco, uco_report  # noqa: E402
-from eval.uco_poses import MODEL_SHA256, load_params  # noqa: E402
+from eval import metrics, pose_models, uco, uco_report  # noqa: E402
+from eval.uco_poses import load_params, runtime_stamp  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
-SOURCES = ("image", "world")
+SOURCES = ("image", "world")  # world: MediaPipe only (pose_models.PoseModel.sources)
 SIDE_MODES = ("as_is", "forced")  # ArcTrac picks the arm / the marked arm is measured
 BOUNDS = ("marker", "forearm")  # lower and upper bound of the true peak (gt_peaks)
 PERFECT = "perfect"  # model name of the perfect-keypoints rows
@@ -89,8 +91,11 @@ COLUMNS = [
     "forearm_peak_deg", "forearm_peak_err",
     # per frame, against the 3-D marker upper arm vs straight down (marked arm)
     "frame_mae", "frame_bias", "hip_frame_mae", "hip_frame_bias", "frames_3d",
-    # keypoints only: MediaPipe 2-D vs UCO 2-D, same view and reference (image)
-    "kp_angle_mae", "kp_angle_bias",
+    # keypoints only: the model's 2-D arm vs UCO's 2-D arm, same view and reference
+    # (image): on frames with the marked shoulder, elbow and hip visible (as ArcTrac
+    # measures), and on every frame with a person (independent of the visibility
+    # threshold, like PCK; what the model comparison uses)
+    "kp_angle_mae", "kp_angle_bias", "kp_angle_mae_all", "kp_angle_bias_all",
     # 2-D keypoints of the marked arm (image rows; decimal annotation rows only)
     "kp_frames", "pck_scale_px", *[f"kp_median_px_{j}" for j in uco.JOINTS],
     "pck_0_2", "pck_0_5", *[f"pck_0_2_{j}" for j in uco.JOINTS], "swap_share",
@@ -134,6 +139,7 @@ SPECS = [
     ("frame_bias", "frame_bias", "median", None, False),
     ("hip_frame_mae", "hip_frame_mae", "median", None, False),
     ("kp_angle_mae", "kp_angle_mae", "median", None, False),
+    ("kp_angle_mae_all", "kp_angle_mae_all", "median", None, False),
     *[(f"kp_median_px_{j}", f"kp_median_px_{j}", "median", None, False) for j in uco.JOINTS],
     ("pck_0_2", "pck_0_2", "mean", None, False),
     ("pck_0_5", "pck_0_5", "mean", None, False),
@@ -374,7 +380,8 @@ def score_video(clip: uco.Clip, model: str, cache: dict, truth: Truth, gt: dict,
     (side_mode as_is: it picks the arm) and with the marked arm forced. Metrics of the
     marked arm that do not depend on that choice (tracking, arm vs vertical, per-frame,
     keypoints) are on the as_is rows only. External rotation (no ArcTrac angle yet):
-    one row with tracking and keypoints."""
+    one row with tracking and keypoints. Models without world landmarks get image rows
+    only."""
     frames, image, world = cache["frame"], cache["image"], cache["world"]
     s, e, h = (LANDMARKS[clip.side][j] for j in ("shoulder", "elbow", "hip"))
     person = ~np.isnan(image).all(axis=(1, 2))
@@ -397,7 +404,7 @@ def score_video(clip: uco.Clip, model: str, cache: dict, truth: Truth, gt: dict,
     marker = marker_vertical(frames, truth, prm["lag"])
     gt2 = gt_vertical_2d(frames, truth, prm["lag"]) if truth.p2d is not None else None
     rows = []
-    for source in SOURCES:
+    for source in pose_models.get(model).sources:
         pts = image[:, :, :2] if source == "image" else world
         vertical = np.where(tracked, metrics.vertical_angle(pts[:, s], pts[:, e]), np.nan)
         for mode in SIDE_MODES:
@@ -420,6 +427,10 @@ def score_video(clip: uco.Clip, model: str, cache: dict, truth: Truth, gt: dict,
                     if gt2 is not None:
                         row["kp_angle_mae"], row["kp_angle_bias"], _ = metrics.frame_errors(
                             vertical, gt2)
+                        # Every frame with a person (no-person rows are NaN already).
+                        every = metrics.vertical_angle(pts[:, s], pts[:, e])
+                        row["kp_angle_mae_all"], row["kp_angle_bias_all"], _ = \
+                            metrics.frame_errors(every, gt2)
                     row |= kp
             row |= peak_errors(row)
             rows.append(row)
@@ -522,11 +533,14 @@ def aggregate(rows: list[dict], n_boot: int, seed: int) -> list[dict]:
     return out
 
 
-def headline(agg: dict, models: list[str]) -> dict:
+def headline(agg: dict, models: list[str], speed: dict | None = None) -> dict:
     """Per model, ArcTrac in production mode (image angles) on all flexion videos and on
     the profile cameras 0-2 (side-on, as patients film flexion): with the arm ArcTrac
     picks (as_is) and with the marked arm forced. Peak errors against both ground-truth
-    bounds, neither primary. PCK and runtime do not depend on the arm selection."""
+    bounds, neither primary. PCK, the arm angle error on every frame with a person and
+    CPU speed do not depend on the arm selection. Speed comes from the back-to-back
+    benchmark (metrics/uco_speed.json), not from extraction timings, which were taken in
+    different sessions and do not compare models."""
     def cell(model, metric, view="all", mode="as_is", source="image"):
         for ex in ("flexion", "09", "13"):  # one flexion exercise has no "flexion" group
             c = agg.get((model, source, mode, ex, view, metric))
@@ -541,9 +555,12 @@ def headline(agg: dict, models: list[str]) -> dict:
     out: dict = {}
     for m in models:
         videos = cell(m, "gate_pass")
+        timing = ((speed or {}).get("models") or {}).get(m) or {}
         entry: dict = {"videos": videos["videos"] if videos else 0,
                        "pck_0_2": get(m, "pck_0_2"),
-                       "ms_per_frame": get(m, "ms_per_frame", digits=1)}
+                       "arm_angle_error_deg": get(m, "kp_angle_mae_all", digits=1),
+                       "cpu_model_ms_per_frame": timing.get("model_ms_per_frame"),
+                       "cpu_total_ms_per_frame": timing.get("total_ms_per_frame")}
         for mode in SIDE_MODES:
             d = {"gate_pass_rate": get(m, "gate_pass", mode=mode),
                  "rep_exact_rate": get(m, "reps_exact", mode=mode)}
@@ -624,17 +641,18 @@ def dvc_md5(pointer: Path) -> str | None:
     return outs[0].get("md5")
 
 
-def expected_stamps(models: list[str]) -> dict[str, tuple[str, str, str]]:
-    """Per model, what its cache files must have been made with (uco_poses.stamp):
-    the pinned model file, the installed mediapipe and the current app/pose.py."""
-    here = (version("mediapipe"), uco.sha256(Path(pose.__file__)))
-    return {m: (MODEL_SHA256[m], *here) for m in models}
+def expected_stamps(models: list[str]) -> dict[str, dict[str, str]]:
+    """Per model, what its cache files must have been made with (uco_poses.stamp): the
+    pinned model file, the installed mediapipe, the current app/pose.py and, for a
+    comparison model, the installed runtime libraries and the current eval/coco_pose.py."""
+    return {m: {"model_sha256": pose_models.get(m).sha256} | runtime_stamp(pose_models.get(m))
+            for m in models}
 
 
 def provenance(models: list[str], poses: Path, labels: Path, data: Path,
-               stamps: dict[str, tuple[str, str, str]]) -> dict:
-    """Where every number came from. Model hashes and mediapipe come from the stamps of
-    the cache files actually scored; the rest from the folders' manifest.json."""
+               stamps: dict[str, dict[str, str]]) -> dict:
+    """Where every number came from. Model hashes and library versions come from the
+    stamps every scored cache file matched; the rest from the folders' manifest.json."""
     from app import main  # MODEL_VERSION as the service reports it (imports FastAPI)
 
     manifests = {}
@@ -643,24 +661,34 @@ def provenance(models: list[str], poses: Path, labels: Path, data: Path,
         manifests[m] = json.loads(path.read_text()) if path.is_file() else {}
     default = main.MODEL_VERSION
     first = next((x for x in manifests.values() if x), {})
+    mediapipe_models = [m for m in models if pose_models.get(m).family == "mediapipe"]
+    runtimes = defaultdict(set)  # comparison models' libraries
+    for m in models:
+        for key, value in stamps[m].items():
+            if key not in ("model_sha256", "mediapipe", "pose_py_sha256", "adapter_sha256"):
+                runtimes[key].add(value)
     return {
         "git": git_version(),
         "data_md5": dvc_md5(data.parent.with_suffix(".dvc")),
         "labels_md5": dvc_md5(labels.with_name(labels.name + ".dvc")),
-        "model_sha256": {m: stamps[m][0] for m in models},
-        "mediapipe": ", ".join(sorted({stamps[m][1] for m in models})),
-        "pose_py_sha256": ", ".join(sorted({stamps[m][2] for m in models})),
+        "model_sha256": {m: stamps[m]["model_sha256"] for m in models},
+        "mediapipe": ", ".join(sorted({stamps[m]["mediapipe"] for m in models})),
+        "pose_py_sha256": ", ".join(sorted({stamps[m]["pose_py_sha256"] for m in models})),
+        "runtimes": {k: ", ".join(sorted(v)) for k, v in sorted(runtimes.items())},
+        "adapter_sha256": ", ".join(sorted({stamps[m]["adapter_sha256"] for m in models
+                                            if "adapter_sha256" in stamps[m]})) or None,
         "opencv": first.get("opencv"),
         "numpy": first.get("numpy"),
         "python": first.get("python"),
         "machine": first.get("machine"),
         "workers": sorted({w for x in manifests.values() for w in x.get("workers", [])}),
         "model_version_default": default,
-        # The string main.py builds from env vars, rebuilt for each model and angle source.
+        # The string main.py builds from env vars, rebuilt for each MediaPipe model and
+        # angle source (the service runs MediaPipe only).
         "model_versions": {
             f"{m}/{s}": default.replace(main.pose.model_name(), f"pose_landmarker_{m}", 1)
             .replace(f"+{analysis.ANGLE_SOURCE}-angles", f"+{s}-angles", 1)
-            for m in models for s in SOURCES},
+            for m in mediapipe_models for s in SOURCES},
     }
 
 
@@ -721,12 +749,13 @@ def log_wandb(project: str, entity: str | None, config: dict, head: dict,
                 continue
             data[key] = wandb.Table(columns=columns, allow_mixed_types=True,
                                     data=[[cell(r.get(c)) for c in columns] for r in rows])
+        family = PERFECT if name == PERFECT else pose_models.get(name).family
         try:
             run = wandb.init(project=project, entity=entity or None, job_type="evaluation",
                              name="perfect-keypoints" if name == PERFECT else name,
-                             config=config | {"model": name, "eval_id": eval_id,
-                                              "subjects": head["subjects"]},
-                             tags=["uco-phyrehab", name])
+                             config=config | {"model": name, "family": family,
+                                              "eval_id": eval_id, "subjects": head["subjects"]},
+                             tags=["uco-phyrehab", name, family])
         except Exception as exc:  # network, auth, ...: the evaluation itself is done
             print(f"warning: could not start a W&B run ({exc}); not logging", file=sys.stderr)
             return
@@ -745,8 +774,11 @@ def main() -> int:
     p.add_argument("--poses", type=Path, default=REPO / "data/processed/uco-phyrehab/poses")
     p.add_argument("--out", type=Path, default=REPO / "data/processed/uco-phyrehab/eval")
     p.add_argument("--metrics", type=Path, default=REPO / "metrics/uco_pose_eval.json")
+    p.add_argument("--speed", type=Path, default=REPO / "metrics/uco_speed.json",
+                   help="uco_speed.py's benchmark (optional: without it, no speed is reported)")
     p.add_argument("--report", type=Path, default=REPO / "docs/cv/eval_uco.md")
-    p.add_argument("--models", help="comma-separated, e.g. lite,full (default: params)")
+    p.add_argument("--models", help="comma-separated, e.g. lite,full,yolo26n (default: params "
+                   "models + yolo + movenet)")
     p.add_argument("--exercises", help="comma-separated, e.g. 09,13 (default: params)")
     p.add_argument("--subjects", help="comma-separated or 'all' (default: params)")
     p.add_argument("--cameras", help="comma-separated (default: params)")
@@ -761,7 +793,9 @@ def main() -> int:
             return prm[key]
         return flag if flag == "all" else [t.strip() for t in flag.split(",") if t.strip()]
 
-    models = pick(args.models, "models")
+    models = pose_models.selected(prm) if args.models is None else pick(args.models, "models")
+    for m in models:
+        pose_models.get(m)  # an unknown name stops here
     requested = pick(args.subjects, "subjects")
     if gone := uco.missing_subjects(args.data, requested):
         sys.exit(f"subject folder(s) {', '.join(gone)} missing under {args.data}: run make "
@@ -782,7 +816,6 @@ def main() -> int:
     lag = int(prm["lag"])
     want = expected_stamps(models)
     p3d_cache, gt_cache, rows = {}, {}, []
-    stamps = defaultdict(set)  # per model: what made its cache files
     for clip in clips:
         key = (clip.subject, clip.exercise)
         if key not in p3d_cache:
@@ -801,12 +834,11 @@ def main() -> int:
                 sys.exit(f"{clip.name} ({m}): cached at {cache['target_fps']} fps from a "
                          f"{cache['fps']} fps video; params want {prm['target_fps']} fps from "
                          f"{uco.FPS}; rerun uco_poses.py")
-            made = (cache["model_sha256"], cache["mediapipe"], cache["pose_py_sha256"])
+            made = {k: str(cache.get(k)) for k in want[m]}
             if made != want[m]:
-                sys.exit(f"{clip.name} ({m}): cached with model {made[0][:12]}, mediapipe "
-                         f"{made[1]}, pose.py {made[2][:12]}; this checkout has {want[m][0][:12]}, "
-                         f"{want[m][1]}, {want[m][2][:12]}; rerun uco_poses.py")
-            stamps[m].add(made)
+                diff = "; ".join(f"{k} {made[k][:12]} (this checkout: {want[m][k][:12]})"
+                                 for k in want[m] if made[k] != want[m][k])
+                sys.exit(f"{clip.name} ({m}): cached with {diff}; rerun uco_poses.py")
             rows += score_video(clip, m, cache, truth, gt_cache[key], prm)
         if (perfect := score_perfect(clip, truth, gt_cache[key], prm, step)) is not None:
             rows.append(perfect)
@@ -819,10 +851,10 @@ def main() -> int:
                                  r["metric"]))
     agg = {(r["model"], r["source"], r["side_mode"], r["exercise"], r["view"], r["metric"]): r
            for r in agg_rows}
+    speed = json.loads(args.speed.read_text(encoding="utf-8")) if args.speed.is_file() else {}
     # How many people the numbers cover: a quick --subjects run must not pass for the full table.
-    head = {"subjects": len(subjects)} | headline(agg, models)
-    prov = provenance(models, args.poses, args.labels, args.data,
-                      {m: next(iter(s)) for m, s in stamps.items()})
+    head = {"subjects": len(subjects)} | headline(agg, models, speed)
+    prov = provenance(models, args.poses, args.labels, args.data, want)  # every file matched it
 
     write_csv(args.out / "per_clip.csv", rows, COLUMNS)
     write_csv(args.out / "aggregate.csv", agg_rows, AGG_COLUMNS)
@@ -832,13 +864,15 @@ def main() -> int:
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(uco_report.render(
         rows=rows, agg=agg, head=head, prov=prov, prm=prm, models=models,
-        all_subjects=list(uco.SUBJECTS), clips=clips), encoding="utf-8", newline="\n")
+        all_subjects=list(uco.SUBJECTS), clips=clips, speed=speed), encoding="utf-8",
+        newline="\n")
     print(f"wrote {args.out / 'per_clip.csv'} ({len(rows)} rows), {args.out / 'aggregate.csv'}, "
           f"{args.metrics}, {args.report}")
 
     wb = params.get("wandb") or {}
     if args.wandb or wb.get("enabled"):
-        config = {"params": {"uco": prm, "wandb": wb}, "provenance": prov}
+        config = {"params": {"uco": prm, "wandb": wb}, "provenance": prov,
+                  "speed_benchmark": {k: v for k, v in speed.items() if k != "models"}}
         log_wandb(wb.get("project", "arctrac-cv-eval"), wb.get("entity"), config, head,
                   agg_rows, rows, models)
     return 0
