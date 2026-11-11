@@ -8,3 +8,166 @@ stages:
     outs:
       - data/version_manifest.json:
           cache: false
+
+  # Pose-model evaluation on UCO Physical Rehabilitation (docs/cv/eval_uco.md):
+  # pretrained MediaPipe models (and, for comparison, YOLO26-pose and MoveNet) run
+  # through ArcTrac's unchanged CV code and are scored against motion capture.
+  # Nothing is trained. Settings: params.yaml.
+  # Landmarks per model (slow, cached) ... The folders are `persist`: DVC would
+  # otherwise delete a folder before re-running its stage, so any dependency change
+  # (a lock-file bump, an edit to uco.py) would re-extract every video, hours for all
+  # models. Kept in place, uco_poses.py re-uses each file whose stamp (model file,
+  # mediapipe, pose.py, frame rate, comparison runtime and adapter) still matches and
+  # prunes files outside the params selection.
+  uco-poses:
+    foreach: ${uco.models}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/uco_poses.py --model ${item}
+      deps:
+        - data/raw/uco-phyrehab
+        - models/pose_landmarker_${item}.task
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/pose_models.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - uco.exercises
+        - uco.subjects
+        - uco.cameras
+        - uco.target_fps
+      outs:
+        - data/processed/uco-phyrehab/poses/${item}:
+            persist: true
+
+  # ... and the comparison models (YOLO26-pose, MoveNet), run inside the same
+  # app/pose.py with only the landmarker swapped (eval/coco_pose.py).
+  uco-poses-yolo:
+    foreach: ${uco.yolo}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/uco_poses.py --model ${item}
+      deps:
+        - data/raw/uco-phyrehab
+        - models/${item}-pose.pt
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/coco_pose.py
+        - services/cv-pipeline/eval/pose_models.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - uco.exercises
+        - uco.subjects
+        - uco.cameras
+        - uco.target_fps
+      outs:
+        - data/processed/uco-phyrehab/poses/${item}:
+            persist: true
+
+  uco-poses-movenet:
+    foreach: ${uco.movenet}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/uco_poses.py --model ${item}
+      deps:
+        - data/raw/uco-phyrehab
+        - models/${item}.tflite
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/coco_pose.py
+        - services/cv-pipeline/eval/pose_models.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - uco.exercises
+        - uco.subjects
+        - uco.cameras
+        - uco.target_fps
+      outs:
+        - data/processed/uco-phyrehab/poses/${item}:
+            persist: true
+
+  # CPU speed of every model under one set of conditions (one process, one thread,
+  # the same 5 videos, back to back): the extraction timings above come from separate
+  # sessions with 6 processes sharing the CPU and do not compare models. Machine-
+  # dependent: the JSON names the CPU that produced it.
+  uco-speed:
+    cmd: >-
+      uv run --locked --project services/cv-pipeline --extra eval
+      python services/cv-pipeline/eval/uco_speed.py
+    deps:
+      - data/raw/uco-phyrehab
+      - models/pose_landmarker_lite.task
+      - models/pose_landmarker_full.task
+      - models/pose_landmarker_heavy.task
+      - models/yolo26n-pose.pt
+      - models/yolo26s-pose.pt
+      - models/yolo26m-pose.pt
+      - models/movenet_lightning.tflite
+      - models/movenet_thunder.tflite
+      - services/cv-pipeline/app/pose.py
+      - services/cv-pipeline/eval/coco_pose.py
+      - services/cv-pipeline/eval/pose_models.py
+      - services/cv-pipeline/eval/uco_speed.py
+      - services/cv-pipeline/uv.lock
+    params:
+      - uco.models
+      - uco.yolo
+      - uco.movenet
+      - uco.target_fps
+    metrics:
+      - metrics/uco_speed.json:
+          cache: false
+
+  # ... then scoring from the cache (seconds), so an angle-code change re-scores
+  # without touching a video.
+  uco-eval:
+    cmd: >-
+      uv run --locked --project services/cv-pipeline --extra eval
+      python services/cv-pipeline/eval/uco_eval.py
+    deps:
+      - data/raw/uco-phyrehab
+      - data/raw/ucophyrehab2_data.jsonl
+      - data/processed/uco-phyrehab/poses
+      - metrics/uco_speed.json
+      - services/cv-pipeline/app/angles.py
+      - services/cv-pipeline/app/analysis.py
+      - services/cv-pipeline/app/movement.py
+      - services/cv-pipeline/app/main.py
+      - services/cv-pipeline/eval/uco.py
+      - services/cv-pipeline/eval/metrics.py
+      - services/cv-pipeline/eval/pose_models.py
+      - services/cv-pipeline/eval/coco_pose.py
+      - services/cv-pipeline/eval/uco_poses.py
+      - services/cv-pipeline/eval/uco_eval.py
+      - services/cv-pipeline/eval/uco_report.py
+      - services/cv-pipeline/uv.lock
+    params:
+      - uco.exercises
+      - uco.subjects
+      - uco.cameras
+      - uco.models
+      - uco.yolo
+      - uco.movenet
+      - uco.target_fps
+      - uco.lag
+      - uco.lag_scan
+      - uco.min_keypoint_frames
+      - uco.bootstrap
+      - uco.seed
+      - wandb.enabled
+      - wandb.project
+      - wandb.entity
+    outs:
+      - data/processed/uco-phyrehab/eval/per_clip.csv
+      - data/processed/uco-phyrehab/eval/aggregate.csv
+      - docs/cv/eval_uco.md:
+          cache: false
+    metrics:
+      - metrics/uco_pose_eval.json:
+          cache: false

@@ -1,0 +1,13 @@
+md5: 56d8dcfb4d829bf7586d48d5145de026
+frozen: true
+deps:
+- checksum: '"79f70a81ff84589ae74250a7ea914a09"'
+  size: 12584128
+  hash: md5
+  path: 
+    https://tfhub.dev/google/lite-model/movenet/singlepose/thunder/tflite/float16/4?lite-format=tflite
+outs:
+- md5: 79f70a81ff84589ae74250a7ea914a09
+  size: 12584128
+  hash: md5
+  path: movenet_thunder.tflite

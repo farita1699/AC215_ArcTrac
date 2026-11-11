@@ -66,6 +66,12 @@ services up, and the app served by them:
   [`services/cv-pipeline/`](services/cv-pipeline) — frame sampling, MediaPipe
   Pose Landmarker baseline, angle extraction, rep counting, quality gate.
 - **Datasets, hyperparameters, model versions**: [`docs/cv/README.md`](docs/cv/README.md).
+- **Model evaluation pipeline** (no training): pretrained pose models run through
+  the CV code and scored against UCO motion capture by the DVC stages
+  `uco-poses` (MediaPipe), `uco-poses-yolo` and `uco-poses-movenet` (YOLO26-pose
+  and MoveNet, for comparison), `uco-speed` (CPU benchmark) and `uco-eval`
+  (`make eval-cv`, settings in `params.yaml`, optional W&B logging); report in
+  [`docs/cv/eval_uco.md`](docs/cv/eval_uco.md).
 - **Experiment logs + next iteration**: reference-angle results on team
   recordings in [`docs/m2/e2e_run_2026-10-16.md`](docs/m2/e2e_run_2026-10-16.md);
   planned experiments in [`docs/cv/README.md`](docs/cv/README.md#experiments-pending-team-recordings).
@@ -264,8 +270,9 @@ those reports can be sent with the button after upgrading.
 
 `make data-version` updates the SHA-256 corpus manifest and DVC dependency lock;
 `make data-check` verifies that the inventory matches the literature/evaluation inputs.
-Large research datasets use `make data-add DATA=data/raw/<dataset>` and DVC
-push/pull after configuring a remote. Each new session also stores its video
+Large research datasets are tracked with DVC in a private GCS bucket: after
+`gcloud auth application-default login`, `make data-pull` fetches them (currently
+the UCO Physical Rehabilitation shoulder subset, 2.96 GB). Each new session also stores its video
 hash, input snapshot, model/policy versions and retrieved evidence. Setup and
 restore instructions: [`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md).
 
@@ -405,6 +412,7 @@ trend contradiction, no new load. Reports and every answer:
 | `make sync-literature` | Sync the literature knowledge base now (`ARGS=--dry-run` / `--force`); also runs on agent start |
 | `make eval` | Score retrieval on the labelled questions |
 | `make eval-feedback` | Score the agent's answers against the pose input on labelled cases (`RUNS=3`) |
+| `make eval-cv` | Score MediaPipe lite/full/heavy, and for comparison YOLO26-pose n/s/m and MoveNet Lightning/Thunder, through the CV pipeline on UCO motion capture (`dvc repro --pull`: pushed landmarks are downloaded, not re-extracted; needs `make data-pull`) |
 | `make test` | Backend + agent tests (no Docker or GCP needed; requires `uv`) |
 | `make lint` | Ruff (backend) + oxlint (frontend) |
 

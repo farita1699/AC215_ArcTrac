@@ -5,6 +5,11 @@
 data/** text=auto eol=lf
 # DVC also hashes this script, a dependency of the version-corpus stage.
 scripts/data_version.py text eol=lf
+# ... and the code deps and Git-tracked outputs of the uco-poses / uco-eval stages
+# (dvc.yaml), so a Windows checkout does not mark them changed or re-extract landmarks.
+services/cv-pipeline/** text=auto eol=lf
+docs/cv/eval_uco.md text eol=lf
+metrics/** text=auto eol=lf
 
 # Never convert line endings in binary files. Without this, Windows checkouts
 # with core.autocrlf=true can treat some PDFs as text and corrupt them.

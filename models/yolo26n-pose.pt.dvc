@@ -1,0 +1,13 @@
+md5: 42a20f227453dfd2717444ec1bcbc6cd
+frozen: true
+deps:
+- checksum: '"0x8DE52DE524C1CB1"'
+  size: 7878574
+  hash: md5
+  path: 
+    https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo26n-pose.pt
+outs:
+- md5: af743a72087d8101c1025b9165056f79
+  size: 7878574
+  hash: md5
+  path: yolo26n-pose.pt

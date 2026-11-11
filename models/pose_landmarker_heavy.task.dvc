@@ -1,0 +1,13 @@
+md5: f38a86ede1b8da75ff5dbb5782f14eb5
+frozen: true
+deps:
+- checksum: '"453dec4d02ccc4d3ce812b6de84fa516"'
+  size: 30664242
+  hash: md5
+  path: 
+    https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task
+outs:
+- md5: 453dec4d02ccc4d3ce812b6de84fa516
+  size: 30664242
+  hash: md5
+  path: pose_landmarker_heavy.task
