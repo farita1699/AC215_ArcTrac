@@ -1,4 +1,4 @@
-.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv test lint dev-backend dev-frontend dev-cv dev-agent clean
+.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv finetune-yolo test lint dev-backend dev-frontend dev-cv dev-agent clean
 
 DVC = uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc
 .PHONY: data-version data-check data-status data-add data-push data-pull
@@ -67,6 +67,10 @@ eval-cv:       ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for 
 	@$(DVC) status --quiet $(UCO_INPUTS) || { echo "UCO data, labels or model files differ from their committed pointers (partial pull or edited file): run make data-pull first. dvc repro would otherwise re-version them."; exit 1; }
 	$(DVC) repro --pull uco-eval  # --pull: landmarks already pushed are downloaded, not re-extracted
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_uco.md && echo "full report: docs/cv/eval_uco.md"
+
+finetune-yolo: ## fine-tune YOLO26n-pose on UCO's training subjects -> models/finetuned/, metrics/uco_finetune.json (dvc repro uco-finetune; ~2 h on an Apple-silicon GPU; frames stay on this machine; needs make data-pull)
+	@$(DVC) status --quiet $(UCO_INPUTS) || { echo "UCO data or model files differ from their committed pointers: run make data-pull first."; exit 1; }
+	$(if $(shell command -v caffeinate),caffeinate -i) $(DVC) repro uco-finetune  # caffeinate: the Mac stays awake
 
 # ---- tests --------------------------------------------------------------------
 test:          ## backend + agent tests (no docker or GCP needed)

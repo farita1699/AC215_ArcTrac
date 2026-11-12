@@ -124,6 +124,88 @@ stages:
       - metrics/uco_speed.json:
           cache: false
 
+  # Subject-level train/test split of the flexion clips for fine-tuning
+  # (docs/cv/uco_split.md). Both folders are pushed to the team bucket, so every
+  # training run, on any machine or on Vertex AI, pulls the same subjects. DVC stores
+  # files by content and these are byte copies of data/raw, so the split adds only
+  # its folder listings and small files to the bucket.
+  uco-flexion-split:
+    cmd: >-
+      uv run --locked --project services/cv-pipeline
+      python services/cv-pipeline/eval/uco_split.py --seed ${uco_split.seed}
+      --test-subjects ${uco_split.test_subjects} --folds ${uco_split.folds}
+    deps:
+      - data/raw/uco-phyrehab
+      - data/raw/ucophyrehab2_data.jsonl
+      - services/cv-pipeline/eval/uco.py
+      - services/cv-pipeline/eval/uco_split.py
+    params:
+      - uco_split.seed
+      - uco_split.test_subjects
+      - uco_split.folds
+    outs:
+      - data/processed/uco-flexion/train
+      - data/processed/uco-flexion/test
+      - data/splits/uco_flexion.json:
+          cache: false
+      - docs/cv/uco_split.md:
+          cache: false
+
+  # Fine-tuning experiment (eval/uco_finetune.py; `make finetune-yolo`): a YOLO26-pose
+  # fine-tuned on UCO's marked-arm 2-D points of the training subjects. Frames are
+  # decoded into a temporary folder on this machine and deleted; only the weights and
+  # numbers are kept. About 2 hours on an Apple-silicon GPU at the default 10 epochs.
+  uco-finetune:
+    cmd: >-
+      uv run --locked --project services/cv-pipeline --extra eval
+      python services/cv-pipeline/eval/uco_finetune.py
+    deps:
+      - data/raw/uco-phyrehab
+      - models/${uco.finetune.base}-pose.pt
+      - services/cv-pipeline/eval/metrics.py
+      - services/cv-pipeline/eval/pose_models.py
+      - services/cv-pipeline/eval/uco.py
+      - services/cv-pipeline/eval/uco_finetune.py
+      - services/cv-pipeline/uv.lock
+    params:
+      - uco.finetune
+      - wandb.enabled
+      - wandb.project
+      - wandb.entity
+    outs:
+      - models/finetuned/${uco.finetune.base}-pose-uco.pt
+    metrics:
+      - metrics/uco_finetune.json:
+          cache: false
+
+  # Landmarks of the fine-tuned model (stage uco-finetune) on the split's test subjects
+  # only: uco_poses.py refuses the subjects it was trained or validated on, and checks
+  # the weights against the sha256 its training run recorded in metrics/uco_finetune.json.
+  uco-poses-finetuned:
+    cmd: >-
+      uv run --locked --project services/cv-pipeline --extra eval
+      python services/cv-pipeline/eval/uco_poses.py --model ${uco.finetune.base}_uco
+    deps:
+      - data/raw/uco-phyrehab
+      - data/splits/uco_flexion.json
+      - metrics/uco_finetune.json
+      - models/finetuned/${uco.finetune.base}-pose-uco.pt
+      - services/cv-pipeline/app/pose.py
+      - services/cv-pipeline/eval/coco_pose.py
+      - services/cv-pipeline/eval/pose_models.py
+      - services/cv-pipeline/eval/uco.py
+      - services/cv-pipeline/eval/uco_poses.py
+      - services/cv-pipeline/uv.lock
+    params:
+      - uco.exercises
+      - uco.subjects
+      - uco.cameras
+      - uco.target_fps
+      - uco.finetune
+    outs:
+      - data/processed/uco-phyrehab/poses/${uco.finetune.base}_uco:
+          persist: true
+
   # ... then scoring from the cache (two to three minutes), so an angle-code change re-scores
   # without touching a video.
   uco-eval:
@@ -134,6 +216,8 @@ stages:
       - data/raw/uco-phyrehab
       - data/raw/ucophyrehab2_data.jsonl
       - data/processed/uco-phyrehab/poses
+      - data/splits/uco_flexion.json
+      - metrics/uco_finetune.json
       - metrics/uco_speed.json
       - services/cv-pipeline/app/angles.py
       - services/cv-pipeline/app/analysis.py
@@ -163,6 +247,7 @@ stages:
       - uco.seed
       - uco.gate_thresholds
       - uco.gate_target_pass
+      - uco.finetune
       - wandb.enabled
       - wandb.project
       - wandb.entity
@@ -170,6 +255,7 @@ stages:
       - data/processed/uco-phyrehab/eval/per_clip.csv
       - data/processed/uco-phyrehab/eval/aggregate.csv
       - data/processed/uco-phyrehab/eval/gate_sweep.csv
+      - data/processed/uco-phyrehab/eval/finetune_aggregate.csv
       - docs/cv/eval_uco.md:
           cache: false
     metrics:

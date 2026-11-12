@@ -319,6 +319,18 @@ PyTorch's CPU-only index on Linux and WSL, so no CUDA wheels); the service image
 does not install them. YOLO runs with `YOLO_OFFLINE=1`, so Ultralytics sends no
 usage analytics and downloads nothing.
 
+## Train/test split for fine-tuning
+
+Everything above scores pretrained models on all 27 UCO subjects. Fine-tuning a
+pose model on UCO needs subjects it never trains on, so the flexion clips have one
+fixed split by subject: 6 test subjects, held out for the final comparison, and
+21 training subjects in 3 cross-validation folds (a single run validates on fold
+0). Subjects are assigned at random (seed 0) but stratified by their number of
+annotated 2-D frames, which ranges from about 2,500 to 23,600; no model output is
+used. The split is DVC stage `uco-flexion-split` (`eval/uco_split.py`), and its
+`train/` and `test/` folders are in the team bucket. Subjects and counts:
+[`uco_split.md`](uco_split.md); storage and pulling: `docs/DATA_VERSIONING.md`.
+
 ## Experiments (pending team recordings)
 
 Recordings go in `data/videos/` (git-ignored; to be versioned with DVC), named

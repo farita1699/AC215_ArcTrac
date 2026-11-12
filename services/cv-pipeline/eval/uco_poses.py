@@ -1,5 +1,5 @@
-"""Run a pretrained pose model over UCO videos through ArcTrac's own app/pose.py
-(unchanged) and cache the landmarks. Nothing is trained.
+"""Run a pose model over UCO videos through ArcTrac's own app/pose.py (unchanged) and
+cache the landmarks. Nothing is trained here.
 
     uv run --locked --project services/cv-pipeline --extra eval \\
         python services/cv-pipeline/eval/uco_poses.py --model full [--subjects 0,1,2] [--force]
@@ -7,7 +7,11 @@
 --model names a model in eval/pose_models.py: MediaPipe Pose Landmarker lite, full or
 heavy (ArcTrac's model, which pose.py runs as in production) or, for comparison,
 YOLO26-pose yolo26n/s/m or MoveNet movenet_lightning/thunder, which run inside the
-same pose.py with only its landmarker swapped (eval/coco_pose.py).
+same pose.py with only its landmarker swapped (eval/coco_pose.py). <base>_uco names
+the YOLO26-pose fine-tuned on UCO by stage uco-finetune (eval/uco_finetune.py): its file
+must have the sha256 that run recorded in metrics/uco_finetune.json, whose train and
+val subjects must be params `uco.finetune`'s, and it is run only on the other subjects
+(by default the params selection without them; a --subjects that names one is refused).
 
 Selection, sampling rate and worker count come from params.yaml (`uco:`); the
 flags override them. `workers: auto` uses half the CPU cores. One file per video lands in
@@ -28,7 +32,8 @@ session made the file; uco_speed.py measures speed for comparing models.
 
 A run with the params selection (no --exercises/--subjects/--cameras) also deletes the
 model's files outside it, so the DVC-tracked folder, kept between runs (`persist` in
-dvc.yaml), always holds exactly the params selection."""
+dvc.yaml), always holds exactly the params selection (for a fine-tuned model: without
+its train and val subjects)."""
 
 import argparse
 import json
@@ -59,6 +64,86 @@ def load_params(path: Path) -> dict:
 
 def csv_list(text: str | None) -> list[str] | None:
     return None if text is None else [t.strip() for t in text.split(",") if t.strip()]
+
+
+# Settings a run may set differently from params uco.finetune and still be its run:
+# the Vertex AI job passes --device 0 for its GPU.
+RUN_ONLY = ("device",)
+
+
+def finetune_split(finetune: dict, repo: Path = REPO) -> dict:
+    """params uco.finetune's subjects (uco.finetune_subjects: its split file's folds, or
+    its subject lists), stopping when they are unusable or empty."""
+    try:
+        chosen = uco.finetune_subjects(finetune, repo)
+    except (KeyError, ValueError, OSError) as exc:
+        sys.exit(f"params uco.finetune gives no usable subjects ({exc})")
+    if not chosen["train"] or not chosen["val"]:
+        sys.exit("params uco.finetune gives no train or val subjects")
+    return chosen
+
+
+def finetune_record(spec: pose_models.PoseModel, prm: dict, metrics_path: Path) -> dict:
+    """What the training run of a fine-tuned model recorded (eval/uco_finetune.py writes
+    metrics/uco_finetune.json), checked against the model and params `uco.finetune`:
+    the same base, the same weights file, the same train, val (and, with a split, test)
+    subjects and the same settings, so a quick test run of the training script is never
+    scored as the params experiment. Returns {"sha256": the weights' sha256 that run
+    recorded, "excluded": its train and val subjects, "train", "val", "test" (the split's
+    test subjects, or None), "record": the whole file}."""
+    if not metrics_path.is_file():
+        sys.exit(f"{metrics_path} is missing: run `make finetune-yolo`, or `dvc pull` the "
+                 f"uco-finetune outputs (models/{spec.file} and metrics/uco_finetune.json)")
+    record = json.loads(metrics_path.read_text(encoding="utf-8"))
+    if not prm.get("finetune"):
+        sys.exit(f"{spec.name} is fine-tuned, but params.yaml has no uco.finetune")
+    if record.get("base") != spec.base or prm["finetune"].get("base") != spec.base:
+        sys.exit(f"{metrics_path} was trained from {record.get('base')} and params "
+                 f"uco.finetune.base is {prm['finetune'].get('base')}; {spec.name} needs "
+                 f"{spec.base} for both")
+    if record.get("weights") != f"models/{spec.file}" or not record.get("weights_sha256"):
+        sys.exit(f"{metrics_path} describes the weights {record.get('weights')}, not "
+                 f"models/{spec.file}")
+    settings = record.get("settings") or {}
+    chosen = finetune_split(prm["finetune"])
+    train, val, test = chosen["train"], chosen["val"], chosen["test"]
+    have = [uco.subject_list(settings.get(k) or []) for k in
+            ("train_subjects", "val_subjects", "test_subjects")]
+    if not (have[0] and have[1]) or have[:2] != [train, val] or (
+            test is not None and have[2] != test):
+        sys.exit(f"{metrics_path} was trained on subjects {', '.join(have[0]) or 'none'} (val "
+                 f"{', '.join(have[1]) or 'none'}), not params uco.finetune's "
+                 f"{', '.join(train)} (val {', '.join(val)}): run `make finetune-yolo` before "
+                 f"scoring {spec.name}")
+    subjects = ("train_subjects", "val_subjects", "test_subjects")  # compared above
+    if diff := sorted(k for k, v in prm["finetune"].items()
+                      if k not in RUN_ONLY + subjects and settings.get(k) != v):
+        sys.exit(f"{metrics_path} was trained with other settings than params uco.finetune "
+                 f"({', '.join(diff)}): a test run is not the params experiment; run "
+                 f"`make finetune-yolo` before scoring {spec.name}")
+    return {"sha256": record["weights_sha256"],
+            "excluded": sorted(set(train) | set(val), key=int),
+            "train": train, "val": val, "test": test, "record": record}
+
+
+def subject_selection(flag: str | None, params_subjects, excluded=()) -> list[str] | str:
+    """The --subjects flag ("all" or comma-separated), else params `subjects`. For a
+    fine-tuned model, `excluded` holds its train and val subjects: the default is then
+    the params selection without them, and a flag that names one of them is refused."""
+    chosen = "all" if flag == "all" else csv_list(flag) or None
+    if not excluded:
+        return chosen or params_subjects
+    if chosen is not None:
+        named = uco.SUBJECTS if chosen == "all" else chosen
+        if seen := sorted(set(named) & set(excluded), key=int):
+            sys.exit(f"subject(s) {', '.join(seen)} trained or validated the fine-tuned model; "
+                     "it is run only on the others")
+        return chosen
+    named = uco.SUBJECTS if params_subjects in (None, "all") else [str(s) for s in params_subjects]
+    left = [s for s in named if s not in set(excluded)]
+    if not left:
+        sys.exit("the params subjects are all train or val subjects of the fine-tuned model")
+    return left
 
 
 def worker_count(value) -> int:
@@ -114,8 +199,9 @@ def extract_one(job: tuple[str, str, str, float, dict]) -> tuple[str, int, float
 
 
 def write_manifest(folder: Path, want: dict[str, str], model_file: Path,
-                   spec: pose_models.PoseModel) -> dict:
-    """Summary of every cache file in the folder, for the report and W&B."""
+                   spec: pose_models.PoseModel, trained: dict | None = None) -> dict:
+    """Summary of every cache file in the folder, for the report and W&B. trained: a
+    fine-tuned model's finetune_record."""
     files = sorted(folder.glob("*.npz"))
     frames = seconds = 0.0
     workers = set()
@@ -127,7 +213,7 @@ def write_manifest(folder: Path, want: dict[str, str], model_file: Path,
     manifest = {
         **want,
         "model_file": model_file.name,
-        "model_url": spec.url,
+        "model_url": spec.url or "made by stage uco-finetune (eval/uco_finetune.py)",
         "opencv": version("opencv-contrib-python"),
         "numpy": version("numpy"),
         "python": platform.python_version(),
@@ -137,6 +223,9 @@ def write_manifest(folder: Path, want: dict[str, str], model_file: Path,
         "sampled_frames": int(frames),
         "ms_per_frame": round(1000 * seconds / frames, 2) if frames else None,
     }
+    if trained is not None:
+        manifest |= {"base": spec.base, "trained_weights_sha256": trained["sha256"],
+                     "trained_subjects": trained["excluded"]}
     (folder / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
                                           encoding="utf-8", newline="\n")
     return manifest
@@ -148,6 +237,8 @@ def main() -> int:
     p.add_argument("--params", type=Path, default=REPO / "params.yaml")
     p.add_argument("--data", type=Path, default=REPO / "data/raw/uco-phyrehab/clips_mp4")
     p.add_argument("--models-dir", type=Path, default=REPO / "models")
+    p.add_argument("--finetune-metrics", type=Path, default=REPO / "metrics/uco_finetune.json",
+                   help="the training record of a fine-tuned --model (eval/uco_finetune.py)")
     p.add_argument("--out", type=Path, default=REPO / "data/processed/uco-phyrehab/poses")
     p.add_argument("--exercises", help="comma-separated, e.g. 09,13 (default: params)")
     p.add_argument("--subjects", help="comma-separated or 'all' (default: params)")
@@ -157,8 +248,11 @@ def main() -> int:
     args = p.parse_args()
 
     prm = load_params(args.params)["uco"]
+    spec = pose_models.get(args.model)
+    trained = finetune_record(spec, prm, args.finetune_metrics) if spec.finetuned else None
     exercises = csv_list(args.exercises) or prm["exercises"]
-    subjects = "all" if args.subjects == "all" else csv_list(args.subjects) or prm["subjects"]
+    subjects = subject_selection(args.subjects, prm["subjects"],
+                                 trained["excluded"] if trained else ())
     cameras = csv_list(args.cameras) or prm["cameras"]
     workers = worker_count(args.workers or prm["workers"])
     target_fps = float(prm["target_fps"])
@@ -166,15 +260,19 @@ def main() -> int:
         sys.exit(f"subject folder(s) {', '.join(gone)} missing under {args.data}: run make "
                  "data-pull (a partial copy would be cached as if it were the whole dataset)")
 
-    spec = pose_models.get(args.model)
     model_path = args.models_dir / spec.file
     if not model_path.is_file():
-        sys.exit(f"{model_path} is missing: run `dvc pull` (or `dvc update`) for "
+        sys.exit(f"{model_path} is missing: made by stage uco-finetune, so run `dvc pull "
+                 "uco-finetune` or `make finetune-yolo`" if trained else
+                 f"{model_path} is missing: run `dvc pull` (or `dvc update`) for "
                  f"{model_path}.dvc, or download {spec.url}")
     want = stamp(spec, model_path, target_fps)
-    if want["model_sha256"] != spec.sha256:
-        sys.exit(f"{model_path} has sha256 {want['model_sha256']}, not the pinned "
-                 f"{spec.sha256}; refusing to cache landmarks from another model")
+    expected = trained["sha256"] if trained else spec.sha256
+    if want["model_sha256"] != expected:
+        sys.exit(f"{model_path} has sha256 {want['model_sha256']}, not the "
+                 + (f"{expected} its training run recorded in {args.finetune_metrics}"
+                    if trained else f"pinned {expected}")
+                 + "; refusing to cache landmarks from another model")
 
     folder = args.out / args.model
     folder.mkdir(parents=True, exist_ok=True)
@@ -203,7 +301,7 @@ def main() -> int:
             for n, (name, frames, secs) in enumerate(pool.imap_unordered(extract_one, todo), 1):
                 print(f"  [{n}/{len(todo)}] {name}: {frames} frames, "
                       f"{1000 * secs / max(frames, 1):.1f} ms/frame", flush=True)
-    manifest = write_manifest(folder, want, model_path, spec)
+    manifest = write_manifest(folder, want, model_path, spec, trained)
     runtime = ", ".join(f"{k} {v}" for k, v in runtime_stamp(spec).items() if "sha256" not in k)
     print(f"{args.model}: done in {time.perf_counter() - start:.0f} s; {manifest['videos']} files, "
           f"{manifest['ms_per_frame']} ms/frame ({runtime})", flush=True)

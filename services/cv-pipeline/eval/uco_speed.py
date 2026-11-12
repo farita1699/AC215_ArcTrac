@@ -1,5 +1,7 @@
-"""CPU speed of every pose model under the same conditions: one process, one inference
-thread, the same videos, the models one after another. Nothing is trained.
+"""CPU speed of every pretrained pose model under the same conditions: one process, one
+inference thread, the same videos, the models one after another. Nothing is trained
+here. A fine-tuned model (<base>_uco) is not timed: it is its base's network with other
+weights, so its base's speed applies.
 
     uv run --locked --project services/cv-pipeline --extra eval \\
         python services/cv-pipeline/eval/uco_speed.py [--models full,yolo26n]
@@ -141,6 +143,10 @@ def main() -> int:
     prm = load_params(args.params)["uco"]
     names = ([m.strip() for m in args.models.split(",") if m.strip()] if args.models
              else pose_models.selected(prm))
+    if tuned := [m for m in names if pose_models.get(m).finetuned]:
+        sys.exit(f"{', '.join(tuned)}: a fine-tuned model is its base's network with other "
+                 "weights, so its base's speed applies; time "
+                 + ", ".join(pose_models.get(m).base for m in tuned) + " instead")
     videos = [c.video for c in uco.clips(args.data, [EXERCISE], [SUBJECT], CAMERAS)]
     if len(videos) != len(CAMERAS):
         sys.exit(f"exercise {EXERCISE}, subject {SUBJECT}: found {len(videos)} of "

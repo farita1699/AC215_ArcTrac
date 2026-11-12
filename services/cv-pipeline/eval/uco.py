@@ -206,6 +206,41 @@ def at_frames(values: np.ndarray, frames: np.ndarray, lag: int = LAG) -> np.ndar
     return out
 
 
+def subject_list(spec) -> list[str]:
+    """[0, 1, 2], "0-11" or "0,1,5" -> subject folder names."""
+    if isinstance(spec, str):
+        if "-" in spec:
+            first, last = (int(x) for x in spec.split("-"))
+            return [str(s) for s in range(first, last + 1)]
+        return [s.strip() for s in spec.split(",") if s.strip()]
+    return [str(s) for s in spec]
+
+
+def finetune_subjects(finetune: dict, repo: Path) -> dict:
+    """The fine-tuning subjects from params `uco.finetune`: {train, val, test (never
+    trained or validated on; None without a split file), data (the clips_mp4 folder to
+    train from), split (the split file's path or None)}. With `split` (the team's
+    subject-level split, data/splits/uco_flexion.json, docs/cv/uco_split.md) it
+    validates on fold `val_fold` and trains on the other folds, reading the split's own
+    train folder, so the test subjects' videos are not even on the training machine.
+    Without it, `train_subjects` and `val_subjects` are subject lists."""
+    if finetune.get("split"):
+        path = repo / finetune["split"]
+        split = json.loads(path.read_text(encoding="utf-8"))
+        folds = [[str(s) for s in fold] for fold in split["folds"]]
+        k = int(finetune.get("val_fold", 0))
+        if not 0 <= k < len(folds):
+            raise ValueError(f"val_fold {k} is not a fold of {path} ({len(folds)} folds)")
+        train = [s for i, fold in enumerate(folds) if i != k for s in fold]
+        return {"train": sorted(train, key=int), "val": sorted(folds[k], key=int),
+                "test": sorted((str(s) for s in split["test"]), key=int),
+                "data": repo / "data/processed/uco-flexion/train/clips_mp4",
+                "split": finetune["split"]}
+    return {"train": subject_list(finetune["train_subjects"]),
+            "val": subject_list(finetune["val_subjects"]), "test": None,
+            "data": repo / "data/raw/uco-phyrehab/clips_mp4", "split": None}
+
+
 def sample_step(fps: float, target_fps: float) -> int:
     """Frame step of app.pose.extract (same expression): 2 for 25 fps at 15 fps."""
     return max(1, round(fps / target_fps))

@@ -103,9 +103,16 @@ Source: Aguilar-Ortega et al., "UCO Physical Rehabilitation: New Dataset and
 Study of Human Pose Estimation Methods on Physical Rehabilitation Exercises",
 *Sensors* 23(21):8862, 2023, doi:10.3390/s23218862;
 <https://github.com/AVAuco/ucophyrehab>. The data is distributed on request by
-the authors (inforeha@uco.es); access was approved for this project. No licence
-is published, so the copy stays in the private bucket and is not redistributed.
-Cite the paper in any report that uses it.
+the authors (inforeha@uco.es). Our request (2026-10-13, for non-commercial
+academic research by the four team members) was approved on 2026-10-14 on three
+conditions: the data may only be used for research purposes, may not be
+distributed, and any published research must cite the paper. No licence is
+published. So the copy stays in the team's private bucket, only the team can
+read it, and it is processed only inside the team's own GCP project: on our
+machines and, for fine-tuning (`eval/uco_finetune.py`), in Vertex AI jobs whose
+frames live on the job's temporary disk. No frame or image of it goes to logs,
+W&B or the public-facing VM, and models trained on it stay private. The
+download credentials from the authors' email must never be committed.
 
 Subset kept: exercises 09/13 (shoulder flexion, seated, left/right) and 11/15
 (external rotation with elastic band, elbows at the side, left/right), all 27
@@ -140,6 +147,33 @@ Points an evaluation must handle (checked on the local copy):
   rotation clips have 3-D ground truth; 485 of the 540 per-camera 2-D files exist.
 - The upstream `dataset_2d.json` / `dataset_3d.json` are partial exports (40 of
   432 clips) of the same values as the text files, so they are not included.
+
+### UCO flexion split (train / test)
+
+Fine-tuning uses one fixed, subject-level split of the flexion clips (09/13), kept
+in the bucket so that every training run, on a laptop or on Vertex AI, reads the
+same subjects. DVC stage `uco-flexion-split` (`services/cv-pipeline/eval/uco_split.py`,
+settings in `params.yaml` `uco_split`) writes:
+
+| Path | Where | Contents |
+|---|---|---|
+| `data/splits/uco_flexion.json` | Git | test subjects, training subjects and their cross-validation folds, per-subject annotation counts, seed |
+| `docs/cv/uco_split.md` | Git | the same split as a table, and how to use it |
+| `data/processed/uco-flexion/train/`, `.../test/` | bucket (DVC) | that part's clips in the raw release's layout, their UCOPhyRehab++ labels, and `split.json` |
+
+A volunteer's videos never sit on both sides. The folders are byte copies of
+`data/raw`, and DVC stores files by content, so they add only folder listings and
+a few small files to the bucket. To get them:
+
+```bash
+uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc pull data/processed/uco-flexion/train
+uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc pull data/processed/uco-flexion/test
+```
+
+Rebuilding the split needs the whole raw dataset (`dvc repro uco-flexion-split`
+refuses a partial pull) and gives the same subjects for the same settings. Do not
+change the settings once a test result has been reported: a new split is a new
+test set.
 
 ### Adding a dataset
 

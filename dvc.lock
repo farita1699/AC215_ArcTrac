@@ -678,3 +678,49 @@ stages:
       hash: md5
       md5: 3291d9d4554c7af886f993e54019361e
       size: 4028
+  uco-flexion-split:
+    cmd: uv run --locked --project services/cv-pipeline python 
+      services/cv-pipeline/eval/uco_split.py --seed 0 --test-subjects 6 --folds 
+      3
+    deps:
+    - path: data/raw/uco-phyrehab
+      hash: md5
+      md5: e39855ac1ad285bf3870eebf49c780a3.dir
+      size: 2962523501
+      nfiles: 1123
+    - path: data/raw/ucophyrehab2_data.jsonl
+      hash: md5
+      md5: cd67039d464660600a564cfef4b25742
+      size: 149416
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_split.py
+      hash: md5
+      md5: 183527a3c1d231ecf69a0dd995543552
+      size: 12472
+    params:
+      params.yaml:
+        uco_split.folds: 3
+        uco_split.seed: 0
+        uco_split.test_subjects: 6
+    outs:
+    - path: data/processed/uco-flexion/test
+      hash: md5
+      md5: 2c9bfd975f9c26882079672a3fca245a.dir
+      size: 343703745
+      nfiles: 134
+    - path: data/processed/uco-flexion/train
+      hash: md5
+      md5: 8f813ee9f81fc7d847e475d14462de3b.dir
+      size: 1434267668
+      nfiles: 453
+    - path: data/splits/uco_flexion.json
+      hash: md5
+      md5: e838dfc8d50ee858498c5a9b2705ef3e
+      size: 5151
+    - path: docs/cv/uco_split.md
+      hash: md5
+      md5: dc693493743d0f0c539cafac6795c808
+      size: 1951

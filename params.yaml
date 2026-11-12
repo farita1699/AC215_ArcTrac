@@ -30,8 +30,38 @@ uco:
   # tests it. Every other number keeps 0.5.
   gate_thresholds: [0.7, 0.6, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2]
   gate_target_pass: 0.95
+  # Fine-tuning experiment (eval/uco_finetune.py, stage uco-finetune, make finetune-yolo):
+  # a YOLO26-pose fine-tuned on UCO's marked-arm 2-D points. Subjects come from the
+  # team's split (uco_split below, docs/cv/uco_split.md): validate on fold val_fold,
+  # train on the other folds, read from the split's train folder, so the 6 test
+  # subjects are never on the training machine and are scored only at the end.
+  finetune:
+    base: yolo26n             # a YOLO26-pose of eval/pose_models.py
+    split: data/splits/uco_flexion.json
+    val_fold: 0               # the team's single-run choice: train on folds 1 and 2
+    exercises: ["09", "13"]
+    cameras: [0, 1, 2, 3, 4]
+    frame_step: 10            # every 10th video frame with a usable 2-D row (2.5 fps)
+    pseudo_conf: 0.5          # other 14 keypoints: the base model's, kept where it scores >= this
+    far_arm_side_on: hidden   # the unmarked arm's elbow and wrist on cams 0-2: hidden (behind the body) or pseudo
+    epochs: 10
+    imgsz: 640
+    batch: 16
+    workers: 4                # data-loading processes
+    device: auto              # mps (Apple-silicon GPU), else CUDA, else cpu
+    seed: 0
+    ultralytics: {}           # other Ultralytics train settings (e.g. warmup_epochs: 1); {} = its defaults
+
+# Subject-level train/test split of UCO's flexion clips for fine-tuning (stage
+# uco-flexion-split; docs/cv/uco_split.md). The split folders live in the team
+# bucket, so every training run uses the same subjects. Do not change these once a
+# test result has been reported: a new split is a new test set.
+uco_split:
+  test_subjects: 6          # held out for the final comparison only
+  folds: 3                  # the other 21 subjects, for cross-validation (fold 0 validates a single run)
+  seed: 0
 
 wandb:
   enabled: false            # true: uco-eval also logs its numbers and tables (no media) to W&B
   project: arctrac-cv-eval
-  entity: null              # the team's W&B entity, so everyone logs to one shared project
+  entity: ArcTrac           # the team's W&B entity, so everyone logs to one shared project
