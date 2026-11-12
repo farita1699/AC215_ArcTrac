@@ -147,15 +147,16 @@ and heavy (release 1) run through the unchanged `app/pose.py` and
 `app/analysis.py`, so the numbers describe ArcTrac's own outputs: peak and mean
 angle, reps, quality gate, side, camera view and movement checks. For comparison,
 YOLO26-pose (n, s, m) and MoveNet (Lightning, Thunder) run through the same code
-with only the landmarker swapped (below). **Nothing is trained or fine-tuned.**
-Report: [`eval_uco.md`](eval_uco.md).
+with only the landmarker swapped (below). **Nothing is trained or fine-tuned**;
+only the report's gate check tries visibility thresholds other than ArcTrac's 0.5
+(*Decision*, below). Report: [`eval_uco.md`](eval_uco.md).
 
 | Stage (`dvc.yaml`) | Script | Output |
 |---|---|---|
 | `uco-poses@<model>`: MediaPipe landmarks (~6 min per model with 6 processes on a 12-core Mac) | `eval/uco_poses.py` | `data/processed/uco-phyrehab/poses/<model>/*.npz` + `manifest.json` (model sha256, library versions) |
 | `uco-poses-yolo@<model>`, `uco-poses-movenet@<model>`: the comparison models' landmarks, the slow part (measured: MoveNet 3-10 min each; YOLO26 n/s/m about 20-25 / 40 / 80 min) | `eval/uco_poses.py` with `eval/coco_pose.py` | the same, per model |
 | `uco-speed`: CPU speed of every model, back to back on 5 videos (~10 min) | `eval/uco_speed.py` | `metrics/uco_speed.json` |
-| `uco-eval`: scoring from that cache, in seconds | `eval/uco_eval.py` (`uco.py`, `metrics.py`, `uco_report.py`) | `data/processed/uco-phyrehab/eval/per_clip.csv` and `aggregate.csv`, `metrics/uco_pose_eval.json`, `eval_uco.md` |
+| `uco-eval`: scoring from that cache, in two to three minutes | `eval/uco_eval.py` (`uco.py`, `metrics.py`, `uco_gate.py`, `uco_report.py`) | `data/processed/uco-phyrehab/eval/per_clip.csv`, `aggregate.csv` and `gate_sweep.csv`, `metrics/uco_pose_eval.json`, `eval_uco.md` |
 
 The landmark folders are kept between runs (`persist` in `dvc.yaml`): when a
 dependency changes, `uco_poses.py` re-uses every file whose stamp still matches
@@ -244,9 +245,10 @@ the same angle code, quality gate, rep counter and movement checks. The adapter
 writes the 17 COCO keypoints into MediaPipe's 33-landmark layout and uses each
 model's own keypoint confidence as visibility; ArcTrac's 0.5 visibility
 threshold stays as it is, although it was chosen for MediaPipe. Those
-confidences are not occlusion-aware like MediaPipe's visibility (COCO labels
-hidden joints too), so as-is arm choice, the gate and the movement checks do not
-see the same "visible" joints across families: compare models on the forced
+confidences do not drop as far as MediaPipe's visibility for an elbow hidden
+behind the body (the report's *The gate and each model's confidence*), so as-is
+arm choice, the gate and the movement checks do not see the same "visible"
+joints across families: compare models on the forced
 peak, within-bounds and rep numbers and on the keypoint metrics (MoveNet's
 ArcTrac outputs rest only on the frames it is confident on, and its gate result
 mostly shows how its confidences fit a threshold set for MediaPipe). Neither
@@ -279,13 +281,35 @@ and their intervals overlap: the ground truth's bracket matters more than the
 model. YOLO26m reads lowest, with fewer peaks inside the bracket (58%, against
 70-75% for MediaPipe). With the marked arm, YOLO26 passes the quality gate as
 MediaPipe does (162/162 side-on videos); MoveNet does not (Lightning 13, Thunder
-88), because its confidences fall below ArcTrac's 0.5 visibility threshold, set
-for MediaPipe. On one CPU thread MoveNet Lightning takes 3.6 ms per frame, MoveNet
-Thunder 7.8, MediaPipe full 8.1 and YOLO26 n/s/m 40 / 78 / 149. MediaPipe full
-stays the default: as accurate as YOLO26s at a tenth of the CPU, Apache-2.0, and
-its visibility fits the gate. MoveNet Thunder, the most accurate on the arm angle
-at the same speed, is the candidate worth a second look, with the gate re-tuned
-for its confidences.
+88): its elbow confidence (median 0.51 and 0.63 on the measured arm) falls below
+ArcTrac's 0.5 visibility threshold, set for MediaPipe, on too many frames. On one
+CPU thread MoveNet Lightning takes 3.6 ms per frame, MoveNet Thunder 7.8,
+MediaPipe full 8.1 and YOLO26 n/s/m 40 / 78 / 149.
+
+**Decision: MediaPipe full stays ArcTrac's model.** It is as accurate as YOLO26s
+at a tenth of the CPU and Apache-2.0, and its visibility drops sharply for an
+elbow hidden behind the body, which the quality gate relies on to ask for a
+retake. The report's *The gate and each model's confidence* tests this on the
+162 side-on videos, with UCO's other arm (volunteers raise both) standing in for
+a recording from the wrong side: at 0.5 the gate passes every measured arm and
+none of the hidden ones (median elbow score 0.99 in view, 0.24 hidden).
+
+MoveNet Thunder is as fast and more accurate on the arm angle, but it scores the
+elbow in view low too (median 0.63) and the hidden one only a little lower
+(0.54). The threshold has to drop before the gate passes the arm in view, and
+there most hidden arms pass too, so no threshold does both jobs. Chosen on
+subjects 0-13 as the highest of the sweep's 0.05 steps that passes 95% of their
+side-on videos, 0.35 passes 75 of the 78 test videos of subjects 14-26 (39 at
+0.5), with as many peaks within bounds (57, from 56) and exact rep counts (78,
+from 77), but it also passes 61 of their 78 hidden arms (5 at 0.5; MediaPipe
+full: 0). On a 0.01 grid the same rule picks 0.39, which passes 72 and 44 of the
+78. YOLO26's confidence does tell the arms apart: at 0.7 the gate still passes
+all 162 measured arms and only 3-5 hidden ones (8-23 at 0.5). Switching to
+MoveNet would need another hidden-arm check, for an accuracy gain the peak angle
+on this dataset cannot show (all eight models within about 3°). UCO has no real
+wrong-side recording; in one, the raised arm would come forward of the body,
+where a model may see it, so the gate could pass it more often than UCO's far
+arm, for every model.
 
 Licences matter for adoption, not for this evaluation: MediaPipe and MoveNet are
 Apache-2.0, but YOLO26 (code and weights) is AGPL-3.0, so serving it from ArcTrac

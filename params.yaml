@@ -22,6 +22,14 @@ uco:
   workers: auto             # extraction processes (auto = half the cores): speed only, not landmarks
   bootstrap: 1000           # subject resamples per confidence interval
   seed: 0
+  # Gate check (eval/uco_gate.py): ArcTrac's visibility threshold (0.5, chosen for
+  # MediaPipe; always included) raised and lowered step by step on each model, on the
+  # measured arm and on the arm behind the body; each step in (0, 1], two decimals
+  # apart. A model's lowered threshold is the highest step, at most 0.5, that passes
+  # this share of the first half of the subjects' side-on videos; the second half
+  # tests it. Every other number keeps 0.5.
+  gate_thresholds: [0.7, 0.6, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2]
+  gate_target_pass: 0.95
 
 wandb:
   enabled: false            # true: uco-eval also logs its numbers and tables (no media) to W&B

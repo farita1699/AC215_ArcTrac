@@ -15,8 +15,11 @@ Reads the landmark cache of uco_poses.py (no video is decoded here) and writes
 - data/processed/uco-phyrehab/eval/aggregate.csv: those metrics by model x source
   x side_mode x exercise x camera or view, with 95% CIs from resampling subjects
   (none for groups of fewer than metrics.MIN_CI_SUBJECTS people);
+- data/processed/uco-phyrehab/eval/gate_sweep.csv: the gate check (uco_gate.py), one row
+  per model x profile flexion video x arm (near = marked, far = behind the body) x
+  visibility threshold;
 - metrics/uco_pose_eval.json: headline numbers per model (DVC metrics), with each model's
-  CPU speed from metrics/uco_speed.json (uco_speed.py) when it exists;
+  CPU speed from metrics/uco_speed.json (uco_speed.py) when it exists and its gate check;
 - docs/cv/eval_uco.md: the report (uco_report.py).
 
 Arm selection (side_mode): UCO volunteers raise BOTH arms, ArcTrac's patients one.
@@ -49,7 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import analysis  # noqa: E402
 from app.angles import LANDMARKS, count_reps, smooth  # noqa: E402
-from eval import metrics, pose_models, uco, uco_report  # noqa: E402
+from eval import metrics, pose_models, uco, uco_gate, uco_report  # noqa: E402
 from eval.uco_poses import load_params, runtime_stamp  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
@@ -105,6 +108,14 @@ COLUMNS = [
     # lag sensitivity: a diagnostic only; every reported number uses the fixed lag
     "lag_best", "ew_px_lag", "ew_px_lag_best",
 ]
+# gate_sweep.csv (uco_gate.py): ArcTrac on the near (marked) or far arm of a profile
+# flexion video at one visibility threshold. Ground truth and peak errors are the
+# marked arm's on far rows too (both arms rise together in UCO; the report uses only
+# the far arm's gate result).
+GATE_COLUMNS = ["model", "exercise", "subject", "camera", "arm", "threshold",
+                "quality_score", "gate_pass", "issues", "arctrac_side", "peak_deg", "rep_count",
+                "rep_exact", "gt_reps", "gt_marker_peak", "gt_forearm_peak", "peak_err_marker",
+                "peak_err_forearm", "peak_in_bracket"]
 
 # Aggregates: (metric, column, statistic, transform, accepted videos only).
 # Videos the gate rejects still produce numbers, so "all measured videos" is the
@@ -438,6 +449,42 @@ def score_video(clip: uco.Clip, model: str, cache: dict, truth: Truth, gt: dict,
     return rows
 
 
+def gate_video(clip: uco.Clip, model: str, cache: dict, gt: dict,
+               steps: list[float]) -> tuple[list[dict], dict[str, np.ndarray]]:
+    """The gate check of one profile flexion video (uco_gate.py): ArcTrac on the near
+    (marked) arm and on the far arm at each visibility threshold, and both elbows'
+    scores. Profile cams face the exercised arm, so the marked arm is the near one; the
+    far arm is measured the way the forced rows measure the marked one, with the other
+    elbow hidden (marked_arm_only)."""
+    near, far = clip.side, uco.other_side(clip.side)
+    videos = {"near": uco.video_pose(marked_arm_only(cache, near)),
+              "far": uco.video_pose(marked_arm_only(cache, far))}
+    ident = {"model": model, "exercise": clip.exercise, "subject": clip.subject,
+             "camera": clip.camera}
+
+    def score(a: analysis.Analysis) -> dict:
+        row = gt | arctrac_fields(a, clip, gt.get("gt_reps"))
+        return row | peak_errors(row)
+
+    rows = [ident | r for r in uco_gate.sweep(videos, steps, score)]
+    return rows, uco_gate.elbow_scores(cache["image"], near, far)
+
+
+def check_gate_sweep(rows: list[dict], gate_rows: list[dict]) -> None:
+    """At production's threshold the gate check's near arm IS the forced image row of
+    the same video: stop if the two ever disagree, rather than report both."""
+    forced = {(r["model"], r["exercise"], r["subject"], r["camera"]): r for r in rows
+              if r["side_mode"] == "forced" and r["source"] == "image"}
+    for g in gate_rows:
+        if g["arm"] != "near" or g["threshold"] != analysis.MIN_VISIBILITY:
+            continue
+        f = forced.get((g["model"], g["exercise"], g["subject"], g["camera"]))
+        if f is None or any(f[k] != g[k] for k in ("gate_pass", "quality_score", "peak_deg",
+                                                    "rep_count")):
+            sys.exit(f"gate check and forced rows disagree for {g['model']} "
+                     f"{g['exercise']}_{g['subject']}_cam{g['camera']}")
+
+
 def score_perfect(clip: uco.Clip, truth: Truth, gt: dict, prm: dict, step: int) -> dict | None:
     """ArcTrac's sampling and smoothing on UCO's own 2-D points as keypoints. What is
     left is the camera view's cost for each UCO segment: the marker upper arm (against
@@ -705,7 +752,8 @@ def flatten(d: dict, prefix: str = "") -> dict:
 
 
 def log_wandb(project: str, entity: str | None, config: dict, head: dict,
-              agg_rows: list[dict], clip_rows: list[dict], models: list[str]) -> None:
+              agg_rows: list[dict], clip_rows: list[dict], models: list[str],
+              gate_rows: list[dict] | None = None) -> None:
     """One W&B run per model, plus one for the perfect keypoints. W&B draws one bar per
     run, so a single run holding every model gave one-bar charts; with a run each and
     the same metric names, every chart compares the models side by side. The runs of
@@ -737,11 +785,15 @@ def log_wandb(project: str, entity: str | None, config: dict, head: dict,
     eval_id = uuid.uuid4().hex[:8]
     for name in [*models, PERFECT]:
         tables = {"aggregate": ([r for r in agg_rows if r["model"] == name], AGG_COLUMNS),
-                  "per_clip": ([r for r in clip_rows if r["model"] == name], COLUMNS)}
+                  "per_clip": ([r for r in clip_rows if r["model"] == name], COLUMNS),
+                  "gate_sweep": ([r for r in gate_rows or [] if r["model"] == name],
+                                 GATE_COLUMNS)}
         if not any(rows for rows, _ in tables.values()):
             continue
         data = flatten(head.get(name) or {})  # no model prefix: the same keys in every run
         for key, (rows, columns) in tables.items():
+            if not rows:  # e.g. no gate check for the perfect keypoints
+                continue
             # run.log silently keeps only the first Table.MAX_ROWS rows: skip, never cut.
             if len(rows) > wandb.Table.MAX_ROWS:
                 print(f"warning: W&B table {key} for {name} has {len(rows)} rows, over W&B's "
@@ -816,6 +868,9 @@ def main() -> int:
     step = uco.sample_step(uco.FPS, float(prm["target_fps"]))
     lag = int(prm["lag"])
     want = expected_stamps(models)
+    steps = uco_gate.thresholds(prm["gate_thresholds"])
+    gate_rows: list[dict] = []
+    gate_scores: dict = defaultdict(lambda: {arm: [] for arm in uco_gate.ARMS})
     p3d_cache, gt_cache, rows = {}, {}, []
     for clip in clips:
         key = (clip.subject, clip.exercise)
@@ -841,6 +896,11 @@ def main() -> int:
                                  for k in want[m] if made[k] != want[m][k])
                 sys.exit(f"{clip.name} ({m}): cached with {diff}; rerun uco_poses.py")
             rows += score_video(clip, m, cache, truth, gt_cache[key], prm)
+            if clip.movement == "flexion" and clip.view == "profile":
+                found, elbows = gate_video(clip, m, cache, gt_cache[key], steps)
+                gate_rows += found
+                for arm in uco_gate.ARMS:
+                    gate_scores[m][arm].append(elbows[arm])
         if (perfect := score_perfect(clip, truth, gt_cache[key], prm, step)) is not None:
             rows.append(perfect)
         print(f"scored {clip.name}", flush=True)
@@ -856,26 +916,38 @@ def main() -> int:
     # How many people the numbers cover: a quick --subjects run must not pass for the full table.
     head = {"subjects": len(subjects)} | headline(agg, models, speed)
     prov = provenance(models, args.poses, args.labels, args.data, want)  # every file matched it
+    check_gate_sweep(rows, gate_rows)
+    gate = uco_gate.summarize(gate_rows, gate_scores, models, subjects, steps,
+                              float(prm["gate_target_pass"]))
+    if gate["models"]:
+        setup = gate["setup"]
+        head["gate_check"] = {"production_threshold": setup["production"],
+                              "target_pass": setup["target_pass"],
+                              "tune_subjects": len(setup["tune_subjects"]),
+                              "test_subjects": len(setup["test_subjects"])}
+        for m, entry in gate["models"].items():
+            head[m]["gate_check"] = entry
 
     write_csv(args.out / "per_clip.csv", rows, COLUMNS)
     write_csv(args.out / "aggregate.csv", agg_rows, AGG_COLUMNS)
+    write_csv(args.out / "gate_sweep.csv", gate_rows, GATE_COLUMNS)
     # UTF-8 and LF on every OS: DVC hashes these bytes, and the report has non-ASCII text.
     args.metrics.parent.mkdir(parents=True, exist_ok=True)
     args.metrics.write_text(json.dumps(head, indent=2) + "\n", encoding="utf-8", newline="\n")
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(uco_report.render(
         rows=rows, agg=agg, head=head, prov=prov, prm=prm, models=models,
-        all_subjects=list(uco.SUBJECTS), clips=clips, speed=speed), encoding="utf-8",
+        all_subjects=list(uco.SUBJECTS), clips=clips, speed=speed, gate=gate), encoding="utf-8",
         newline="\n")
     print(f"wrote {args.out / 'per_clip.csv'} ({len(rows)} rows), {args.out / 'aggregate.csv'}, "
-          f"{args.metrics}, {args.report}")
+          f"{args.out / 'gate_sweep.csv'} ({len(gate_rows)} rows), {args.metrics}, {args.report}")
 
     wb = params.get("wandb") or {}
     if args.wandb or wb.get("enabled"):
         config = {"params": {"uco": prm, "wandb": wb}, "provenance": prov,
                   "speed_benchmark": {k: v for k, v in speed.items() if k != "models"}}
         log_wandb(wb.get("project", "arctrac-cv-eval"), wb.get("entity"), config, head,
-                  agg_rows, rows, models)
+                  agg_rows, rows, models, gate_rows)
     return 0
 
 

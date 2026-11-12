@@ -124,7 +124,7 @@ stages:
       - metrics/uco_speed.json:
           cache: false
 
-  # ... then scoring from the cache (seconds), so an angle-code change re-scores
+  # ... then scoring from the cache (two to three minutes), so an angle-code change re-scores
   # without touching a video.
   uco-eval:
     cmd: >-
@@ -145,6 +145,7 @@ stages:
       - services/cv-pipeline/eval/coco_pose.py
       - services/cv-pipeline/eval/uco_poses.py
       - services/cv-pipeline/eval/uco_eval.py
+      - services/cv-pipeline/eval/uco_gate.py
       - services/cv-pipeline/eval/uco_report.py
       - services/cv-pipeline/uv.lock
     params:
@@ -160,12 +161,15 @@ stages:
       - uco.min_keypoint_frames
       - uco.bootstrap
       - uco.seed
+      - uco.gate_thresholds
+      - uco.gate_target_pass
       - wandb.enabled
       - wandb.project
       - wandb.entity
     outs:
       - data/processed/uco-phyrehab/eval/per_clip.csv
       - data/processed/uco-phyrehab/eval/aggregate.csv
+      - data/processed/uco-phyrehab/eval/gate_sweep.csv
       - docs/cv/eval_uco.md:
           cache: false
     metrics:
