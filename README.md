@@ -71,7 +71,12 @@ services up, and the app served by them:
   `uco-poses` (MediaPipe), `uco-poses-yolo` and `uco-poses-movenet` (YOLO26-pose
   and MoveNet, for comparison), `uco-speed` (CPU benchmark) and `uco-eval`
   (`make eval-cv`, settings in `params.yaml`, optional W&B logging); report in
-  [`docs/cv/eval_uco.md`](docs/cv/eval_uco.md).
+  [`docs/cv/eval_uco.md`](docs/cv/eval_uco.md). The same for **abduction** on
+  REHAB24-6, with a full skeleton and a physiotherapist's correct/incorrect
+  label per repetition (the first test of the movement checks on real faults):
+  stages `rehab24-poses` and `rehab24-eval` (`make eval-rehab24`, which writes
+  `docs/cv/eval_rehab24.md`; pending the final all-model run). Dataset notes in
+  [`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md#rehab24-6-arm-abduction).
 - **Experiment logs + next iteration**: reference-angle results on team
   recordings in [`docs/m2/e2e_run_2026-10-16.md`](docs/m2/e2e_run_2026-10-16.md);
   planned experiments in [`docs/cv/README.md`](docs/cv/README.md#experiments-pending-team-recordings).
@@ -413,6 +418,7 @@ trend contradiction, no new load. Reports and every answer:
 | `make eval` | Score retrieval on the labelled questions |
 | `make eval-feedback` | Score the agent's answers against the pose input on labelled cases (`RUNS=3`) |
 | `make eval-cv` | Score MediaPipe lite/full/heavy, and for comparison YOLO26-pose n/s/m and MoveNet Lightning/Thunder, through the CV pipeline on UCO motion capture (`dvc repro --pull`: pushed landmarks are downloaded, not re-extracted; needs `make data-pull`) |
+| `make eval-rehab24` | Score MediaPipe lite/full/heavy through the CV pipeline on REHAB24-6 arm abduction: peak angle and reps against the skeleton, movement checks against the physiotherapist's labels (`dvc repro --pull`; needs `make data-pull`) |
 | `make test` | Backend + agent tests (no Docker or GCP needed; requires `uv`) |
 | `make lint` | Ruff (backend) + oxlint (frontend) |
 

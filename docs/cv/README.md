@@ -272,6 +272,64 @@ PyTorch's CPU-only index on Linux and WSL, so no CUDA wheels); the service image
 does not install them. YOLO runs with `YOLO_OFFLINE=1`, so Ultralytics sends no
 usage analytics and downloads nothing.
 
+## Evaluation on REHAB24-6 (abduction)
+
+UCO covers flexion only. REHAB24-6 (Černek, Sedmidubský, Budíková, SISAP 2024;
+Zenodo 10.5281/zenodo.13305826, CC BY-NC 4.0; see `docs/DATA_VERSIONING.md`)
+adds **arm abduction**: 9 volunteers raising the straightened right arm sideways,
+13 recordings filmed by two cameras at right angles (26 videos, 36–165 s each),
+a full 26-joint motion-capture skeleton, and a physiotherapist's **correct /
+incorrect label on every one of the 178 repetitions** (at least five correct and
+five deliberately wrong per recording; the mistake itself is not named). The
+same MediaPipe lite/full/heavy models run through the unchanged `app/pose.py`
+and `app/analysis.py`; the YOLO26 and MoveNet adapters work too
+(`rehab24_poses.py --model yolo26n`) but are not in the default stages.
+**Nothing is trained or fine-tuned.** The report, `eval_rehab24.md`, is written
+by the first full `make eval-rehab24` (not run yet: the team will score every
+model, including the fine-tuned YOLO, in one pass at the end).
+
+| Stage (`dvc.yaml`) | Script | Output |
+|---|---|---|
+| `rehab24-poses@<model>`: MediaPipe landmarks (a few minutes per model) | `eval/rehab24_poses.py` (reuses `uco_poses.py`) | `data/processed/rehab24-6/poses/<model>/*.npz` + `manifest.json` |
+| `rehab24-eval`: scoring from that cache, in seconds | `eval/rehab24_eval.py` (`rehab24.py`, `metrics.py`, `rehab24_report.py`) | `data/processed/rehab24-6/eval/per_clip.csv`, `per_rep.csv`, `aggregate.csv`, `faults.csv`, `metrics/rehab24_pose_eval.json`, `eval_rehab24.md` |
+
+```bash
+make data-pull        # REHAB24-6 and the model files from the bucket (or download the
+                      # dataset from Zenodo into data/raw/rehab24-6, docs/DATA_VERSIONING.md)
+make eval-rehab24     # dvc repro rehab24-eval: reruns only what changed
+```
+
+Settings live in `params.yaml` (`rehab24:`); `--subjects 1,2` on both scripts
+with `--out`/`--poses`/`--metrics`/`--report` at a scratch folder gives a quick
+look without touching the tracked outputs. `--wandb` (or `wandb.enabled`) logs
+one run per model, named `rehab24-6-<model>`, plus `rehab24-6-perfect-keypoints`,
+to the same W&B project as the UCO runs.
+
+What is different from the UCO evaluation, in short:
+
+- **Direct ground truth.** The skeleton has a hip, so ArcTrac's hip-referenced
+  elevation is computed on the skeleton's own shoulder, elbow and hip: one
+  truth per video and per repetition, no bracket. The skeleton joint centres
+  and MediaPipe's landmarks are still different anatomical points, so a few
+  degrees of definitional offset remain in every error.
+- **One arm, as patients do.** ArcTrac picks the arm itself (as deployed) and
+  `side_correct` reports how often it picked the right one; there is no
+  "forced" mode.
+- **Views.** The orientation label (front / half-profile / profile towards
+  Camera17, Camera18 orthogonal) gives each video a `front`, `oblique` or `side`
+  view; ArcTrac's own `camera_view` is scored against it. Front is the view
+  patients are asked for in abduction. The *perfect keypoints* rows run the
+  angle code on the projected skeleton to show what the view alone costs.
+- **Per-repetition scoring.** ArcTrac's peak inside each labelled repetition
+  against the truth's (178 repetitions, more than 26 videos), and the first test
+  of the **movement checks on real faults**: a labelled repetition counts as
+  flagged when any check names an ArcTrac repetition whose peak falls in it;
+  `faults.csv` and the report give hits on incorrect repetitions and false
+  alarms on correct ones, per check.
+- **No confidence intervals.** 9 subjects is below the 10 the subject bootstrap
+  needs (`metrics.MIN_CI_SUBJECTS`), so the numbers are medians over videos or
+  repetitions and model differences are indicative only.
+
 ## Experiments (pending team recordings)
 
 Recordings go in `data/videos/` (git-ignored; to be versioned with DVC), named
@@ -280,7 +338,8 @@ Recordings go in `data/videos/` (git-ignored; to be versioned with DVC), named
 1. **Reference angles.** Hold the arm horizontal (~90°) and overhead (~170°);
    compare measured peaks, `image` vs `world` angles.
 2. **Model size.** lite vs full vs heavy: angle agreement and seconds per video.
-3. **Camera view.** Flexion side vs front; abduction front vs side.
+3. **Camera view.** Flexion side vs front; abduction front vs side (abduction is
+   covered on public data by the REHAB24-6 evaluation above).
 4. **Quality gate.** Deliberately bad recordings (arm out of frame, dark,
    partial body) should all be rejected; good ones accepted.
 5. **Public data.** UI-PRMD / KIMORE shoulder exercises, if RGB video is available.
@@ -289,3 +348,6 @@ Recordings go in `data/videos/` (git-ignored; to be versioned with DVC), named
    shrug the shoulder early, bent elbow, drop the arm, 5+ reps getting lower);
    label them and measure how many faults each check catches and how many clean
    recordings it flags. Set the thresholds in `app/movement.py` from that.
+   The REHAB24-6 evaluation gives a first number for abduction (unnamed
+   mistakes, front and side views); team recordings would add the other
+   exercises and one named fault at a time.

@@ -59,6 +59,7 @@ count, size and an md5 of the folder listing); the bytes live in the bucket.
 |---|---|---|
 | `data/raw/uco-phyrehab.dvc` | UCO Physical Rehabilitation, shoulder subset (below) | 2.96 GB, 1,123 files |
 | `data/raw/ucophyrehab2_data.jsonl.dvc` | UCOPhyRehab++ repetition start/end frames and physiotherapist scores for the same clips (CC BY 4.0, Zenodo 10.5281/zenodo.17935737), imported from Zenodo | 149 KB |
+| `data/raw/rehab24-6.dvc` | REHAB24-6 (below): videos, 2-D and 3-D skeleton joints and repetition labels of all six exercises (CC BY-NC 4.0, Zenodo 10.5281/zenodo.13305826) | 4.2 GB, 522 files |
 | `models/pose_landmarker_{lite,full,heavy}.task.dvc` | MediaPipe Pose Landmarker release 1, float16 (Apache-2.0): the files the CV Dockerfile downloads, imported from Google's model bucket | 5.8 / 9.4 / 30.7 MB |
 | `models/yolo26{n,s,m}-pose.pt.dvc` | YOLO26-pose (AGPL-3.0), scored for comparison only, imported from Ultralytics' GitHub release v8.4.0 | 7.9 / 24.2 / 49.0 MB |
 | `models/movenet_{lightning,thunder}.tflite.dvc` | MoveNet single-pose v4, float16 (Apache-2.0), scored for comparison only, imported from TensorFlow Hub | 4.8 / 12.6 MB |
@@ -140,6 +141,54 @@ Points an evaluation must handle (checked on the local copy):
   rotation clips have 3-D ground truth; 485 of the 540 per-camera 2-D files exist.
 - The upstream `dataset_2d.json` / `dataset_3d.json` are partial exports (40 of
   432 clips) of the same values as the text files, so they are not included.
+
+### REHAB24-6 (arm abduction)
+
+Source: Černek, Sedmidubský, Budíková, "REHAB24-6: Physical Therapy Dataset for
+Analyzing Pose Estimation Methods", SISAP 2024; Zenodo
+<https://zenodo.org/records/13305826>, licence CC BY-NC 4.0 (academic,
+non-commercial research; cite the paper). Open download, no request needed; the
+copy in the bucket saves everyone the 4 GB and keeps the exact bytes the
+reports were made from. The videos show identifiable people: keep them in the
+bucket, never in Git or W&B.
+
+Kept: everything except the marker-level archives (`videos.zip`, `3d_joints.zip`,
+`2d_joints.zip`, `Segmentation.csv`, `joints_names.txt`, unzipped in place):
+10 volunteers, 6 exercises, 65 recordings. ArcTrac uses exercise 1, arm
+abduction (right arm; 9 volunteers, 13 recordings), the others are not shoulder
+exercises. The official layout is unchanged:
+
+```
+data/raw/rehab24-6/
+    Segmentation.csv            one row per repetition (semicolon-separated): video_id,
+                                exercise_id, person_id, first/last video frame, correctness
+                                (1/0), the person's orientation towards Camera17, lighting,
+                                other people in frame, mocap errors (Segmentation.txt on Zenodo)
+    joints_names.txt            the 26 skeleton joints by index (BVH names: RightArm is the
+                                shoulder joint, RightForeArm the elbow, RightUpLeg the hip)
+    Ex<1-6>/<video_id>-Camera17-30fps.mp4              landscape 1920x1080, H.264, 30 fps
+    Ex<1-6>/<video_id>-Camera18-30fps-transposed.mp4   the orthogonal camera, stored portrait
+                                                       1080x1920
+    Ex<1-6>/<video_id>-30fps.npy                        3-D joints (frames, 26, 4): x y z metres,
+                                                       +y up, plus a constant 1
+    Ex<1-6>/<video_id>-c17-30fps.npy, -c18-30fps.npy    2-D joints (frames, 26, 2), pixels in
+                                                       that camera's stored frame
+    Ex<1-6>/<video_id>-*120fps.npy                      the same at 120 fps (not used)
+```
+
+Points an evaluation must handle (checked on the local copy):
+
+- Row i of the arrays is video frame i: no lag. Every abduction video has as
+  many frames as its arrays, or one fewer.
+- The 2-D joints are projections of the skeleton and exist on every frame, visible
+  or not, so a joint behind the body still counts against a pose model.
+- Camera18 is orthogonal to Camera17: when the person faces Camera17 (`front`),
+  Camera18 sees them side-on; `half-profile` is oblique for both; `profile`
+  towards Camera17 means Camera18 is the front view.
+- Correct and incorrect repetitions are mixed in one untrimmed video, and the
+  volunteers often hold the arm up before the first repetition; the labels are
+  per repetition, so scoring cuts at the labelled frame ranges.
+- Mocap errors are flagged per repetition (`mocap_erroneous`; none in exercise 1).
 
 ### Adding a dataset
 

@@ -23,7 +23,22 @@ uco:
   bootstrap: 1000           # subject resamples per confidence interval
   seed: 0
 
+# Pose-model evaluation on REHAB24-6 arm abduction (stages rehab24-poses, rehab24-eval;
+# docs/cv/eval_rehab24.md): the abduction counterpart of the UCO flexion evaluation, with
+# a full skeleton (hip included) and a physiotherapist's correct/incorrect label per
+# repetition. Pretrained models are only run and scored, never trained.
+rehab24:
+  exercises: [1]            # 1 = arm abduction, right arm; 2-6 are not shoulder exercises
+  subjects: all             # the 9 volunteers of exercise 1, or e.g. [1, 2]
+  cameras: [17, 18]         # Camera17 (landscape) and Camera18 (portrait), at right angles
+  models: [lite, full, heavy]  # MediaPipe Pose Landmarker release 1, float16: ArcTrac's model
+  target_fps: 15            # ArcTrac's sampling (app/pose.py TARGET_FPS): every 2nd frame at 30 fps
+  min_keypoint_frames: 30   # fewer frames with a person than this: no keypoint metrics for the video
+  workers: auto             # extraction processes (auto = half the cores): speed only, not landmarks
+  bootstrap: 1000           # subject resamples per confidence interval (none below 10 subjects)
+  seed: 0
+
 wandb:
-  enabled: false            # true: uco-eval also logs its numbers and tables (no media) to W&B
+  enabled: false            # true: uco-eval and rehab24-eval also log their numbers and tables (no media) to W&B
   project: arctrac-cv-eval
   entity: null              # the team's W&B entity, so everyone logs to one shared project
