@@ -34,6 +34,67 @@
       "profile_peak_error_vs_forearm_median_deg": -20.2,
       "profile_peak_abs_error_vs_forearm_median_deg": 20.2,
       "profile_peak_in_bracket_rate": 0.712
+    },
+    "gate_check": {
+      "videos": 162,
+      "elbow_score_median": {
+        "near": 0.988,
+        "far": 0.338
+      },
+      "elbow_auc_near_vs_far": 0.999,
+      "gate_passes": {
+        "at_0_70": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_60": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_50": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_45": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_40": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_35": {
+          "near": 162,
+          "far": 2
+        },
+        "at_0_30": {
+          "near": 162,
+          "far": 5
+        },
+        "at_0_25": {
+          "near": 162,
+          "far": 15
+        },
+        "at_0_20": {
+          "near": 162,
+          "far": 41
+        }
+      },
+      "held_out": {
+        "threshold": 0.5,
+        "test": {
+          "at_0_50": {
+            "videos": 78,
+            "near_pass": 78,
+            "far_pass": 0,
+            "peak_error_vs_marker_median_deg": 12.2,
+            "peak_in_bracket": 58,
+            "bracket_videos": 78,
+            "reps_exact": 72,
+            "reps_videos": 78
+          }
+        }
+      }
     }
   },
   "full": {
@@ -70,6 +131,67 @@
       "profile_peak_error_vs_forearm_median_deg": -20.8,
       "profile_peak_abs_error_vs_forearm_median_deg": 20.8,
       "profile_peak_in_bracket_rate": 0.705
+    },
+    "gate_check": {
+      "videos": 162,
+      "elbow_score_median": {
+        "near": 0.992,
+        "far": 0.24
+      },
+      "elbow_auc_near_vs_far": 1.0,
+      "gate_passes": {
+        "at_0_70": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_60": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_50": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_45": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_40": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_35": {
+          "near": 162,
+          "far": 2
+        },
+        "at_0_30": {
+          "near": 162,
+          "far": 4
+        },
+        "at_0_25": {
+          "near": 162,
+          "far": 6
+        },
+        "at_0_20": {
+          "near": 162,
+          "far": 21
+        }
+      },
+      "held_out": {
+        "threshold": 0.5,
+        "test": {
+          "at_0_50": {
+            "videos": 78,
+            "near_pass": 78,
+            "far_pass": 0,
+            "peak_error_vs_marker_median_deg": 9.8,
+            "peak_in_bracket": 58,
+            "bracket_videos": 78,
+            "reps_exact": 76,
+            "reps_videos": 78
+          }
+        }
+      }
     }
   },
   "heavy": {
@@ -106,6 +228,67 @@
       "profile_peak_error_vs_forearm_median_deg": -19.5,
       "profile_peak_abs_error_vs_forearm_median_deg": 19.5,
       "profile_peak_in_bracket_rate": 0.75
+    },
+    "gate_check": {
+      "videos": 162,
+      "elbow_score_median": {
+        "near": 0.984,
+        "far": 0.111
+      },
+      "elbow_auc_near_vs_far": 0.996,
+      "gate_passes": {
+        "at_0_70": {
+          "near": 156,
+          "far": 0
+        },
+        "at_0_60": {
+          "near": 161,
+          "far": 0
+        },
+        "at_0_50": {
+          "near": 162,
+          "far": 0
+        },
+        "at_0_45": {
+          "near": 162,
+          "far": 1
+        },
+        "at_0_40": {
+          "near": 162,
+          "far": 2
+        },
+        "at_0_35": {
+          "near": 162,
+          "far": 3
+        },
+        "at_0_30": {
+          "near": 162,
+          "far": 5
+        },
+        "at_0_25": {
+          "near": 162,
+          "far": 10
+        },
+        "at_0_20": {
+          "near": 162,
+          "far": 14
+        }
+      },
+      "held_out": {
+        "threshold": 0.5,
+        "test": {
+          "at_0_50": {
+            "videos": 78,
+            "near_pass": 78,
+            "far_pass": 0,
+            "peak_error_vs_marker_median_deg": 11.0,
+            "peak_in_bracket": 62,
+            "bracket_videos": 78,
+            "reps_exact": 78,
+            "reps_videos": 78
+          }
+        }
+      }
     }
   },
   "yolo26n": {
@@ -142,6 +325,67 @@
       "profile_peak_error_vs_forearm_median_deg": -19.2,
       "profile_peak_abs_error_vs_forearm_median_deg": 19.2,
       "profile_peak_in_bracket_rate": 0.647
+    },
+    "gate_check": {
+      "videos": 162,
+      "elbow_score_median": {
+        "near": 0.991,
+        "far": 0.706
+      },
+      "elbow_auc_near_vs_far": 0.975,
+      "gate_passes": {
+        "at_0_70": {
+          "near": 162,
+          "far": 3
+        },
+        "at_0_60": {
+          "near": 162,
+          "far": 9
+        },
+        "at_0_50": {
+          "near": 162,
+          "far": 23
+        },
+        "at_0_45": {
+          "near": 162,
+          "far": 34
+        },
+        "at_0_40": {
+          "near": 162,
+          "far": 48
+        },
+        "at_0_35": {
+          "near": 162,
+          "far": 65
+        },
+        "at_0_30": {
+          "near": 162,
+          "far": 91
+        },
+        "at_0_25": {
+          "near": 162,
+          "far": 106
+        },
+        "at_0_20": {
+          "near": 162,
+          "far": 127
+        }
+      },
+      "held_out": {
+        "threshold": 0.5,
+        "test": {
+          "at_0_50": {
+            "videos": 78,
+            "near_pass": 78,
+            "far_pass": 8,
+            "peak_error_vs_marker_median_deg": 11.0,
+            "peak_in_bracket": 53,
+            "bracket_videos": 78,
+            "reps_exact": 75,
+            "reps_videos": 78
+          }
+        }
+      }
     }
   },
   "yolo26s": {
@@ -178,6 +422,67 @@
       "profile_peak_error_vs_forearm_median_deg": -20.6,
       "profile_peak_abs_error_vs_forearm_median_deg": 20.6,
       "profile_peak_in_bracket_rate": 0.699
+    },
+    "gate_check": {
+      "videos": 162,
+      "elbow_score_median": {
+        "near": 0.99,
+        "far": 0.636
+      },
+      "elbow_auc_near_vs_far": 0.935,
+      "gate_passes": {
+        "at_0_70": {
+          "near": 162,
+          "far": 5
+        },
+        "at_0_60": {
+          "near": 162,
+          "far": 6
+        },
+        "at_0_50": {
+          "near": 162,
+          "far": 8
+        },
+        "at_0_45": {
+          "near": 162,
+          "far": 10
+        },
+        "at_0_40": {
+          "near": 162,
+          "far": 12
+        },
+        "at_0_35": {
+          "near": 162,
+          "far": 17
+        },
+        "at_0_30": {
+          "near": 162,
+          "far": 25
+        },
+        "at_0_25": {
+          "near": 162,
+          "far": 41
+        },
+        "at_0_20": {
+          "near": 162,
+          "far": 58
+        }
+      },
+      "held_out": {
+        "threshold": 0.5,
+        "test": {
+          "at_0_50": {
+            "videos": 78,
+            "near_pass": 78,
+            "far_pass": 0,
+            "peak_error_vs_marker_median_deg": 12.2,
+            "peak_in_bracket": 51,
+            "bracket_videos": 78,
+            "reps_exact": 73,
+            "reps_videos": 78
+          }
+        }
+      }
     }
   },
   "yolo26m": {
@@ -214,6 +519,67 @@
       "profile_peak_error_vs_forearm_median_deg": -21.0,
       "profile_peak_abs_error_vs_forearm_median_deg": 21.0,
       "profile_peak_in_bracket_rate": 0.577
+    },
+    "gate_check": {
+      "videos": 162,
+      "elbow_score_median": {
+        "near": 0.992,
+        "far": 0.778
+      },
+      "elbow_auc_near_vs_far": 0.887,
+      "gate_passes": {
+        "at_0_70": {
+          "near": 162,
+          "far": 5
+        },
+        "at_0_60": {
+          "near": 162,
+          "far": 5
+        },
+        "at_0_50": {
+          "near": 162,
+          "far": 9
+        },
+        "at_0_45": {
+          "near": 162,
+          "far": 9
+        },
+        "at_0_40": {
+          "near": 162,
+          "far": 12
+        },
+        "at_0_35": {
+          "near": 162,
+          "far": 16
+        },
+        "at_0_30": {
+          "near": 162,
+          "far": 20
+        },
+        "at_0_25": {
+          "near": 162,
+          "far": 30
+        },
+        "at_0_20": {
+          "near": 162,
+          "far": 45
+        }
+      },
+      "held_out": {
+        "threshold": 0.5,
+        "test": {
+          "at_0_50": {
+            "videos": 78,
+            "near_pass": 78,
+            "far_pass": 0,
+            "peak_error_vs_marker_median_deg": 7.3,
+            "peak_in_bracket": 43,
+            "bracket_videos": 78,
+            "reps_exact": 78,
+            "reps_videos": 78
+          }
+        }
+      }
     }
   },
   "movenet_lightning": {
@@ -250,6 +616,77 @@
       "profile_peak_error_vs_forearm_median_deg": -19.9,
       "profile_peak_abs_error_vs_forearm_median_deg": 19.9,
       "profile_peak_in_bracket_rate": 0.692
+    },
+    "gate_check": {
+      "videos": 162,
+      "elbow_score_median": {
+        "near": 0.508,
+        "far": 0.498
+      },
+      "elbow_auc_near_vs_far": 0.528,
+      "gate_passes": {
+        "at_0_70": {
+          "near": 0,
+          "far": 0
+        },
+        "at_0_60": {
+          "near": 0,
+          "far": 0
+        },
+        "at_0_50": {
+          "near": 13,
+          "far": 9
+        },
+        "at_0_45": {
+          "near": 43,
+          "far": 34
+        },
+        "at_0_40": {
+          "near": 91,
+          "far": 75
+        },
+        "at_0_35": {
+          "near": 147,
+          "far": 132
+        },
+        "at_0_30": {
+          "near": 160,
+          "far": 157
+        },
+        "at_0_25": {
+          "near": 162,
+          "far": 161
+        },
+        "at_0_20": {
+          "near": 162,
+          "far": 162
+        }
+      },
+      "held_out": {
+        "threshold": 0.3,
+        "test": {
+          "at_0_50": {
+            "videos": 78,
+            "near_pass": 4,
+            "far_pass": 4,
+            "peak_error_vs_marker_median_deg": 9.1,
+            "peak_in_bracket": 54,
+            "bracket_videos": 78,
+            "reps_exact": 65,
+            "reps_videos": 78
+          },
+          "at_0_30": {
+            "videos": 78,
+            "near_pass": 76,
+            "far_pass": 76,
+            "peak_error_vs_marker_median_deg": 11.1,
+            "peak_in_bracket": 52,
+            "bracket_videos": 78,
+            "reps_exact": 76,
+            "reps_videos": 78
+          }
+        }
+      }
     }
   },
   "movenet_thunder": {
@@ -286,6 +723,77 @@
       "profile_peak_error_vs_forearm_median_deg": -21.3,
       "profile_peak_abs_error_vs_forearm_median_deg": 21.3,
       "profile_peak_in_bracket_rate": 0.654
+    },
+    "gate_check": {
+      "videos": 162,
+      "elbow_score_median": {
+        "near": 0.626,
+        "far": 0.54
+      },
+      "elbow_auc_near_vs_far": 0.633,
+      "gate_passes": {
+        "at_0_70": {
+          "near": 0,
+          "far": 0
+        },
+        "at_0_60": {
+          "near": 3,
+          "far": 0
+        },
+        "at_0_50": {
+          "near": 88,
+          "far": 9
+        },
+        "at_0_45": {
+          "near": 124,
+          "far": 44
+        },
+        "at_0_40": {
+          "near": 148,
+          "far": 89
+        },
+        "at_0_35": {
+          "near": 158,
+          "far": 131
+        },
+        "at_0_30": {
+          "near": 162,
+          "far": 157
+        },
+        "at_0_25": {
+          "near": 162,
+          "far": 162
+        },
+        "at_0_20": {
+          "near": 162,
+          "far": 162
+        }
+      },
+      "held_out": {
+        "threshold": 0.35,
+        "test": {
+          "at_0_50": {
+            "videos": 78,
+            "near_pass": 39,
+            "far_pass": 5,
+            "peak_error_vs_marker_median_deg": 9.5,
+            "peak_in_bracket": 56,
+            "bracket_videos": 78,
+            "reps_exact": 77,
+            "reps_videos": 78
+          },
+          "at_0_35": {
+            "videos": 78,
+            "near_pass": 75,
+            "far_pass": 61,
+            "peak_error_vs_marker_median_deg": 11.1,
+            "peak_in_bracket": 57,
+            "bracket_videos": 78,
+            "reps_exact": 78,
+            "reps_videos": 78
+          }
+        }
+      }
     }
   },
   "perfect": {
@@ -300,5 +808,11 @@
       "front_oblique_peak_error_deg": 2.3,
       "rear_oblique_peak_error_deg": 4.5
     }
+  },
+  "gate_check": {
+    "production_threshold": 0.5,
+    "target_pass": 0.95,
+    "tune_subjects": 14,
+    "test_subjects": 13
   }
 }
