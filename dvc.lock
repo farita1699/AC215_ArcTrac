@@ -5,7 +5,7 @@ stages:
     deps:
     - path: data/eval
       hash: md5
-      md5: 07814bf0ac3ea881c785181cdd968992.dir
+      md5: 6898872d3e1e7701cc68cbfa5b163eee.dir
       size: 20159
       nfiles: 3
     - path: data/literature
@@ -20,7 +20,7 @@ stages:
     outs:
     - path: data/version_manifest.json
       hash: md5
-      md5: 51552c209bbb4e546fafd1d98279e0b4
+      md5: ebf97c0d68bc01d703ca123e6f5ba844
       size: 8448
   uco-poses@lite:
     cmd: uv run --locked --project services/cv-pipeline --extra eval python 

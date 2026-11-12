@@ -16,16 +16,19 @@ with the backend's hard rules.
 
 | check | measures | flagged at |
 |---|---|---|
-| trunk_lean | trunk tilt (other side's hip -> shoulder) during a rep vs rest, image plane | >= 10° |
+| trunk_lean | trunk tilt (other side's hip -> shoulder) during a rep vs rest, image plane | >= 12° |
 | shoulder_hiking | ear-shoulder gap shrinking while the arm is below 90° (not side-on) | >= 30% |
-| bent_elbow | elbow bend near the top of each rep | >= 30° |
-| uneven_reps | spread of the repetition peaks (needs 3+ reps) | >= 20° |
+| bent_elbow | elbow bend near the top of each rep | >= 49° |
+| uneven_reps | spread of the repetition peaks (needs 3+ reps) | >= 25° |
 | fast_lowering | lowering time as % of raising time through the same band (needs 2+ reps) | <= 50% |
 
-THRESHOLDS ARE PROVISIONAL: chosen from the geometry, not yet calibrated on
-recordings with deliberate faults (docs/cv/README.md, experiment 6). Bump
-CHECKS_VERSION whenever a threshold or a definition changes; it is part of the
-cv model_version stored with every session."""
+THRESHOLDS ARE CALIBRATED FOR FALSE ALARMS ONLY (checks-0.2): eval/check_calibration.py
+set each one so that at most 5% of UCO's clean flexion videos are flagged (27 healthy
+volunteers, MediaPipe full, the marked arm), overall and on held-out subjects, and
+never more sensitive than the first, geometry-based values. Whether real faults are
+still caught is untested until recordings with deliberate faults exist
+(docs/cv/README.md, experiment 6). Bump CHECKS_VERSION whenever a threshold or a
+definition changes; it is part of the cv model_version stored with every session."""
 
 from dataclasses import dataclass
 
@@ -34,7 +37,7 @@ import numpy as np
 from app.angles import LANDMARKS, Rep, angle_between, segment_reps, smooth
 from app.pose import Frame, VideoPose
 
-CHECKS_VERSION = "checks-0.1"
+CHECKS_VERSION = "checks-0.2"
 
 NOSE = 0
 EARS = {"left": 7, "right": 8}
@@ -62,11 +65,15 @@ class Rule:
         return value <= level if self.lower_is_worse else value >= level
 
 
+# Clean UCO flexion videos flagged (checks-0.1 -> 0.2): trunk_lean 9% -> 2%,
+# bent_elbow 24% -> 4% (healthy volunteers bend the elbow 20° at the top, median),
+# uneven_reps 8% -> 4%; shoulder_hiking (2%) and fast_lowering (0.4%) already met
+# the 5% target. Moderate keeps its distance from the threshold.
 RULES = {
-    "trunk_lean": Rule(10, 20, "deg"),
+    "trunk_lean": Rule(12, 22, "deg"),
     "shoulder_hiking": Rule(30, 50, "%"),
-    "bent_elbow": Rule(30, 50, "deg"),
-    "uneven_reps": Rule(20, 35, "deg"),
+    "bent_elbow": Rule(49, 69, "deg"),
+    "uneven_reps": Rule(25, 40, "deg"),
     "fast_lowering": Rule(50, 33, "%", lower_is_worse=True),
 }
 

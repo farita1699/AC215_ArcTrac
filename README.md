@@ -161,7 +161,8 @@ moves most → smoothed series, peak, mean and rep count → quality gate (lengt
 person visible, joints visible, enough movement). It also checks *how* the reps
 were done — trunk lean, shoulder hiking, bent elbow, uneven reps, dropping the
 arm — and the agent uses those checks in its prompt and literature search
-(thresholds provisional; see the CV doc). External rotation is not
+(thresholds set so that at most 5% of UCO's clean videos are flagged; whether
+real faults are caught is not yet tested; see the CV doc). External rotation is not
 supported yet and returns a retake message. Design, parameters and model
 versions: [`docs/cv/README.md`](docs/cv/README.md).
 

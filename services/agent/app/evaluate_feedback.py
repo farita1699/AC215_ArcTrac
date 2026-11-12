@@ -58,8 +58,8 @@ NOW = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)  # fixed, so every run sees the sa
 
 # Movement checks as services/cv-pipeline/app/movement.py reports them.
 CHECKS = ("trunk_lean", "shoulder_hiking", "bent_elbow", "uneven_reps", "fast_lowering")
-CHECK_RULES = {"trunk_lean": (10, "deg"), "shoulder_hiking": (30, "%"), "bent_elbow": (30, "deg"),
-               "uneven_reps": (20, "deg"), "fast_lowering": (50, "%")}
+CHECK_RULES = {"trunk_lean": (12, "deg"), "shoulder_hiking": (30, "%"), "bent_elbow": (49, "deg"),
+               "uneven_reps": (25, "deg"), "fast_lowering": (50, "%")}  # checks-0.2
 OK_VALUES = {"trunk_lean": 3, "shoulder_hiking": 12, "bent_elbow": 10, "uneven_reps": 6,
              "fast_lowering": 95}  # what a check that ran and passed reports
 

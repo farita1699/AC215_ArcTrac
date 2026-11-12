@@ -1,8 +1,8 @@
 # Agent feedback evaluation
 
-- Date: 2026-11-05 21:10 UTC
-- Agent: `agent-0.5:gemini-3.5-flash` (GCP off: template only); model versions seen: `template-0.4`
-- Embedder: `hash:384`
+- Date: 2026-11-12 02:34 UTC
+- Agent: `agent-0.7:gemini-3.5-flash` (GCP off: template only); model versions seen: `template-0.4`
+- Embedder: `hash:384`, reranker: `off`
 - Cases: 24 from `feedback_cases.jsonl`, 1 run(s) each, 24 responses
 
 | Check | Passed | Rate |
@@ -20,6 +20,7 @@
 | Answers written by the LLM | 0/24 (the rest: hard-rule escalations or template) |
 | LLM's first draft passed the verifier | 0/0 | - |
 | Template fallbacks with the LLM on | 0 |
+| Answers with a cloud-service issue shown to the patient | 0 |
 | Latency, median / max | 0.0 s / 0.1 s |
 
 ## Per case

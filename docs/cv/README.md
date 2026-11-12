@@ -46,7 +46,7 @@ pixels before measuring, otherwise a 16:9 frame distorts angles.
 `model_version` in every response (stored by the backend in
 `session_metrics.raw.cv_model_version`) records model, release, angle source,
 code version and movement-check version, e.g.
-`pose_landmarker_full-v1+image-angles-0.2+checks-0.1`.
+`pose_landmarker_full-v1+image-angles-0.2+checks-0.2`.
 
 ## Movement checks
 
@@ -58,10 +58,10 @@ repeats. They are coaching points, never red flags.
 
 | Check | Measures | Flagged at | Moderate at | Views |
 |---|---|---|---|---|
-| `trunk_lean` | Tilt of the non-exercising side's hip → shoulder line vs the resting posture | ≥ 10° | ≥ 20° | all (front = sideways, side = forward/backward) |
+| `trunk_lean` | Tilt of the non-exercising side's hip → shoulder line vs the resting posture | ≥ 12° | ≥ 22° | all (front = sideways, side = forward/backward) |
 | `shoulder_hiking` | Ear–shoulder gap shrinking vs rest, while the arm is below 90° | ≥ 30% | ≥ 50% | front, oblique |
-| `bent_elbow` | Elbow bend near the top of each rep (median above the high threshold) | ≥ 30° | ≥ 50° | all |
-| `uneven_reps` | Highest minus lowest repetition peak (3+ reps) | ≥ 20° | ≥ 35° | all |
+| `bent_elbow` | Elbow bend near the top of each rep (median above the high threshold) | ≥ 49° | ≥ 69° | all |
+| `uneven_reps` | Highest minus lowest repetition peak (3+ reps) | ≥ 25° | ≥ 40° | all |
 | `fast_lowering` | Lowering time as % of raising time through the same angle band (2+ complete reps) | ≤ 50% | ≤ 33% | all |
 
 `camera_view` (front / side / oblique) comes from shoulder width relative to
@@ -72,9 +72,27 @@ The backend stores them in `session_metrics.raw.movement`; the agent puts them
 in the LLM's patient data, fetches the movement card for each flagged check
 (`data/literature/movement_cards/`) and runs one literature search per flagged check.
 
-**Thresholds are provisional.** Two choices were adjusted on the team
-recordings (healthy subject, no deliberate faults), where every check now
-reads `ok` with margin (trunk 1–4°, hiking 9–16%, elbow 8–17°):
+**Calibrated for false alarms (`checks-0.2`).** The first thresholds came from
+geometry. On UCO's 270 clean flexion videos (27 healthy volunteers, MediaPipe
+full, the marked arm) they flagged trunk lean on 9%, bent elbow on 24% (healthy
+volunteers bend the elbow 20° at the top, median) and uneven reps on 8%.
+`eval/check_calibration.py` reads each check's value on those videos from
+`per_clip.csv` and moves its threshold, only ever toward fewer flags, until at
+most 5% of the videos are flagged, both overall and on held-out subjects (median
+over 50 splits of the subjects into 2/3 and 1/3). Shoulder hiking (2%) and fast
+lowering (0.4%) already met that and are unchanged. Result, report in
+[`check_calibration.md`](check_calibration.md):
+
+| Check | Clean videos flagged, `checks-0.1` → `0.2` | Held-out subjects, median (worst split) | Side-on (profile) videos |
+|---|---|---|---|
+| `trunk_lean` | 9% → 2% | 2% (4%) | 1% |
+| `bent_elbow` | 24% → 4% | 4% (11%) | 4% |
+| `uneven_reps` | 8% → 4% | 3% (11%) | 5% |
+
+This bounds false alarms on healthy, instructed movement only. Whether a real
+fault is still caught is untested until experiment 6 below; the two
+definitions tuned on the team recordings (healthy subject, every check `ok` with
+margin) still hold:
 
 - the trunk line uses the *non-exercising* side, because the exercising
   shoulder's landmark moves with the arm (it produced an 11° "lean" mid-lift
@@ -82,8 +100,13 @@ reads `ok` with margin (trunk 1–4°, hiking 9–16%, elbow 8–17°):
 - shoulder hiking is only measured below 90°, because the ear–shoulder gap
   shrinks ~16–20% by 90–100° and 34% by 120° in normal movement.
 
-Whether real faults are caught is untested on video until experiment 6 below.
-Bump `CHECKS_VERSION` in `app/movement.py` when a threshold or definition changes.
+Bump `CHECKS_VERSION` in `app/movement.py` when a threshold or definition
+changes. To recalibrate after `make eval-cv` (needs `per_clip.csv`, e.g.
+`dvc pull data/processed/uco-phyrehab/eval/per_clip.csv`):
+
+```bash
+uv run --project services/cv-pipeline python services/cv-pipeline/eval/check_calibration.py
+```
 
 ## Quality gate
 

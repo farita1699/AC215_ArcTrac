@@ -12,7 +12,7 @@ from app.main import RecommendRequest, RecommendResponse
 
 CASES = ef.load_cases(Path(__file__).resolve().parents[3] / "data" / "eval" / "feedback_cases.jsonl")
 # Severity levels, as in services/cv-pipeline/app/movement.py RULES.
-MODERATE = {"trunk_lean": 20, "shoulder_hiking": 50, "bent_elbow": 50, "uneven_reps": 35}
+MODERATE = {"trunk_lean": 22, "shoulder_hiking": 50, "bent_elbow": 69, "uneven_reps": 40}
 FAST_MODERATE = 33
 
 

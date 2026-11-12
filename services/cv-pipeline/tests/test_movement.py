@@ -126,17 +126,23 @@ def test_shoulder_hiking_is_flagged():
 
 
 def test_bent_elbow_is_flagged_and_hidden_wrist_is_not_assessed():
-    bent = checks(analyze(video(reps([100] * 4), bend=40), "abduction"))["bent_elbow"]
-    assert bent["status"] == "flagged"
-    assert bent["value"] == pytest.approx(40, abs=3)
-    hidden = checks(analyze(video(reps([100] * 4), bend=40, wrist_vis=0.1), "abduction"))
+    bent = checks(analyze(video(reps([100] * 4), bend=55), "abduction"))["bent_elbow"]
+    assert bent["status"] == "flagged" and bent["severity"] == "mild"
+    assert bent["value"] == pytest.approx(55, abs=3)
+    hidden = checks(analyze(video(reps([100] * 4), bend=55, wrist_vis=0.1), "abduction"))
     assert hidden["bent_elbow"]["status"] == "not_assessed"
 
 
+def test_ordinary_elbow_bend_is_not_flagged():
+    # Healthy UCO volunteers bend the elbow ~20° at the top (median): not a fault.
+    bent = checks(analyze(video(reps([100] * 4), bend=35), "abduction"))["bent_elbow"]
+    assert bent["status"] == "ok" and bent["value"] == pytest.approx(35, abs=3)
+
+
 def test_fading_repetitions_are_flagged():
-    u = checks(analyze(video(reps([120, 120, 118, 95, 92])), "abduction"))["uneven_reps"]
+    u = checks(analyze(video(reps([120, 120, 118, 92, 88])), "abduction"))["uneven_reps"]
     assert u["status"] == "flagged"
-    assert u["value"] == pytest.approx(28, abs=3)
+    assert u["value"] == pytest.approx(32, abs=3)
     assert u["reps"] == [4, 5]
     assert "later repetitions were lower" in u["detail"]
 
