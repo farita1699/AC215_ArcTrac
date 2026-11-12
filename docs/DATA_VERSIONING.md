@@ -141,6 +141,33 @@ Points an evaluation must handle (checked on the local copy):
 - The upstream `dataset_2d.json` / `dataset_3d.json` are partial exports (40 of
   432 clips) of the same values as the text files, so they are not included.
 
+### UCO flexion split (train / test)
+
+Fine-tuning uses one fixed, subject-level split of the flexion clips (09/13), kept
+in the bucket so that every training run, on a laptop or on Vertex AI, reads the
+same subjects. DVC stage `uco-flexion-split` (`services/cv-pipeline/eval/uco_split.py`,
+settings in `params.yaml` `uco_split`) writes:
+
+| Path | Where | Contents |
+|---|---|---|
+| `data/splits/uco_flexion.json` | Git | test subjects, training subjects and their cross-validation folds, per-subject annotation counts, seed |
+| `docs/cv/uco_split.md` | Git | the same split as a table, and how to use it |
+| `data/processed/uco-flexion/train/`, `.../test/` | bucket (DVC) | that part's clips in the raw release's layout, their UCOPhyRehab++ labels, and `split.json` |
+
+A volunteer's videos never sit on both sides. The folders are byte copies of
+`data/raw`, and DVC stores files by content, so they add only folder listings and
+a few small files to the bucket. To get them:
+
+```bash
+uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc pull data/processed/uco-flexion/train
+uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc pull data/processed/uco-flexion/test
+```
+
+Rebuilding the split needs the whole raw dataset (`dvc repro uco-flexion-split`
+refuses a partial pull) and gives the same subjects for the same settings. Do not
+change the settings once a test result has been reported: a new split is a new
+test set.
+
 ### Adding a dataset
 
 Put it under `data/raw/<dataset>` (derived exports under
