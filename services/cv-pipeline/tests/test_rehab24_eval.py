@@ -270,7 +270,7 @@ def test_aggregate_headline_and_report(tmp_path):
                  "target_fps": 15, "bootstrap": 20, "seed": 0}
     text = rehab24_report.render(rows=rows, reps=reps, agg=agg, faults=faults, head=head,
                                  prov=prov, prm=prm, models=["lite", "full"], clips=clips)
-    assert "## Headline" in text and "| full | 4 | 4/4 |" in text
+    assert "## Headline" in text and "| full | MediaPipe | 4 | 4/4 |" in text
     assert "| perfect keypoints |" in text
     assert "| full | image | front | 2 |" in text and "| full | world | all |" in text
     assert "## Movement checks against the physiotherapist's labels" in text

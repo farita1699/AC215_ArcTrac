@@ -281,16 +281,16 @@ adds **arm abduction**: 9 volunteers raising the straightened right arm sideways
 a full 26-joint motion-capture skeleton, and a physiotherapist's **correct /
 incorrect label on every one of the 178 repetitions** (at least five correct and
 five deliberately wrong per recording; the mistake itself is not named). The
-same MediaPipe lite/full/heavy models run through the unchanged `app/pose.py`
-and `app/analysis.py`; the YOLO26 and MoveNet adapters work too
-(`rehab24_poses.py --model yolo26n`) but are not in the default stages.
-**Nothing is trained or fine-tuned.** The report, `eval_rehab24.md`, is written
-by the first full `make eval-rehab24` (not run yet: the team will score every
-model, including the fine-tuned YOLO, in one pass at the end).
+same eight pretrained models as on UCO run through the unchanged `app/pose.py`
+and `app/analysis.py`: MediaPipe lite/full/heavy, and for comparison
+YOLO26-pose n/s/m and MoveNet Lightning/Thunder through the same adapter
+(`eval/coco_pose.py`, params `rehab24.yolo` and `rehab24.movenet`).
+**Nothing is trained or fine-tuned.** Report: [`eval_rehab24.md`](eval_rehab24.md).
 
 | Stage (`dvc.yaml`) | Script | Output |
 |---|---|---|
 | `rehab24-poses@<model>`: MediaPipe landmarks (a few minutes per model) | `eval/rehab24_poses.py` (reuses `uco_poses.py`) | `data/processed/rehab24-6/poses/<model>/*.npz` + `manifest.json` |
+| `rehab24-poses-yolo@<model>`, `rehab24-poses-movenet@<model>`: the comparison models' landmarks, the slow part | `eval/rehab24_poses.py` with `eval/coco_pose.py` | the same, per model |
 | `rehab24-eval`: scoring from that cache, in seconds | `eval/rehab24_eval.py` (`rehab24.py`, `metrics.py`, `rehab24_report.py`) | `data/processed/rehab24-6/eval/per_clip.csv`, `per_rep.csv`, `aggregate.csv`, `faults.csv`, `metrics/rehab24_pose_eval.json`, `eval_rehab24.md` |
 
 ```bash

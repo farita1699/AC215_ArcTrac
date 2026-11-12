@@ -576,7 +576,8 @@ def main() -> int:
     p.add_argument("--out", type=Path, default=REPO / "data/processed/rehab24-6/eval")
     p.add_argument("--metrics", type=Path, default=REPO / "metrics/rehab24_pose_eval.json")
     p.add_argument("--report", type=Path, default=REPO / "docs/cv/eval_rehab24.md")
-    p.add_argument("--models", help="comma-separated, e.g. lite,full (default: params)")
+    p.add_argument("--models", help="comma-separated, e.g. lite,full,yolo26n (default: params "
+                   "models + yolo + movenet)")
     p.add_argument("--exercises", help="comma-separated (default: params)")
     p.add_argument("--subjects", help="comma-separated or 'all' (default: params)")
     p.add_argument("--cameras", help="comma-separated (default: params)")
@@ -591,9 +592,9 @@ def main() -> int:
             return prm[key]
         return flag if flag == "all" else [t.strip() for t in flag.split(",") if t.strip()]
 
-    models = list(pick(args.models, "models"))
+    models = pose_models.selected(prm) if args.models is None else list(pick(args.models, "models"))
     for m in models:
-        pose_models.get(m)
+        pose_models.get(m)  # an unknown name stops here
     seg = rehab24.read_segmentation(args.data / "Segmentation.csv")
     exercises, subjects, cameras = rehab24.normalize(
         pick(args.exercises, "exercises"), pick(args.subjects, "subjects"),
@@ -603,6 +604,8 @@ def main() -> int:
         sys.exit(f"exercise(s) {not_elevation} are not arm elevation; ArcTrac measures only "
                  f"{sorted(rehab24.ELEVATION)} (arm abduction)")
     prm |= {"models": models, "exercises": exercises, "subjects": subjects, "cameras": cameras}
+    prm.pop("yolo", None)  # folded into prm["models"] (every model, in report order)
+    prm.pop("movenet", None)
 
     clips = rehab24.clips(args.data, seg, exercises, subjects, cameras)
     if gone := rehab24.missing_videos(clips):

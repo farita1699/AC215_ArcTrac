@@ -112,9 +112,9 @@ def headline_section(agg, models, faults, few) -> list[str]:
            "ArcTrac minus truth, median over videos in degrees"
            + (" (no confidence intervals: fewer than 10 subjects)." if few
               else " [95% CI from resampling subjects]."), ""]
-    header = ["Model", "Videos", "Gate pass", "Side correct", "View correct", "Reps exact",
-              "Peak error", "|Peak error|", "Per-rep |peak error|", "Reps within 10°",
-              "Frame MAE", "PCK@0.2"]
+    header = ["Model", "Family", "Videos", "Gate pass", "Side correct", "View correct",
+              "Reps exact", "Peak error", "|Peak error|", "Per-rep |peak error|",
+              "Reps within 10°", "Frame MAE", "PCK@0.2"]
     rows = []
     for m in [*models, PERFECT]:
         key = (m, "image", "all")
@@ -122,12 +122,14 @@ def headline_section(agg, models, faults, few) -> list[str]:
         if c is None:
             continue
         if m == PERFECT:
-            rows.append([label(m), str(c["videos"]), "–", "–", "–", rate(agg, key, "reps_exact"),
-                         deg(agg, key, "peak_error"), deg(agg, key, "peak_abs_error", signed=False),
+            rows.append([label(m), "–", str(c["videos"]), "–", "–", "–",
+                         rate(agg, key, "reps_exact"), deg(agg, key, "peak_error"),
+                         deg(agg, key, "peak_abs_error", signed=False),
                          deg(agg, key, "rep_peak_abs_error", signed=False),
                          rate(agg, key, "rep_peak_within_10"), num(agg, key, "frame_mae"), "–"])
         else:
-            rows.append([m, str(c["videos"]), rate(agg, key, "gate_pass"),
+            rows.append([m, FAMILY[pose_models.get(m).family], str(c["videos"]),
+                         rate(agg, key, "gate_pass"),
                          rate(agg, key, "side_correct"), rate(agg, key, "view_correct"),
                          rate(agg, key, "reps_exact"), deg(agg, key, "peak_error"),
                          deg(agg, key, "peak_abs_error", signed=False),
@@ -144,6 +146,17 @@ def headline_section(agg, models, faults, few) -> list[str]:
             "lengths of the projected skeleton joint, every frame with a person (the skeleton "
             "joint and MediaPipe's landmark are not the same point, so this carries a "
             "definitional offset too).", ""]
+    if any(pose_models.get(m).family != "mediapipe" for m in models):
+        out += ["YOLO26-pose and MoveNet run inside the same `app/pose.py` with only the "
+                "landmarker swapped (`eval/coco_pose.py`): the same frames, angle code, quality "
+                "gate, rep counter and movement checks. They predict the 17 COCO keypoints at "
+                "MediaPipe's indices and their own keypoint confidence stands in for MediaPipe's "
+                "visibility against ArcTrac's unchanged 0.5 threshold, which was chosen for "
+                "MediaPipe: a model whose confidences run lower loses frames to the threshold, "
+                "which costs gate passes and arm picks. They have no 3-D world landmarks, so "
+                "image rows only. YOLO26 is AGPL-3.0 (fine to evaluate; shipping it would mean "
+                "an AGPL service or an Ultralytics licence); MediaPipe and MoveNet are Apache-2.0.",
+                ""]
     return out
 
 

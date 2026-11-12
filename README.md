@@ -74,8 +74,9 @@ services up, and the app served by them:
   [`docs/cv/eval_uco.md`](docs/cv/eval_uco.md). The same for **abduction** on
   REHAB24-6, with a full skeleton and a physiotherapist's correct/incorrect
   label per repetition (the first test of the movement checks on real faults):
-  stages `rehab24-poses` and `rehab24-eval` (`make eval-rehab24`, which writes
-  `docs/cv/eval_rehab24.md`; pending the final all-model run). Dataset notes in
+  stages `rehab24-poses`, `rehab24-poses-yolo`, `rehab24-poses-movenet` and
+  `rehab24-eval` (`make eval-rehab24`); report in
+  [`docs/cv/eval_rehab24.md`](docs/cv/eval_rehab24.md), dataset notes in
   [`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md#rehab24-6-arm-abduction).
 - **Experiment logs + next iteration**: reference-angle results on team
   recordings in [`docs/m2/e2e_run_2026-10-16.md`](docs/m2/e2e_run_2026-10-16.md);

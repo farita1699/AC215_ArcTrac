@@ -32,6 +32,9 @@ rehab24:
   subjects: all             # the 9 volunteers of exercise 1, or e.g. [1, 2]
   cameras: [17, 18]         # Camera17 (landscape) and Camera18 (portrait), at right angles
   models: [lite, full, heavy]  # MediaPipe Pose Landmarker release 1, float16: ArcTrac's model
+  # Other pretrained models, scored the same way for comparison (eval/pose_models.py):
+  yolo: [yolo26n, yolo26s, yolo26m]              # YOLO26-pose, Ultralytics (AGPL-3.0)
+  movenet: [movenet_lightning, movenet_thunder]  # MoveNet single-pose, Google (Apache-2.0)
   target_fps: 15            # ArcTrac's sampling (app/pose.py TARGET_FPS): every 2nd frame at 30 fps
   min_keypoint_frames: 30   # fewer frames with a person than this: no keypoint metrics for the video
   workers: auto             # extraction processes (auto = half the cores): speed only, not landmarks

@@ -659,3 +659,231 @@ stages:
       hash: md5
       md5: 3291d9d4554c7af886f993e54019361e
       size: 4028
+  rehab24-poses@lite:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/rehab24_poses.py --model lite
+    deps:
+    - path: data/raw/rehab24-6
+      hash: md5
+      md5: 32b8bd4897f86aa8ba058107491fa021.dir
+      size: 4205813890
+      nfiles: 522
+    - path: models/pose_landmarker_lite.task
+      hash: md5
+      md5: 04a75ddf7c811ac7a1a4523266dd7d88
+      size: 5777746
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/rehab24.py
+      hash: md5
+      md5: 86aafb0e3fa9591b07e64d229dcb5458
+      size: 10165
+    - path: services/cv-pipeline/eval/rehab24_poses.py
+      hash: md5
+      md5: 4b0954916e8880855340948d63e68f90
+      size: 5264
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        rehab24.cameras:
+        - 17
+        - 18
+        rehab24.exercises:
+        - 1
+        rehab24.subjects: all
+        rehab24.target_fps: 15
+    outs:
+    - path: data/processed/rehab24-6/poses/lite
+      hash: md5
+      md5: e5945fa93ba035110fa30c39810bb678.dir
+      size: 31522225
+      nfiles: 27
+  rehab24-poses@full:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/rehab24_poses.py --model full
+    deps:
+    - path: data/raw/rehab24-6
+      hash: md5
+      md5: 32b8bd4897f86aa8ba058107491fa021.dir
+      size: 4205813890
+      nfiles: 522
+    - path: models/pose_landmarker_full.task
+      hash: md5
+      md5: 83879689d373d143be094c972355e48e
+      size: 9398198
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/rehab24.py
+      hash: md5
+      md5: 86aafb0e3fa9591b07e64d229dcb5458
+      size: 10165
+    - path: services/cv-pipeline/eval/rehab24_poses.py
+      hash: md5
+      md5: 4b0954916e8880855340948d63e68f90
+      size: 5264
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        rehab24.cameras:
+        - 17
+        - 18
+        rehab24.exercises:
+        - 1
+        rehab24.subjects: all
+        rehab24.target_fps: 15
+    outs:
+    - path: data/processed/rehab24-6/poses/full
+      hash: md5
+      md5: d7d9f0af0ecc38ae6f2aba6d9faafcdf.dir
+      size: 31396398
+      nfiles: 27
+  rehab24-poses@heavy:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/rehab24_poses.py --model heavy
+    deps:
+    - path: data/raw/rehab24-6
+      hash: md5
+      md5: 32b8bd4897f86aa8ba058107491fa021.dir
+      size: 4205813890
+      nfiles: 522
+    - path: models/pose_landmarker_heavy.task
+      hash: md5
+      md5: 453dec4d02ccc4d3ce812b6de84fa516
+      size: 30664242
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/rehab24.py
+      hash: md5
+      md5: 86aafb0e3fa9591b07e64d229dcb5458
+      size: 10165
+    - path: services/cv-pipeline/eval/rehab24_poses.py
+      hash: md5
+      md5: 4b0954916e8880855340948d63e68f90
+      size: 5264
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        rehab24.cameras:
+        - 17
+        - 18
+        rehab24.exercises:
+        - 1
+        rehab24.subjects: all
+        rehab24.target_fps: 15
+    outs:
+    - path: data/processed/rehab24-6/poses/heavy
+      hash: md5
+      md5: 8e63d958b9ccf804be54e3e55567544b.dir
+      size: 31253173
+      nfiles: 27
+  rehab24-poses-yolo@yolo26n:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/rehab24_poses.py --model yolo26n
+    deps:
+    - path: data/raw/rehab24-6
+      hash: md5
+      md5: 32b8bd4897f86aa8ba058107491fa021.dir
+      size: 4205813890
+      nfiles: 522
+    - path: models/yolo26n-pose.pt
+      hash: md5
+      md5: af743a72087d8101c1025b9165056f79
+      size: 7878574
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/coco_pose.py
+      hash: md5
+      md5: c816c646cfcff8abd6d6d0fcd48d316f
+      size: 12287
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: ced229e4efb7d220293ab4b0ca6fee77
+      size: 4375
+    - path: services/cv-pipeline/eval/rehab24.py
+      hash: md5
+      md5: 86aafb0e3fa9591b07e64d229dcb5458
+      size: 10165
+    - path: services/cv-pipeline/eval/rehab24_poses.py
+      hash: md5
+      md5: 4b0954916e8880855340948d63e68f90
+      size: 5264
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 93ca79ef3acede95f26b98707130dc9d
+      size: 12027
+    - path: services/cv-pipeline/eval/uco_poses.py
+      hash: md5
+      md5: e38748122e44c06d09067cbe35f1ec58
+      size: 10653
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    params:
+      params.yaml:
+        rehab24.cameras:
+        - 17
+        - 18
+        rehab24.exercises:
+        - 1
+        rehab24.subjects: all
+        rehab24.target_fps: 15
+    outs:
+    - path: data/processed/rehab24-6/poses/yolo26n
+      hash: md5
+      md5: b19fd458aa00924d42b13bf8d8f658e7.dir
+      size: 8135562
+      nfiles: 27

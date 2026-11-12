@@ -202,6 +202,60 @@ stages:
         - data/processed/rehab24-6/poses/${item}:
             persist: true
 
+  # ... and the comparison models, inside the same app/pose.py with only the
+  # landmarker swapped (eval/coco_pose.py), as in the UCO stages.
+  rehab24-poses-yolo:
+    foreach: ${rehab24.yolo}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/rehab24_poses.py --model ${item}
+      deps:
+        - data/raw/rehab24-6
+        - models/${item}-pose.pt
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/coco_pose.py
+        - services/cv-pipeline/eval/pose_models.py
+        - services/cv-pipeline/eval/rehab24.py
+        - services/cv-pipeline/eval/rehab24_poses.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - rehab24.exercises
+        - rehab24.subjects
+        - rehab24.cameras
+        - rehab24.target_fps
+      outs:
+        - data/processed/rehab24-6/poses/${item}:
+            persist: true
+
+  rehab24-poses-movenet:
+    foreach: ${rehab24.movenet}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/rehab24_poses.py --model ${item}
+      deps:
+        - data/raw/rehab24-6
+        - models/${item}.tflite
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/coco_pose.py
+        - services/cv-pipeline/eval/pose_models.py
+        - services/cv-pipeline/eval/rehab24.py
+        - services/cv-pipeline/eval/rehab24_poses.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - rehab24.exercises
+        - rehab24.subjects
+        - rehab24.cameras
+        - rehab24.target_fps
+      outs:
+        - data/processed/rehab24-6/poses/${item}:
+            persist: true
+
   rehab24-eval:
     cmd: >-
       uv run --locked --project services/cv-pipeline --extra eval
@@ -213,6 +267,7 @@ stages:
       - services/cv-pipeline/app/analysis.py
       - services/cv-pipeline/app/movement.py
       - services/cv-pipeline/app/main.py
+      - services/cv-pipeline/eval/coco_pose.py
       - services/cv-pipeline/eval/metrics.py
       - services/cv-pipeline/eval/pose_models.py
       - services/cv-pipeline/eval/rehab24.py
@@ -228,6 +283,8 @@ stages:
       - rehab24.subjects
       - rehab24.cameras
       - rehab24.models
+      - rehab24.yolo
+      - rehab24.movenet
       - rehab24.target_fps
       - rehab24.min_keypoint_frames
       - rehab24.bootstrap

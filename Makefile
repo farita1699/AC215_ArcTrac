@@ -69,9 +69,11 @@ eval-cv:       ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for 
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_uco.md && echo "full report: docs/cv/eval_uco.md"
 
 REHAB24_INPUTS = data/raw/rehab24-6.dvc models/pose_landmarker_lite.task.dvc \
-	models/pose_landmarker_full.task.dvc models/pose_landmarker_heavy.task.dvc
+	models/pose_landmarker_full.task.dvc models/pose_landmarker_heavy.task.dvc \
+	models/yolo26n-pose.pt.dvc models/yolo26s-pose.pt.dvc models/yolo26m-pose.pt.dvc \
+	models/movenet_lightning.tflite.dvc models/movenet_thunder.tflite.dvc
 
-eval-rehab24:  ## score MediaPipe lite/full/heavy through the CV pipeline on REHAB24-6 arm abduction -> docs/cv/eval_rehab24.md (dvc repro --pull; needs make data-pull)
+eval-rehab24:  ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for comparison) through the CV pipeline on REHAB24-6 arm abduction -> docs/cv/eval_rehab24.md (dvc repro --pull; needs make data-pull)
 	@$(DVC) status --quiet $(REHAB24_INPUTS) || { echo "REHAB24-6 data or model files differ from their committed pointers (partial pull or edited file): run make data-pull first. dvc repro would otherwise re-version them."; exit 1; }
 	$(DVC) repro --pull rehab24-eval  # --pull: landmarks already pushed are downloaded, not re-extracted
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_rehab24.md && echo "full report: docs/cv/eval_rehab24.md"
