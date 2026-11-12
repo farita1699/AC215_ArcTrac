@@ -62,6 +62,6 @@ uco_split:
   seed: 0
 
 wandb:
-  enabled: false            # true: uco-eval also logs its numbers and tables (no media) to W&B
+  enabled: false           # true: uco-eval also logs its numbers and tables (no media) to W&B
   project: arctrac-cv-eval
   entity: ArcTrac           # the team's W&B entity, so everyone logs to one shared project
