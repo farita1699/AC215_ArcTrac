@@ -1,0 +1,202 @@
+{
+  "dataset": "REHAB24-6, exercise 1: arm abduction (right arm)",
+  "licence": "CC BY-NC 4.0 (Zenodo 10.5281/zenodo.13305826)",
+  "source": {
+    "data/raw/rehab24-6.dvc": "32b8bd4897f86aa8ba058107491fa021.dir"
+  },
+  "exercise": 1,
+  "cameras": [
+    17,
+    18
+  ],
+  "unit": "subject: all of a volunteer's recordings stay in one part",
+  "method": "seeded random, stratified by annotated 2-D frames (eval/rehab24_split.py with uco_split.assign)",
+  "seed": 0,
+  "test": [
+    "2",
+    "6"
+  ],
+  "train": [
+    "1",
+    "3",
+    "4",
+    "5",
+    "7",
+    "8",
+    "9"
+  ],
+  "folds": [
+    [
+      "3",
+      "5",
+      "9"
+    ],
+    [
+      "1",
+      "4"
+    ],
+    [
+      "7",
+      "8"
+    ]
+  ],
+  "recordings": {
+    "test": [
+      "PM_012",
+      "PM_016",
+      "PM_101"
+    ],
+    "train": [
+      "PM_000",
+      "PM_001",
+      "PM_002",
+      "PM_023",
+      "PM_024",
+      "PM_032",
+      "PM_039",
+      "PM_122",
+      "PM_109",
+      "PM_114"
+    ]
+  },
+  "subjects": {
+    "1": {
+      "part": "fold1",
+      "recordings": [
+        "PM_000",
+        "PM_001",
+        "PM_002"
+      ],
+      "videos": 6,
+      "annotated_2d_frames": 12634,
+      "reps": 24,
+      "correct_reps": 14,
+      "incorrect_reps": 10,
+      "orientations": [
+        "front",
+        "half-profile"
+      ]
+    },
+    "2": {
+      "part": "test",
+      "recordings": [
+        "PM_012",
+        "PM_016"
+      ],
+      "videos": 4,
+      "annotated_2d_frames": 8894,
+      "reps": 20,
+      "correct_reps": 10,
+      "incorrect_reps": 10,
+      "orientations": [
+        "front",
+        "half-profile"
+      ]
+    },
+    "3": {
+      "part": "fold0",
+      "recordings": [
+        "PM_023",
+        "PM_024"
+      ],
+      "videos": 4,
+      "annotated_2d_frames": 7632,
+      "reps": 20,
+      "correct_reps": 10,
+      "incorrect_reps": 10,
+      "orientations": [
+        "front",
+        "half-profile"
+      ]
+    },
+    "4": {
+      "part": "fold1",
+      "recordings": [
+        "PM_032"
+      ],
+      "videos": 2,
+      "annotated_2d_frames": 5902,
+      "reps": 21,
+      "correct_reps": 10,
+      "incorrect_reps": 11,
+      "orientations": [
+        "front",
+        "half-profile"
+      ]
+    },
+    "5": {
+      "part": "fold0",
+      "recordings": [
+        "PM_039"
+      ],
+      "videos": 2,
+      "annotated_2d_frames": 7606,
+      "reps": 21,
+      "correct_reps": 10,
+      "incorrect_reps": 11,
+      "orientations": [
+        "front",
+        "half-profile"
+      ]
+    },
+    "6": {
+      "part": "test",
+      "recordings": [
+        "PM_101"
+      ],
+      "videos": 2,
+      "annotated_2d_frames": 2616,
+      "reps": 10,
+      "correct_reps": 5,
+      "incorrect_reps": 5,
+      "orientations": [
+        "half-profile"
+      ]
+    },
+    "7": {
+      "part": "fold2",
+      "recordings": [
+        "PM_122"
+      ],
+      "videos": 2,
+      "annotated_2d_frames": 7480,
+      "reps": 20,
+      "correct_reps": 10,
+      "incorrect_reps": 10,
+      "orientations": [
+        "front",
+        "half-profile"
+      ]
+    },
+    "8": {
+      "part": "fold2",
+      "recordings": [
+        "PM_109"
+      ],
+      "videos": 2,
+      "annotated_2d_frames": 10454,
+      "reps": 20,
+      "correct_reps": 10,
+      "incorrect_reps": 10,
+      "orientations": [
+        "front",
+        "half-profile"
+      ]
+    },
+    "9": {
+      "part": "fold0",
+      "recordings": [
+        "PM_114"
+      ],
+      "videos": 2,
+      "annotated_2d_frames": 10338,
+      "reps": 22,
+      "correct_reps": 11,
+      "incorrect_reps": 11,
+      "orientations": [
+        "front",
+        "half-profile"
+      ]
+    }
+  }
+}

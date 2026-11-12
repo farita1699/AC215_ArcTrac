@@ -137,6 +137,23 @@ is shown to the patient:
 - End-to-end check: a synthetic 5 s test video (a moving circle, no person), uploaded through the
   app, returns `needs_retake` with "no person was detected" in ~1.4 s.
 
+## Train/test splits for fine-tuning
+
+The evaluations below score pretrained models on every subject. Fine-tuning a pose
+model needs subjects it never trains on, so each training dataset has one fixed
+split by subject, kept in the team bucket (DVC) so every run uses the same people:
+
+| Dataset | Test (held out for the final comparison) | Training (cross-validation folds) | Subjects and counts |
+|---|---|---|---|
+| UCO shoulder flexion (09/13) | 6 subjects, 60 videos | 21 subjects in 3 folds of 7; a single run validates on fold 0 | [`uco_split.md`](uco_split.md) |
+| REHAB24-6 arm abduction (exercise 1) | 2 subjects, 3 recordings, 6 videos, 30 repetitions (15 incorrect) | 7 subjects in 3 folds (3 / 2 / 2) | [`rehab24_split.md`](rehab24_split.md) |
+
+Subjects are assigned at random (seed 0) but stratified by their number of
+annotated 2-D frames (UCO: about 2,500 to 23,600 per subject); no model output is
+used. Stages `uco-flexion-split` (`eval/uco_split.py`) and
+`rehab24-abduction-split` (`eval/rehab24_split.py`); storage and pulling:
+`docs/DATA_VERSIONING.md`.
+
 ## Evaluation on UCO
 
 `services/cv-pipeline/eval/` scores pretrained pose models on public data with
@@ -294,18 +311,6 @@ Ultralytics and LiteRT are only in the `eval` extra (with PyTorch for YOLO, from
 PyTorch's CPU-only index on Linux and WSL, so no CUDA wheels); the service image
 does not install them. YOLO runs with `YOLO_OFFLINE=1`, so Ultralytics sends no
 usage analytics and downloads nothing.
-
-## Train/test split for fine-tuning
-
-Everything above scores pretrained models on all 27 UCO subjects. Fine-tuning a
-pose model on UCO needs subjects it never trains on, so the flexion clips have one
-fixed split by subject: 6 test subjects, held out for the final comparison, and
-21 training subjects in 3 cross-validation folds (a single run validates on fold
-0). Subjects are assigned at random (seed 0) but stratified by their number of
-annotated 2-D frames, which ranges from about 2,500 to 23,600; no model output is
-used. The split is DVC stage `uco-flexion-split` (`eval/uco_split.py`), and its
-`train/` and `test/` folders are in the team bucket. Subjects and counts:
-[`uco_split.md`](uco_split.md); storage and pulling: `docs/DATA_VERSIONING.md`.
 
 ## Experiments (pending team recordings)
 

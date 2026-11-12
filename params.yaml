@@ -23,16 +23,20 @@ uco:
   bootstrap: 1000           # subject resamples per confidence interval
   seed: 0
 
-# Subject-level train/test split of UCO's flexion clips for fine-tuning (stage
-# uco-flexion-split; docs/cv/uco_split.md). The split folders live in the team
-# bucket, so every training run uses the same subjects. Do not change these once a
-# test result has been reported: a new split is a new test set.
-uco_split:
+wandb:
+  enabled: false            # true: uco-eval also logs its numbers and tables (no media) to W&B
+  project: arctrac-cv-eval
+  entity: null              # the team's W&B entity, so everyone logs to one shared project
+
+# Subject-level train/test splits for fine-tuning (stages uco-flexion-split and
+# rehab24-abduction-split; docs/cv/uco_split.md, docs/cv/rehab24_split.md). The split
+# folders live in the team bucket, so every training run uses the same subjects. Do
+# not change these once a test result has been reported: a new split is a new test set.
+uco_split:                  # UCO shoulder flexion (09/13), 27 subjects
   test_subjects: 6          # held out for the final comparison only
   folds: 3                  # the other 21 subjects, for cross-validation (fold 0 validates a single run)
   seed: 0
-
-wandb:
-  enabled: false           # true: uco-eval also logs its numbers and tables (no media) to W&B
-  project: arctrac-cv-eval
-  entity: null              # the team's W&B entity, so everyone logs to one shared project
+rehab24_split:              # REHAB24-6 arm abduction (exercise 1), 9 subjects
+  test_subjects: 2          # held out for the final comparison only
+  folds: 3                  # the other 7 subjects (3 / 2 / 2); 7 = leave-one-subject-out
+  seed: 0
