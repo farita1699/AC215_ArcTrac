@@ -814,5 +814,169 @@
     "target_pass": 0.95,
     "tune_subjects": 14,
     "test_subjects": 13
+  },
+  "finetune": {
+    "model": "yolo26n_uco",
+    "base": "yolo26n",
+    "subjects": 6,
+    "subject_ids": [
+      "8",
+      "10",
+      "13",
+      "15",
+      "20",
+      "24"
+    ],
+    "weights_sha256": "e3548bd788e44a073960b0a332aea59baa2bf9cf852eb85f93c113d14e52f0c7",
+    "trained": {
+      "train_subjects": [
+        "1",
+        "2",
+        "4",
+        "5",
+        "6",
+        "7",
+        "11",
+        "12",
+        "17",
+        "18",
+        "19",
+        "21",
+        "23",
+        "26"
+      ],
+      "val_subjects": [
+        "0",
+        "3",
+        "9",
+        "14",
+        "16",
+        "22",
+        "25"
+      ],
+      "epochs": 10,
+      "far_arm_side_on": "hidden",
+      "pseudo_conf": 0.5,
+      "device": "0",
+      "vertex_ai": true,
+      "region": "us-central1",
+      "machine": "n1-standard-8",
+      "accelerator": "1 x NVIDIA_TESLA_T4",
+      "job": "6755659277987217408",
+      "git": "d3e6704",
+      "wandb_run": "https://forge.coreweave.com/wandb/ArcTrac/arctrac-cv-eval/runs/zdrg8udp"
+    },
+    "unseen": {
+      "base": {
+        "videos": 60,
+        "pck_0_2": 0.568,
+        "arm_angle_error_deg": 7.0,
+        "as_is": {
+          "gate_pass_rate": 0.917,
+          "rep_exact_rate": 0.983,
+          "side_correct_rate": 0.85,
+          "peak_error_vs_marker_median_deg": 13.7,
+          "peak_abs_error_vs_marker_median_deg": 13.7,
+          "peak_error_vs_forearm_median_deg": -15.9,
+          "peak_abs_error_vs_forearm_median_deg": 15.9,
+          "peak_in_bracket_rate": 0.633,
+          "profile_peak_error_vs_marker_median_deg": 11.0,
+          "profile_peak_abs_error_vs_marker_median_deg": 11.0,
+          "profile_peak_error_vs_forearm_median_deg": -19.0,
+          "profile_peak_abs_error_vs_forearm_median_deg": 19.0,
+          "profile_peak_in_bracket_rate": 0.833
+        },
+        "forced": {
+          "gate_pass_rate": 1.0,
+          "rep_exact_rate": 0.983,
+          "peak_error_vs_marker_median_deg": 11.4,
+          "peak_abs_error_vs_marker_median_deg": 11.4,
+          "peak_error_vs_forearm_median_deg": -17.1,
+          "peak_abs_error_vs_forearm_median_deg": 17.1,
+          "peak_in_bracket_rate": 0.65,
+          "profile_peak_error_vs_marker_median_deg": 9.9,
+          "profile_peak_abs_error_vs_marker_median_deg": 9.9,
+          "profile_peak_error_vs_forearm_median_deg": -19.6,
+          "profile_peak_abs_error_vs_forearm_median_deg": 19.6,
+          "profile_peak_in_bracket_rate": 0.806
+        },
+        "kp_median_px": {
+          "shoulder": 18.3,
+          "elbow": 18.9,
+          "wrist": 14.7
+        },
+        "profile_tracked_share": 1.0,
+        "gate_check": {
+          "videos": 36,
+          "near_pass": 36,
+          "far_pass": 3,
+          "peak_error_vs_marker_median_deg": 9.9,
+          "peak_in_bracket": 29,
+          "bracket_videos": 36,
+          "reps_exact": 36,
+          "reps_videos": 36,
+          "elbow_score_median": {
+            "near": 0.991,
+            "far": 0.588
+          },
+          "elbow_auc_near_vs_far": 0.985
+        }
+      },
+      "finetuned": {
+        "videos": 60,
+        "pck_0_2": 0.94,
+        "arm_angle_error_deg": 4.9,
+        "as_is": {
+          "gate_pass_rate": 0.9,
+          "rep_exact_rate": 1.0,
+          "side_correct_rate": 0.833,
+          "peak_error_vs_marker_median_deg": -2.7,
+          "peak_abs_error_vs_marker_median_deg": 13.6,
+          "peak_error_vs_forearm_median_deg": -31.3,
+          "peak_abs_error_vs_forearm_median_deg": 31.3,
+          "peak_in_bracket_rate": 0.35,
+          "profile_peak_error_vs_marker_median_deg": -8.2,
+          "profile_peak_abs_error_vs_marker_median_deg": 9.4,
+          "profile_peak_error_vs_forearm_median_deg": -39.2,
+          "profile_peak_abs_error_vs_forearm_median_deg": 39.2,
+          "profile_peak_in_bracket_rate": 0.139
+        },
+        "forced": {
+          "gate_pass_rate": 1.0,
+          "rep_exact_rate": 1.0,
+          "peak_error_vs_marker_median_deg": -6.0,
+          "peak_abs_error_vs_marker_median_deg": 12.7,
+          "peak_error_vs_forearm_median_deg": -36.9,
+          "peak_abs_error_vs_forearm_median_deg": 36.9,
+          "peak_in_bracket_rate": 0.267,
+          "profile_peak_error_vs_marker_median_deg": -8.2,
+          "profile_peak_abs_error_vs_marker_median_deg": 9.4,
+          "profile_peak_error_vs_forearm_median_deg": -39.2,
+          "profile_peak_abs_error_vs_forearm_median_deg": 39.2,
+          "profile_peak_in_bracket_rate": 0.139
+        },
+        "kp_median_px": {
+          "shoulder": 7.5,
+          "elbow": 7.5,
+          "wrist": 8.7
+        },
+        "profile_tracked_share": 1.0,
+        "gate_check": {
+          "videos": 36,
+          "near_pass": 36,
+          "far_pass": 0,
+          "peak_error_vs_marker_median_deg": -8.2,
+          "peak_in_bracket": 5,
+          "bracket_videos": 36,
+          "reps_exact": 36,
+          "reps_videos": 36,
+          "elbow_score_median": {
+            "near": 1.0,
+            "far": 0.0
+          },
+          "elbow_auc_near_vs_far": 1.0
+        }
+      }
+    }
   }
 }
