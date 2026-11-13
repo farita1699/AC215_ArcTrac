@@ -866,13 +866,16 @@
       "git": "d3e6704",
       "wandb_run": "https://forge.coreweave.com/wandb/ArcTrac/arctrac-cv-eval/runs/zdrg8udp"
     },
+    "videos": {
+      "all": 60,
+      "side_on": 36
+    },
     "unseen": {
       "base": {
         "videos": 60,
         "pck_0_2": 0.568,
         "arm_angle_error_deg": 7.0,
         "as_is": {
-          "gate_pass_rate": 0.917,
           "rep_exact_rate": 0.983,
           "side_correct_rate": 0.85,
           "peak_error_vs_marker_median_deg": 13.7,
@@ -887,7 +890,6 @@
           "profile_peak_in_bracket_rate": 0.833
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 0.983,
           "peak_error_vs_marker_median_deg": 11.4,
           "peak_abs_error_vs_marker_median_deg": 11.4,
@@ -905,29 +907,13 @@
           "elbow": 18.9,
           "wrist": 14.7
         },
-        "profile_tracked_share": 1.0,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 3,
-          "peak_error_vs_marker_median_deg": 9.9,
-          "peak_in_bracket": 29,
-          "bracket_videos": 36,
-          "reps_exact": 36,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.991,
-            "far": 0.588
-          },
-          "elbow_auc_near_vs_far": 0.985
-        }
+        "profile_tracked_share": 1.0
       },
       "finetuned": {
         "videos": 60,
         "pck_0_2": 0.94,
         "arm_angle_error_deg": 4.9,
         "as_is": {
-          "gate_pass_rate": 0.9,
           "rep_exact_rate": 1.0,
           "side_correct_rate": 0.833,
           "peak_error_vs_marker_median_deg": -2.7,
@@ -942,7 +928,6 @@
           "profile_peak_in_bracket_rate": 0.139
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 1.0,
           "peak_error_vs_marker_median_deg": -6.0,
           "peak_abs_error_vs_marker_median_deg": 12.7,
@@ -960,22 +945,7 @@
           "elbow": 7.5,
           "wrist": 8.7
         },
-        "profile_tracked_share": 1.0,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 0,
-          "peak_error_vs_marker_median_deg": -8.2,
-          "peak_in_bracket": 5,
-          "bracket_videos": 36,
-          "reps_exact": 36,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 1.0,
-            "far": 0.0
-          },
-          "elbow_auc_near_vs_far": 1.0
-        }
+        "profile_tracked_share": 1.0
       }
     },
     "test_set": {
@@ -984,7 +954,6 @@
         "pck_0_2": 0.579,
         "arm_angle_error_deg": 6.3,
         "as_is": {
-          "gate_pass_rate": 0.8,
           "rep_exact_rate": 0.85,
           "side_correct_rate": 0.8,
           "peak_error_vs_marker_median_deg": 16.8,
@@ -999,7 +968,6 @@
           "profile_peak_in_bracket_rate": 0.944
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 1.0,
           "peak_error_vs_marker_median_deg": 16.0,
           "peak_abs_error_vs_marker_median_deg": 16.0,
@@ -1017,29 +985,13 @@
           "elbow": 19.8,
           "wrist": 15.0
         },
-        "profile_tracked_share": 1.0,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 0,
-          "peak_error_vs_marker_median_deg": 12.0,
-          "peak_in_bracket": 33,
-          "bracket_videos": 36,
-          "reps_exact": 36,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.988,
-            "far": 0.309
-          },
-          "elbow_auc_near_vs_far": 1.0
-        }
+        "profile_tracked_share": 1.0
       },
       "full": {
         "videos": 60,
         "pck_0_2": 0.636,
         "arm_angle_error_deg": 6.3,
         "as_is": {
-          "gate_pass_rate": 0.917,
           "rep_exact_rate": 0.917,
           "side_correct_rate": 0.9,
           "peak_error_vs_marker_median_deg": 14.8,
@@ -1054,7 +1006,6 @@
           "profile_peak_in_bracket_rate": 0.889
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 0.983,
           "peak_error_vs_marker_median_deg": 13.9,
           "peak_abs_error_vs_marker_median_deg": 13.9,
@@ -1072,29 +1023,13 @@
           "elbow": 16.4,
           "wrist": 12.1
         },
-        "profile_tracked_share": 0.999,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 0,
-          "peak_error_vs_marker_median_deg": 10.0,
-          "peak_in_bracket": 32,
-          "bracket_videos": 36,
-          "reps_exact": 35,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.991,
-            "far": 0.203
-          },
-          "elbow_auc_near_vs_far": 1.0
-        }
+        "profile_tracked_share": 0.999
       },
       "heavy": {
         "videos": 60,
         "pck_0_2": 0.685,
         "arm_angle_error_deg": 5.7,
         "as_is": {
-          "gate_pass_rate": 0.933,
           "rep_exact_rate": 0.933,
           "side_correct_rate": 0.917,
           "peak_error_vs_marker_median_deg": 12.9,
@@ -1109,7 +1044,6 @@
           "profile_peak_in_bracket_rate": 0.917
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 0.983,
           "peak_error_vs_marker_median_deg": 12.9,
           "peak_abs_error_vs_marker_median_deg": 12.9,
@@ -1127,29 +1061,13 @@
           "elbow": 15.9,
           "wrist": 12.1
         },
-        "profile_tracked_share": 0.997,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 0,
-          "peak_error_vs_marker_median_deg": 10.1,
-          "peak_in_bracket": 34,
-          "bracket_videos": 36,
-          "reps_exact": 35,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.978,
-            "far": 0.083
-          },
-          "elbow_auc_near_vs_far": 0.998
-        }
+        "profile_tracked_share": 0.997
       },
       "yolo26n": {
         "videos": 60,
         "pck_0_2": 0.568,
         "arm_angle_error_deg": 7.0,
         "as_is": {
-          "gate_pass_rate": 0.917,
           "rep_exact_rate": 0.983,
           "side_correct_rate": 0.85,
           "peak_error_vs_marker_median_deg": 13.7,
@@ -1164,7 +1082,6 @@
           "profile_peak_in_bracket_rate": 0.833
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 0.983,
           "peak_error_vs_marker_median_deg": 11.4,
           "peak_abs_error_vs_marker_median_deg": 11.4,
@@ -1182,29 +1099,13 @@
           "elbow": 18.9,
           "wrist": 14.7
         },
-        "profile_tracked_share": 1.0,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 3,
-          "peak_error_vs_marker_median_deg": 9.9,
-          "peak_in_bracket": 29,
-          "bracket_videos": 36,
-          "reps_exact": 36,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.991,
-            "far": 0.588
-          },
-          "elbow_auc_near_vs_far": 0.985
-        }
+        "profile_tracked_share": 1.0
       },
       "yolo26s": {
         "videos": 60,
         "pck_0_2": 0.646,
         "arm_angle_error_deg": 6.0,
         "as_is": {
-          "gate_pass_rate": 0.8,
           "rep_exact_rate": 0.9,
           "side_correct_rate": 0.75,
           "peak_error_vs_marker_median_deg": 16.2,
@@ -1219,7 +1120,6 @@
           "profile_peak_in_bracket_rate": 0.889
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 0.983,
           "peak_error_vs_marker_median_deg": 12.3,
           "peak_abs_error_vs_marker_median_deg": 12.5,
@@ -1237,29 +1137,13 @@
           "elbow": 15.6,
           "wrist": 13.1
         },
-        "profile_tracked_share": 1.0,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 3,
-          "peak_error_vs_marker_median_deg": 10.4,
-          "peak_in_bracket": 30,
-          "bracket_videos": 36,
-          "reps_exact": 35,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.991,
-            "far": 0.485
-          },
-          "elbow_auc_near_vs_far": 0.956
-        }
+        "profile_tracked_share": 1.0
       },
       "yolo26m": {
         "videos": 60,
         "pck_0_2": 0.699,
         "arm_angle_error_deg": 5.1,
         "as_is": {
-          "gate_pass_rate": 0.767,
           "rep_exact_rate": 0.933,
           "side_correct_rate": 0.683,
           "peak_error_vs_marker_median_deg": 16.7,
@@ -1274,7 +1158,6 @@
           "profile_peak_in_bracket_rate": 0.75
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 1.0,
           "peak_error_vs_marker_median_deg": 9.0,
           "peak_abs_error_vs_marker_median_deg": 9.7,
@@ -1292,29 +1175,13 @@
           "elbow": 16.4,
           "wrist": 12.5
         },
-        "profile_tracked_share": 1.0,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 2,
-          "peak_error_vs_marker_median_deg": 8.6,
-          "peak_in_bracket": 29,
-          "bracket_videos": 36,
-          "reps_exact": 36,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.992,
-            "far": 0.631
-          },
-          "elbow_auc_near_vs_far": 0.917
-        }
+        "profile_tracked_share": 1.0
       },
       "movenet_lightning": {
         "videos": 60,
         "pck_0_2": 0.637,
         "arm_angle_error_deg": 5.8,
         "as_is": {
-          "gate_pass_rate": 0.2,
           "rep_exact_rate": 0.817,
           "side_correct_rate": 0.517,
           "peak_error_vs_marker_median_deg": 18.8,
@@ -1329,7 +1196,6 @@
           "profile_peak_in_bracket_rate": 0.944
         },
         "forced": {
-          "gate_pass_rate": 0.4,
           "rep_exact_rate": 0.933,
           "peak_error_vs_marker_median_deg": 12.0,
           "peak_abs_error_vs_marker_median_deg": 12.6,
@@ -1347,29 +1213,13 @@
           "elbow": 18.0,
           "wrist": 13.2
         },
-        "profile_tracked_share": 0.564,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 5,
-          "far_pass": 3,
-          "peak_error_vs_marker_median_deg": 9.9,
-          "peak_in_bracket": 32,
-          "bracket_videos": 36,
-          "reps_exact": 32,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.525,
-            "far": 0.491
-          },
-          "elbow_auc_near_vs_far": 0.583
-        }
+        "profile_tracked_share": 0.564
       },
       "movenet_thunder": {
         "videos": 60,
         "pck_0_2": 0.689,
         "arm_angle_error_deg": 5.2,
         "as_is": {
-          "gate_pass_rate": 0.383,
           "rep_exact_rate": 0.85,
           "side_correct_rate": 0.433,
           "peak_error_vs_marker_median_deg": 18.8,
@@ -1384,7 +1234,6 @@
           "profile_peak_in_bracket_rate": 0.889
         },
         "forced": {
-          "gate_pass_rate": 0.767,
           "rep_exact_rate": 1.0,
           "peak_error_vs_marker_median_deg": 10.9,
           "peak_abs_error_vs_marker_median_deg": 11.2,
@@ -1402,29 +1251,13 @@
           "elbow": 15.5,
           "wrist": 11.8
         },
-        "profile_tracked_share": 0.83,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 24,
-          "far_pass": 3,
-          "peak_error_vs_marker_median_deg": 9.0,
-          "peak_in_bracket": 28,
-          "bracket_videos": 36,
-          "reps_exact": 36,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 0.65,
-            "far": 0.54
-          },
-          "elbow_auc_near_vs_far": 0.68
-        }
+        "profile_tracked_share": 0.83
       },
       "yolo26n_uco": {
         "videos": 60,
         "pck_0_2": 0.94,
         "arm_angle_error_deg": 4.9,
         "as_is": {
-          "gate_pass_rate": 0.9,
           "rep_exact_rate": 1.0,
           "side_correct_rate": 0.833,
           "peak_error_vs_marker_median_deg": -2.7,
@@ -1439,7 +1272,6 @@
           "profile_peak_in_bracket_rate": 0.139
         },
         "forced": {
-          "gate_pass_rate": 1.0,
           "rep_exact_rate": 1.0,
           "peak_error_vs_marker_median_deg": -6.0,
           "peak_abs_error_vs_marker_median_deg": 12.7,
@@ -1457,22 +1289,7 @@
           "elbow": 7.5,
           "wrist": 8.7
         },
-        "profile_tracked_share": 1.0,
-        "gate_check": {
-          "videos": 36,
-          "near_pass": 36,
-          "far_pass": 0,
-          "peak_error_vs_marker_median_deg": -8.2,
-          "peak_in_bracket": 5,
-          "bracket_videos": 36,
-          "reps_exact": 36,
-          "reps_videos": 36,
-          "elbow_score_median": {
-            "near": 1.0,
-            "far": 0.0
-          },
-          "elbow_auc_near_vs_far": 1.0
-        }
+        "profile_tracked_share": 1.0
       }
     }
   }

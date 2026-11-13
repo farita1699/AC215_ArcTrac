@@ -242,8 +242,8 @@ stages:
       size: 13983
     - path: services/cv-pipeline/eval/uco_eval.py
       hash: md5
-      md5: e9e12c6ae587e9b5f3124f38d5deb06f
-      size: 67124
+      md5: d53fa6e1c278fee532b1212b424aa705
+      size: 65246
     - path: services/cv-pipeline/eval/uco_gate.py
       hash: md5
       md5: aa72b1143d5064c4b28f6182dd782988
@@ -254,8 +254,8 @@ stages:
       size: 16831
     - path: services/cv-pipeline/eval/uco_report.py
       hash: md5
-      md5: a3c8aeae02e10923f0b199360ae546a5
-      size: 64602
+      md5: f0481f26fa84a2fe2e0d1ced5f489461
+      size: 63393
     - path: services/cv-pipeline/uv.lock
       hash: md5
       md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
@@ -335,24 +335,24 @@ stages:
       size: 1645689
     - path: data/processed/uco-phyrehab/eval/finetune_aggregate.csv
       hash: md5
-      md5: 407e1a5a5df415d488497c5ae59539ed
-      size: 1535683
+      md5: 46cce28fbf3538e65604dc1d6a8daa53
+      size: 1500765
     - path: data/processed/uco-phyrehab/eval/gate_sweep.csv
       hash: md5
-      md5: 6e826c1164689143e65732debcd29e87
-      size: 2968833
+      md5: fe18eb8d2a53e920a6be5b41cbd5c15b
+      size: 2887400
     - path: data/processed/uco-phyrehab/eval/per_clip.csv
       hash: md5
       md5: afcf39b08b5ec20a86e873dcdfc95c60
       size: 2007416
     - path: docs/cv/eval_uco.md
       hash: md5
-      md5: 453af7ba33d26c4c1ab81c4403e23f8b
-      size: 70071
+      md5: 0a9809279ee13ed97409a45794998a1b
+      size: 69452
     - path: metrics/uco_pose_eval.json
       hash: md5
-      md5: 2f2d33858adf16ec2d8df7b99cd6908b
-      size: 45495
+      md5: 63c0507f11b110c0d9252a0549e0f36b
+      size: 40178
   uco-poses-yolo@yolo26n:
     cmd: uv run --locked --project services/cv-pipeline --extra eval python 
       services/cv-pipeline/eval/uco_poses.py --model yolo26n

@@ -9,7 +9,7 @@ Pretrained pose models, run through ArcTrac's unchanged CV code (`app/pose.py` �
 - Fine-tuned model yolo26n_uco: `models/finetuned/yolo26n-pose-uco.pt` sha256 `e3548bd788e4…`, yolo26n (`eb3bb8268828…`) fine-tuned on subjects 1–2, 4–7, 11–12, 17–19, 21, 23, 26 (checked on 0, 3, 9, 14, 16, 22, 25), 10 epochs on Google Cloud Vertex AI (us-central1, n1-standard-8, 1 x NVIDIA_TESLA_T4), code git `d3e6704` (`metrics/uco_finetune.json`)
 - Libraries: mediapipe 1.1.0, opencv-contrib-python 5.0.0.93, numpy 2.5.3, Python 3.12.7 on Darwin arm64; comparison runtimes ai_edge_litert 2.3.0, torch 2.15.0, ultralytics 8.4.208 through `eval/coco_pose.py` sha256 `31a2cc2cc432…`
 - ArcTrac version (`app/main.py` MODEL_VERSION): `pose_landmarker_lite-v1+image-angles-0.2+checks-0.2` and the same per MediaPipe model and angle source; the service default is `pose_landmarker_full-v1+image-angles-0.2+checks-0.2`
-- Code: git `402051d`
+- Code: git `a7feaa3`
 - Parameters: target_fps 15, lag 5 (fixed; the scan 2–8 is a sensitivity check only), min keypoint frames 30, 1000 subject resamples (seed 0; no interval for a group of fewer than 10 subjects), quality gate `quality_score >= 0.6`
 
 ## Headline: ArcTrac as deployed (image angles), shoulder flexion
@@ -103,21 +103,21 @@ A threshold chosen and judged on the same videos flatters it, so each model's lo
 
 yolo26n fine-tuned on UCO (`eval/uco_finetune.py`, stage uco-finetune): trained on subjects 1–2, 4–7, 11–12, 17–19, 21, 23, 26 and checked on 0, 3, 9, 14, 16, 22, 25 after every epoch (the last epoch is kept; none is chosen on a score), for 10 epochs on Google Cloud Vertex AI (us-central1, n1-standard-8, 1 x NVIDIA_TESLA_T4). Every row counts only subjects 8, 10, 13, 15, 20, 24, which it never saw (60 flexion videos per model, 36 of them side-on), so they differ from the Model comparison's, which counts every subject: compare within this table. The pretrained models' rows come from the same landmark files as the Model comparison, on these subjects only. 6 subjects are too few for confidence intervals, so none are given.
 
-| Model | PCK@0.2 | Median px S/E/W | Arm angle error, ° | Peak error vs marker | Within bounds | Reps exact | Gate pass at 0.5, near arm | Gate pass at 0.5, far arm | Elbow score, near / far (median) | AUC, near vs far |
-|---|---|---|---|---|---|---|---|---|---|---|
-| lite | 0.58 | 17/20/15 | 6.3 | +12.0 | 33/36 | 36/36 | 36/36 | 0/36 | 0.99 / 0.31 | 1.00 |
-| full | 0.64 | 18/16/12 | 6.3 | +10.0 | 32/36 | 35/36 | 36/36 | 0/36 | 0.99 / 0.20 | 1.00 |
-| heavy | 0.69 | 17/16/12 | 5.7 | +10.1 | 34/36 | 35/36 | 36/36 | 0/36 | 0.98 / 0.08 | 1.00 |
-| yolo26n | 0.57 | 18/19/15 | 7.0 | +9.9 | 29/36 | 36/36 | 36/36 | 3/36 | 0.99 / 0.59 | 0.98 |
-| yolo26s | 0.65 | 18/16/13 | 6.0 | +10.4 | 30/36 | 35/36 | 36/36 | 3/36 | 0.99 / 0.48 | 0.96 |
-| yolo26m | 0.70 | 17/16/12 | 5.1 | +8.6 | 29/36 | 36/36 | 36/36 | 2/36 | 0.99 / 0.63 | 0.92 |
-| movenet_lightning | 0.64 | 16/18/13 | 5.8 | +9.9 | 32/36 | 32/36 | 5/36 | 3/36 | 0.53 / 0.49 | 0.58 |
-| movenet_thunder | 0.69 | 16/15/12 | 5.2 | +9.0 | 28/36 | 36/36 | 24/36 | 3/36 | 0.65 / 0.54 | 0.68 |
-| yolo26n_uco | 0.94 | 8/8/9 | 4.9 | -8.2 | 5/36 | 36/36 | 36/36 | 0/36 | 1.00 / 0.00 | 1.00 |
+| Model | PCK@0.2 | Median px S/E/W | Arm angle error, ° | Peak error vs marker | Peak error vs forearm | Within bounds | Reps exact |
+|---|---|---|---|---|---|---|---|
+| lite | 0.58 | 17/20/15 | 6.3 | +12.0 | -19.1 | 33/36 | 36/36 |
+| full | 0.64 | 18/16/12 | 6.3 | +10.0 | -24.0 | 32/36 | 35/36 |
+| heavy | 0.69 | 17/16/12 | 5.7 | +10.1 | -20.3 | 34/36 | 35/36 |
+| yolo26n | 0.57 | 18/19/15 | 7.0 | +9.9 | -19.6 | 29/36 | 36/36 |
+| yolo26s | 0.65 | 18/16/13 | 6.0 | +10.4 | -15.8 | 30/36 | 35/36 |
+| yolo26m | 0.70 | 17/16/12 | 5.1 | +8.6 | -18.0 | 29/36 | 36/36 |
+| movenet_lightning | 0.64 | 16/18/13 | 5.8 | +9.9 | -18.2 | 32/36 | 32/36 |
+| movenet_thunder | 0.69 | 16/15/12 | 5.2 | +9.0 | -21.1 | 28/36 | 36/36 |
+| yolo26n_uco | 0.94 | 8/8/9 | 4.9 | -8.2 | -39.2 | 5/36 | 36/36 |
 
-- The columns read as in the Model comparison: PCK, pixel and arm-angle errors on every flexion video with projected 2-D annotations, the other columns ArcTrac's outputs on the marked arm (forced) from the side-on cams 0–2. *Gate pass* is ArcTrac's gate at its threshold 0.5 on the near (marked) arm, which should pass, and on the far arm behind the body, which it should stop, as in *The gate and each model's confidence*; the elbow scores and their AUC are each model's confidence for the two elbows on those videos.
+- The columns read as in the Model comparison: PCK, pixel and arm-angle errors on every flexion video with projected 2-D annotations, the other columns ArcTrac's outputs on the marked arm (forced) from the side-on cams 0–2: the peak against each ground-truth bound (*within bounds*: between the two), and exact rep counts.
 - Labels: the marked arm's shoulder, elbow and wrist are UCO's 2-D points; the other keypoints and the person box are yolo26n's own predictions where it scores at least 0.5. UCO's shoulder is a skin marker off the joint centre and fine-tuning learns where UCO puts it, so part of any keypoint gain is that marker convention, not better joints.
-- The unmarked arm: on the side-on cams 0–2, where it is behind the body, its elbow and wrist were labelled not visible (`far_arm_side_on: hidden`), which teaches the model to score that elbow low: the gate's far-arm job. Its shoulder, and the whole arm on cams 3–4, keep yolo26n's own predictions.
+- The unmarked arm: on the side-on cams 0–2, where it is behind the body, its elbow and wrist were labelled not visible (`far_arm_side_on: hidden`). Its shoulder, and the whole arm on cams 3–4, keep yolo26n's own predictions.
 - Training is not bit-reproducible: a retrain gives slightly different weights, and these numbers move with them. The training run on W&B: https://forge.coreweave.com/wandb/ArcTrac/arctrac-cv-eval/runs/zdrg8udp.
 
 ## What is compared
