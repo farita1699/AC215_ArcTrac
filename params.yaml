@@ -63,8 +63,8 @@ uco_split:
 
 # Vertex AI training (eval/vertex_finetune.py, stage uco-finetune, make finetune-yolo):
 # where the fine-tuning job runs. All in the team's private project and region (an org
-# policy allows only us-central1). Spot T4 until the standard T4 quota is granted; a
-# preempted Spot job is resubmitted and restarts from scratch.
+# policy allows only us-central1). A standard T4 (quota granted 2026-11-12); with SPOT,
+# a preempted or stocked-out job is resubmitted and restarts from scratch.
 vertex:
   runner: vertex            # vertex | local (eval/uco_finetune.py on this machine)
   project: arctrac-team
@@ -84,6 +84,6 @@ vertex:
   retries: 2                # resubmissions after a Spot preemption or stockout
 
 wandb:
-  enabled: false           # true: uco-eval also logs its numbers and tables (no media) to W&B
+  enabled: true            # uco-eval also logs its numbers and tables (no media) to W&B (needs `wandb login`; warns and goes on without it)
   project: arctrac-cv-eval
   entity: ArcTrac           # the team's W&B entity, so everyone logs to one shared project

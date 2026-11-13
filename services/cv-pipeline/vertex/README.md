@@ -17,8 +17,10 @@
 
 Run `make finetune-yolo-smoke` first, then `make finetune-yolo` (then `make data-push`
 and commit `dvc.lock`). Frames are decoded onto the job VM's own disk and deleted with
-it; W&B gets numbers and tables only; the weights stay in the private bucket. Until the
-standard T4 quota is granted, jobs run on a Spot T4 (`strategy: SPOT`): a preempted job
-is resubmitted (`retries`) and starts again from scratch. n1-standard-8 + T4 costs about
-$0.4-0.9 per hour; a 10-epoch run is about $1-2. `gcloud ai custom-jobs stream-logs
+it; W&B gets numbers and tables only; the weights stay in the private bucket. Jobs run
+on a standard T4 (`strategy: STANDARD`, quota granted 2026-11-12); `strategy: SPOT` is
+cheaper but us-central1 often has no Spot T4 free, and a preempted or stocked-out job is
+resubmitted (`retries`) and starts again from scratch. n1-standard-8 + T4 costs about
+$0.4-0.9 per hour; the 10-epoch run (job 6755659277987217408) took 52 minutes on the
+GPU, about 75 minutes with the image build. `gcloud ai custom-jobs stream-logs
 <job>` follows a job; `vertex_finetune.py --attach <job>` collects one later.

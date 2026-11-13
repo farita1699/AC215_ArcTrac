@@ -338,8 +338,8 @@ used. The split is DVC stage `uco-flexion-split` (`eval/uco_split.py`), and its
 ## Fine-tuning YOLO26n on Vertex AI
 
 `make finetune-yolo` fine-tunes YOLO26n-pose on UCO in a Vertex AI GPU job of the
-team's private project `arctrac-team` (params `vertex`; a Spot T4 until the standard
-T4 quota is granted). It trains on folds 1 and 2 of the split above and validates on
+team's private project `arctrac-team` (params `vertex`; a standard T4 on
+n1-standard-8). It trains on folds 1 and 2 of the split above and validates on
 fold 0 (params `uco.finetune`); the job pulls only the split's train folder, so the 6
 test subjects are never on the training machine. `make eval-cv` then scores the model
 on those 6 subjects only, against YOLO26n as shipped, in its own report section
@@ -364,12 +364,30 @@ on those 6 subjects only, against YOLO26n as shipped, in its own report section
   epoch's check of the marked arm against UCO and both elbows' confidence on the
   side-on cams, per-video tables, the weights' sha256 and the Vertex job.
   `metrics/uco_finetune.json` keeps the same record.
+- **Result (job 6755659277987217408, W&B run `zdrg8udp`).** On the 6 test subjects
+  (`eval_uco.md`, *Fine-tuned yolo26n*), against YOLO26n as shipped: PCK@0.2 0.57 →
+  0.94, median shoulder/elbow/wrist error 18/19/15 → 8/8/9 px, arm angle error 7.0° →
+  4.9°, and the far-arm elbow's median score 0.59 → 0.00 (the gate now stops all 36
+  far-arm videos). But ArcTrac's peak angle got worse: within the marker–forearm
+  bounds in 5 of 36 side-on videos (was 29), 8° below the marker bound (was 10°
+  above). The cause is the shoulder: the model learned UCO's shoulder marker, a skin
+  marker on top of the shoulder that rides up with the shoulder girdle as the arm
+  rises. With the arm overhead the fine-tuned shoulder point sits 12% of the trunk
+  length higher than YOLO26n's (3% lower with the arm down), and elevation is
+  measured at that point. In a one-off check on the cached test landmarks
+  (95th-percentile elevation, median over the 36 side-on videos), YOLO26n reads 150°;
+  with only its shoulder replaced by the fine-tuned one, 121°; only the elbow, 161°;
+  only the hip, 150°; UCO's own 2-D shoulder and elbow points give 140°. So the
+  fine-tuned weights are better keypoints *for UCO's markers* and a better gate, not
+  a better angle, and are not a drop-in replacement for the shipped models. A next
+  run could keep the base model's shoulder as the label (UCO points for the elbow
+  and wrist only).
 - **Running.** `make finetune-yolo-smoke` first (random images, no UCO data: checks
   the image, GPU, key and outputs). The stage is frozen so `dvc repro` never retrains
   by itself (a paid run whose weights differ every time); `make finetune-yolo` runs
   the launcher and records the run with `dvc commit`; then `make data-push` and commit
   `dvc.lock`. A run costs
-  about $1–2 (n1-standard-8 + T4); a preempted Spot job is resubmitted from scratch.
+  about $1–2; with `vertex.strategy: SPOT` a preempted job is resubmitted from scratch.
   Without GCP, `vertex.runner: local` trains on this machine instead.
 
 ## Experiments (pending team recordings)

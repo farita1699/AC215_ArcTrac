@@ -69,7 +69,7 @@ eval-cv:       ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for 
 	$(DVC) repro --pull uco-eval  # --pull: landmarks already pushed are downloaded, not re-extracted
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_uco.md && echo "full report: docs/cv/eval_uco.md"
 
-finetune-yolo: ## fine-tune YOLO26n-pose on UCO in a Vertex AI GPU job (team split's train folder; live in W&B ArcTrac) -> models/finetuned/, metrics/uco_finetune.json (dvc repro uco-finetune; needs gcloud auth login; then make data-push)
+finetune-yolo: ## fine-tune YOLO26n-pose on UCO in a Vertex AI GPU job (team split's train folder; live in W&B ArcTrac) -> models/finetuned/, metrics/uco_finetune.json, recorded with dvc commit (frozen stage uco-finetune; needs gcloud auth login; then make data-push)
 	uv run --locked --project services/cv-pipeline --extra eval python services/cv-pipeline/eval/vertex_finetune.py
 	$(DVC) commit -f uco-finetune  # record the run in dvc.lock: the stage is frozen, so dvc repro never retrains
 

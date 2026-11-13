@@ -345,9 +345,9 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips, speed=Non
         "```bash",
         "make data-pull     # UCO videos (private bucket), model files, ++ labels (missing model",
         "                   # files or labels: docs/DATA_VERSIONING.md, dvc update)",
-        *([f"make finetune-yolo # dvc repro uco-finetune: fine-tunes {finetune['base']} in a",
-           "                   # Vertex AI job; only to retrain it: make eval-cv pulls its",
-           "                   # weights (where the scored run trained: its own section)"]
+        *([f"make finetune-yolo # fine-tunes {finetune['base']} in a Vertex AI job and records it",
+           "                   # (dvc commit uco-finetune, a frozen stage); only to retrain:",
+           "                   # make eval-cv pulls the weights (the run: its own section)"]
           if ft_shown else []),
         "make eval-cv       # dvc repro uco-eval: landmarks per model, then this report",
         "# quick look on 3 subjects, in a scratch folder (not the DVC-tracked outputs):",
