@@ -10,6 +10,68 @@ Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
+## Milestone 3 deliverables
+
+### Deployment (Cloud Run)
+
+The whole stack runs on Google Cloud in the team project `arctrac-team`
+(`us-central1`): frontend, backend, CV and agent as Cloud Run services, Postgres +
+pgvector on Cloud SQL, uploaded videos and the RAG sources in Cloud Storage, Gemini and
+embeddings on Vertex AI. Full guide: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+- **App**: <https://arctrac-frontend-143984321783.us-central1.run.app>. It asks for an
+  access code (ask the team; teaching staff receive it with the submission).
+- **Access**: only the frontend is public. It serves the React app, checks the access
+  code and forwards `/api` to the backend with a Cloud Run ID token
+  ([`frontend/gateway/app.py`](frontend/gateway/app.py)). The backend, CV and agent
+  services are private and accept only authenticated calls.
+- **Deploy / redeploy** (from the repo root, with `gcloud` logged in):
+  `bash deploy/setup.sh` once (APIs, bucket, Cloud SQL, database secret), then
+  `bash deploy/deploy.sh` (Cloud Build builds the four images, deploys the four
+  services, runs the seed and RAG-index jobs). Configuration:
+  [`deploy/config.sh`](deploy/config.sh), [`deploy/cloudbuild.yaml`](deploy/cloudbuild.yaml).
+
+### API
+
+Base URL: the app URL above; every call needs the header `X-Access-Code: <code>`.
+
+```bash
+APP=https://arctrac-frontend-143984321783.us-central1.run.app
+curl -s $APP/gateway/health                                   # no code needed
+curl -s -H "X-Access-Code: $CODE" $APP/api/v1/patients/me
+curl -s -H "X-Access-Code: $CODE" -F exercise=flexion -F video=@clip.mp4 $APP/api/v1/sessions
+curl -s -H "X-Access-Code: $CODE" $APP/api/v1/sessions/<id>  # poll until complete
+```
+
+The deployed service answering a request (access code blurred):
+
+![curl to the deployed API](docs/m3/screenshots/deployed_api_curl.png)
+
+Endpoints, inputs and outputs: [`docs/DEPLOYMENT.md#api`](docs/DEPLOYMENT.md#api).
+Tests: `make test` (backend, agent, and the gateway's access code, proxy and ID-token
+handling in [`frontend/gateway/tests`](frontend/gateway/tests)).
+
+### Monitoring
+
+Every service logs to Cloud Logging (per-request logs plus each analysis, each Gemini
+call and its retries, every fallback); Cloud Run shows request counts, latency and
+instances; Error Reporting groups tracebacks; an uptime check
+([`deploy/monitoring.sh`](deploy/monitoring.sh)) calls `/gateway/health`, which needs
+the gateway and the private backend, every 5 minutes. Where to look and example queries:
+[`docs/DEPLOYMENT.md#monitoring-and-logs`](docs/DEPLOYMENT.md#monitoring-and-logs).
+
+### Changes since Milestone 2
+
+- Cloud Run deployment with scripts (`deploy/`), the access-code gateway in the
+  frontend container (nginx replaced), service-to-service ID tokens in the backend.
+- Movement checks calibrated on UCO's clean videos (`checks-0.2`,
+  [`docs/cv/check_calibration.md`](docs/cv/check_calibration.md)).
+- Fixed subject-level train/test splits for fine-tuning, stored in the DVC bucket: UCO
+  flexion and REHAB24-6 abduction ([`docs/cv/uco_split.md`](docs/cv/uco_split.md),
+  [`docs/cv/rehab24_split.md`](docs/cv/rehab24_split.md)).
+- Agent: reranking (Vertex AI Ranking API), retries on 429, grouped citations, an error
+  notice in the app when a GCP service is unavailable.
+
 ## Milestone 2 deliverables
 
 Where each required deliverable lives in this repository.

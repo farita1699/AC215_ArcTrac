@@ -1,0 +1,40 @@
+# Builds ArcTrac's four images in parallel and pushes them to Artifact Registry.
+# deploy/deploy.sh submits it with the registry and a tag (the git commit); by hand:
+#   gcloud builds submit . --config deploy/cloudbuild.yaml \
+#     --substitutions _REGISTRY=us-central1-docker.pkg.dev/arctrac-team/arctrac,_TAG=<tag>
+# The last step imports the gateway inside the frontend image, so a broken image fails
+# the build rather than the deploy.
+substitutions:
+  _REGISTRY: us-central1-docker.pkg.dev/arctrac-team/arctrac
+  _TAG: manual
+options:
+  machineType: E2_HIGHCPU_8
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1800s
+steps:
+  - id: backend
+    name: gcr.io/cloud-builders/docker
+    args: [build, --tag, "${_REGISTRY}/backend:${_TAG}", backend]
+    waitFor: ["-"]
+  - id: cv
+    name: gcr.io/cloud-builders/docker
+    args: [build, --tag, "${_REGISTRY}/cv:${_TAG}", services/cv-pipeline]
+    waitFor: ["-"]
+  - id: agent
+    name: gcr.io/cloud-builders/docker
+    args: [build, --tag, "${_REGISTRY}/agent:${_TAG}", services/agent]
+    waitFor: ["-"]
+  - id: frontend
+    name: gcr.io/cloud-builders/docker
+    args: [build, --tag, "${_REGISTRY}/frontend:${_TAG}", frontend]
+    waitFor: ["-"]
+  - id: check-gateway
+    name: gcr.io/cloud-builders/docker
+    args: [run, --rm, "${_REGISTRY}/frontend:${_TAG}",
+           uv, run, --no-sync, python, -c, "import app; assert (app.Path('/app/dist/index.html')).is_file()"]
+    waitFor: [frontend]
+images:
+  - "${_REGISTRY}/backend:${_TAG}"
+  - "${_REGISTRY}/cv:${_TAG}"
+  - "${_REGISTRY}/agent:${_TAG}"
+  - "${_REGISTRY}/frontend:${_TAG}"

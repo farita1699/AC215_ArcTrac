@@ -1,0 +1,16 @@
+# What `gcloud builds submit` uploads (deploy/deploy.sh). Only the four build
+# contexts are needed (backend/, frontend/, services/agent/, services/cv-pipeline/),
+# so data, docs and anything secret stay on this machine. A leading slash anchors a
+# pattern at the repository root: plain "models/" would also drop backend/app/models.
+.gcloudignore
+.git/
+#!include:.gitignore
+/data/
+/docs/
+/metrics/
+/models/
+/secrets/
+/.dvc/
+**/node_modules/
+**/.venv/
+**/__pycache__/

@@ -1,0 +1,219 @@
+"""The gateway: access code, static app, /api proxy and the backend ID token. The backend
+and the metadata server are faked with an httpx MockTransport; no network."""
+
+import json
+
+import httpx
+import pytest
+from starlette.testclient import TestClient
+
+import app as gateway
+
+BACKEND = "https://arctrac-backend-1.us-central1.run.app"
+CODE = "open-sesame-42"
+
+
+class Chunks(httpx.AsyncByteStream):
+    """A response body that arrives as a stream, as from the network (a Response built
+    with json= or text= is read up front, and the gateway streams what it forwards)."""
+
+    def __init__(self, data: bytes):
+        self.data = data
+
+    async def __aiter__(self):
+        yield self.data
+
+
+def streamed(status: int, payload=None, text: str | None = None, headers=None) -> httpx.Response:
+    data = text.encode() if text is not None else json.dumps(payload).encode()
+    kind = "text/plain" if text is not None else "application/json"
+    return httpx.Response(status, stream=Chunks(data),
+                          headers={"content-type": kind, "content-length": str(len(data)),
+                                   **(headers or {})})
+
+
+class FakeUpstream:
+    """Records every request the gateway makes and answers like the backend and the
+    metadata server would."""
+
+    def __init__(self, backend_up=True):
+        self.calls: list[httpx.Request] = []
+        self.bodies: list[bytes] = []
+        self.backend_up = backend_up
+        self.tokens = 0
+
+    async def __call__(self, request: httpx.Request) -> httpx.Response:
+        body = await request.aread()
+        self.calls.append(request)
+        self.bodies.append(body)
+        if request.url.host == "metadata.google.internal":
+            self.tokens += 1
+            return streamed(200, text=f"id-token-{self.tokens}\n")
+        if not self.backend_up:
+            raise httpx.ConnectError("refused", request=request)
+        if request.url.path == "/api/v1/health":
+            return streamed(200, {"status": "ok", "service": "backend"})
+        if request.method == "POST" and request.url.path == "/api/v1/sessions":
+            return streamed(202, {"id": 7, "status": "queued", "bytes": len(body)},
+                            headers={"x-backend": "yes"})
+        return streamed(200, {"path": request.url.path, "query": request.url.query.decode()})
+
+    def backend_calls(self):
+        return [c for c in self.calls if c.url.host != "metadata.google.internal"]
+
+
+@pytest.fixture
+def static(tmp_path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("<html>ArcTrac app</html>")
+    (tmp_path / "assets" / "app.js").write_text("console.log('app')")
+    (tmp_path.parent / "secret.txt").write_text("outside the static folder")
+    return tmp_path
+
+
+def make(static, code=CODE, service_auth=False, upstream=None):
+    upstream = upstream or FakeUpstream()
+    application = gateway.create_app(backend_url=BACKEND, access_code=code,
+                                     service_auth=service_auth, static_dir=static,
+                                     transport=httpx.MockTransport(upstream))
+    return TestClient(application, follow_redirects=False), upstream
+
+
+def test_without_a_code_the_gate_is_off(static):
+    client, upstream = make(static, code="")
+    assert client.get("/").text == "<html>ArcTrac app</html>"
+    assert client.get("/api/v1/patients/me").json()["path"] == "/api/v1/patients/me"
+    assert len(upstream.backend_calls()) == 1
+
+
+def test_browser_without_the_code_gets_the_code_page(static):
+    client, upstream = make(static)
+    r = client.get("/sessions/3")
+    assert r.status_code == 401
+    assert 'action="/access"' in r.text and 'value="/sessions/3"' in r.text
+    assert client.get("/assets/app.js").status_code == 401
+    assert upstream.calls == []
+
+
+def test_api_without_the_code_is_refused_and_never_reaches_the_backend(static):
+    client, upstream = make(static)
+    r = client.post("/api/v1/sessions", files={"video": ("a.mp4", b"x")}, data={"exercise": "flexion"})
+    assert r.status_code == 401 and r.json() == {"detail": "access code required"}
+    assert client.get("/api/v1/patients/me", headers={"X-Access-Code": "wrong"}).status_code == 401
+    assert upstream.calls == []
+
+
+def test_wrong_code_shows_the_page_again(static):
+    client, _ = make(static)
+    r = client.post("/access", data={"code": "nope", "next": "/"})
+    assert r.status_code == 401 and "not right" in r.text
+    assert gateway.COOKIE not in r.cookies
+
+
+def test_right_code_sets_a_cookie_that_unlocks_everything(static):
+    client, upstream = make(static)
+    r = client.post("/access", data={"code": f"  {CODE}\r\n", "next": "/sessions/3"})
+    assert r.status_code == 303 and r.headers["location"] == "/sessions/3"
+    set_cookie = r.headers["set-cookie"]
+    assert "HttpOnly" in set_cookie and "SameSite=lax" in set_cookie
+    assert CODE not in set_cookie  # an HMAC, never the code itself
+    assert r.cookies[gateway.COOKIE] == gateway.cookie_value(CODE)
+    assert client.get("/").text == "<html>ArcTrac app</html>"
+    assert client.get("/api/v1/progress").status_code == 200
+    forwarded = upstream.backend_calls()[0]
+    assert "cookie" not in forwarded.headers  # the gateway's cookie stays here
+
+
+def test_cookie_is_secure_behind_https(static):
+    client, _ = make(static)
+    r = client.post("/access", data={"code": CODE}, headers={"X-Forwarded-Proto": "https"})
+    assert "Secure" in r.headers["set-cookie"]
+
+
+def test_next_cannot_leave_the_site(static):
+    client, _ = make(static)
+    for target in ("//evil.example", "https://evil.example"):
+        r = client.post("/access", data={"code": CODE, "next": target})
+        assert r.headers["location"] == "/"
+
+
+def test_header_code_for_scripts_is_not_forwarded(static):
+    client, upstream = make(static)
+    r = client.get("/api/v1/sessions?limit=5", headers={"X-Access-Code": CODE})
+    assert r.json() == {"path": "/api/v1/sessions", "query": "limit=5"}
+    forwarded = upstream.backend_calls()[0]
+    assert str(forwarded.url) == f"{BACKEND}/api/v1/sessions?limit=5"
+    assert "x-access-code" not in forwarded.headers
+
+
+def test_code_from_the_environment_ignores_whitespace(static, monkeypatch):
+    monkeypatch.setenv("ACCESS_CODE", f"{CODE}\r\n")
+    application = gateway.create_app(backend_url=BACKEND, static_dir=static,
+                                     transport=httpx.MockTransport(FakeUpstream()))
+    client = TestClient(application)
+    assert client.get("/api/v1/health", headers={"X-Access-Code": CODE}).status_code == 200
+
+
+def test_upload_is_streamed_to_the_backend_unchanged(static):
+    client, upstream = make(static)
+    video = bytes(range(256)) * 4000  # ~1 MB
+    r = client.post("/api/v1/sessions", headers={"X-Access-Code": CODE},
+                    files={"video": ("clip.mp4", video, "video/mp4")}, data={"exercise": "flexion"})
+    assert r.status_code == 202 and r.headers["x-backend"] == "yes"
+    forwarded, body = upstream.backend_calls()[0], upstream.bodies[-1]
+    assert forwarded.method == "POST"
+    assert forwarded.headers["content-type"].startswith("multipart/form-data; boundary=")
+    assert video in body and b'name="exercise"' in body
+    assert r.json()["bytes"] == len(body) == int(forwarded.headers["content-length"])
+
+
+def test_get_is_forwarded_without_a_body(static):
+    client, upstream = make(static)
+    client.get("/api/v1/patients/me", headers={"X-Access-Code": CODE})
+    forwarded = upstream.backend_calls()[0]
+    assert upstream.bodies[-1] == b""
+    assert "transfer-encoding" not in forwarded.headers
+
+
+def test_backend_calls_carry_a_cached_id_token(static):
+    client, upstream = make(static, service_auth=True)
+    for _ in range(2):
+        client.get("/api/v1/patients/me", headers={"X-Access-Code": CODE,
+                                                   "Authorization": "Bearer from-the-browser"})
+    meta = [c for c in upstream.calls if c.url.host == "metadata.google.internal"]
+    assert len(meta) == 1  # reused, not fetched per request
+    assert meta[0].headers["metadata-flavor"] == "Google"
+    assert meta[0].url.params["audience"] == BACKEND
+    for call in upstream.backend_calls():
+        assert call.headers["authorization"] == "Bearer id-token-1"  # the browser's is replaced
+
+
+def test_static_files_and_spa_routes(static):
+    client, _ = make(static, code="")
+    assert client.get("/assets/app.js").text == "console.log('app')"
+    assert client.get("/record").text == "<html>ArcTrac app</html>"
+    r = client.get("/%2e%2e/secret.txt")
+    assert "outside" not in r.text  # never a file above the static folder
+
+
+def test_health_needs_no_code_and_reports_the_backend(static):
+    client, _ = make(static, service_auth=True)
+    r = client.get("/gateway/health")
+    assert r.status_code == 200 and r.json() == {"status": "ok", "gateway": "ok"}
+    down, _ = make(static, upstream=FakeUpstream(backend_up=False))
+    r = down.get("/gateway/health")
+    assert r.status_code == 503 and r.json()["status"] == "backend unavailable"
+
+
+def test_unreachable_backend_is_a_502(static):
+    client, _ = make(static, upstream=FakeUpstream(backend_up=False))
+    r = client.get("/api/v1/patients/me", headers={"X-Access-Code": CODE})
+    assert r.status_code == 502 and "ConnectError" in r.json()["detail"]
+
+
+def test_logout_clears_the_cookie(static):
+    client, _ = make(static)
+    client.post("/access", data={"code": CODE})
+    r = client.get("/access/logout")
+    assert r.status_code == 303 and r.headers["location"] == "/access"
+    assert f'{gateway.COOKIE}=""' in r.headers["set-cookie"] or "Max-Age=0" in r.headers["set-cookie"]

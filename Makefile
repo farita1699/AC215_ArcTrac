@@ -69,12 +69,14 @@ eval-cv:       ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for 
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_uco.md && echo "full report: docs/cv/eval_uco.md"
 
 # ---- tests --------------------------------------------------------------------
-test:          ## backend + agent tests (no docker or GCP needed)
+test:          ## backend + agent + gateway tests (no docker or GCP needed)
 	cd backend && uv run pytest -q
 	cd services/agent && uv run --extra dev pytest -q
+	cd frontend/gateway && uv run pytest -q
 
 lint:
 	cd backend && uv run ruff check app tests
+	cd frontend/gateway && uv run ruff check .
 	cd frontend && npm run lint
 
 # ---- local dev (hot reload; run db via docker) --------------------------------
