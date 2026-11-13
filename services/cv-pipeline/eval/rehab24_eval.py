@@ -227,8 +227,10 @@ def rep_rows(clip: rehab24.Clip, model: str, source: str, a: analysis.Analysis,
     gt2_tops = metrics.rep_tops(e2, truth.frames, truth.reps) if e2 is not None else None
     tops, matched, flags = [], {}, defaultdict(set)
     if series is not None:
-        tops = metrics.rep_tops(series, truth.frames, truth.reps)
-        matched = match_reps(series, truth.frames, truth.reps)
+        # The video may end a frame before the skeleton: score the sampled frames both have.
+        n = min(len(series), len(truth.frames))
+        tops = metrics.rep_tops(series[:n], truth.frames[:n], truth.reps)
+        matched = match_reps(series[:n], truth.frames[:n], truth.reps)
         for check in a.movement_checks:
             if check.get("status") != "flagged":
                 continue
@@ -308,10 +310,14 @@ def score_video(clip: rehab24.Clip, model: str, cache: dict, truth: Truth, gt: d
                 row["peak_err"] = row["peak_deg"] - gt["gt_peak"]
             if not missing(gt.get("gt2d_peak")):
                 row["peak_err_2d"] = row["peak_deg"] - gt["gt2d_peak"]
-            mae, bias, n = metrics.frame_errors(series, gt_elev)
+            # 8 of the 13 REHAB24-6 recordings have one mocap row more than video frames,
+            # so the truth grid can carry one sample the video lacks (main checks the
+            # cache's frames are a prefix of it): score the sampled frames both have.
+            m = min(len(series), len(gt_elev))
+            mae, bias, n = metrics.frame_errors(series[:m], gt_elev[:m])
             row |= {"frame_mae": mae, "frame_bias": bias, "frames_compared": n}
             if gt2 is not None:
-                row["frame_mae_2d"] = metrics.frame_errors(series, gt2)[0]
+                row["frame_mae_2d"] = metrics.frame_errors(series[:m], gt2[:m])[0]
         rr = rep_rows(clip, model, source, a, series, truth)
         errs = [r["rep_peak_err"] for r in rr if not missing(r.get("rep_peak_err"))]
         if errs:

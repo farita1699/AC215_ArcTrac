@@ -197,6 +197,25 @@ def test_score_video_on_a_perfect_clip(tmp_path):
     assert [r["rep"] for r in reps[:3]] == [1, 2, 3]
 
 
+def test_a_video_one_frame_shorter_than_the_skeleton_is_scored_on_the_shared_frames(tmp_path):
+    # 8 of the 13 REHAB24-6 recordings have one mocap row more than video frames, so the
+    # truth grid can hold one sample the pose cache lacks.
+    cache, truth, rec = synthetic()
+    assert len(truth.frames) == len(cache["frame"])
+    cache = cache | {k: cache[k][:-1] for k in ("t_ms", "frame", "image", "world")}
+    clip = rehab24.Clip(tmp_path, rec, 17)
+    gt = rehab24_eval.gt_fields(truth)
+    rows, reps = rehab24_eval.score_video(clip, "full", cache, truth, gt, PRM)
+    img = rows[0]
+    assert img["sampled_frames"] == len(truth.frames) - 1
+    assert img["frames_compared"] == len(cache["frame"])
+    # Smoothing runs to a different last sample on each side: a few hundredths of a degree.
+    assert img["frame_mae"] == pytest.approx(0, abs=0.05)
+    assert img["frame_mae_2d"] == pytest.approx(0, abs=0.05)
+    assert img["rep_peak_mae"] == pytest.approx(0, abs=0.5) and img["reps_matched"] == 3
+    assert len(reps) == 6 and all(r["matched"] for r in reps)
+
+
 def test_a_bent_elbow_flags_only_that_repetition(tmp_path):
     cache, truth, rec = synthetic(bends=(0.0, 60.0, 0.0), correct=(True, False, True))
     clip = rehab24.Clip(tmp_path, rec, 17)
