@@ -39,10 +39,11 @@ scored when its training record metrics/uco_finetune.json exists (else it is ski
 with a note; --no-finetune skips it too), its base is among the models and the selection
 has subjects it was neither trained nor validated on. It is scored on those subjects
 only, beside every pretrained model on the same videos, and is in none of the
-all-subject outputs (aggregate.csv, the headline, the gate check, every existing table of
-the report): its rows are in per_clip.csv and gate_sweep.csv after the pretrained
-models', and the test-subject comparison of all models in finetune_aggregate.csv, the
-`finetune` entry of the metrics and its own section of the report.
+all-subject outputs (aggregate.csv, the headline, the gate check and gate_sweep.csv,
+every existing table of the report): its rows are in per_clip.csv after the pretrained
+models', and the test-subject comparison of all models, without the quality gate's
+numbers, in finetune_aggregate.csv, the `finetune` entry of the metrics and its own
+section of the report.
 
 With --wandb or `wandb.enabled` in params.yaml the results are also logged to
 Weights & Biases, one run per model plus one for the perfect keypoints, so W&B's
@@ -77,6 +78,9 @@ SOURCES = ("image", "world")  # world: MediaPipe only (pose_models.PoseModel.sou
 SIDE_MODES = ("as_is", "forced")  # ArcTrac picks the arm / the marked arm is measured
 BOUNDS = ("marker", "forearm")  # lower and upper bound of the true peak (gt_peaks)
 PERFECT = "perfect"  # model name of the perfect-keypoints rows
+# The quality gate's numbers, left out of the fine-tuned comparison (finetune_summary).
+GATE_METRICS = ("gate_pass",)
+GATE_KEYS = ("gate_pass_rate", "gate_check")
 GATE = 0.6  # backend/app/core/config.py quality_threshold
 MIN_GAP_ROWS = 5  # p3d "0" rows (0.2 s); shorter dropouts are bridged by the smoothing
 CHECKS = ("trunk_lean", "shoulder_hiking", "bent_elbow", "uneven_reps", "fast_lowering")
@@ -825,78 +829,54 @@ def finetune_plan(prm: dict, models: list[str], subjects: list[str],
             "trained": training_facts(record)}
 
 
-def check_finetune_gate(outcome: dict, gate: dict | None, base: str, unseen: list[str]) -> None:
-    """When the gate check's test subjects are the unseen ones, its held-out outcome of
-    the base model at production's threshold counts the same videos as the base row of
-    the fine-tuned comparison: stop if the two ever disagree, rather than report both."""
-    if not gate or set(gate["setup"]["test_subjects"]) != set(unseen):
-        return
-    held = (gate["models"].get(base) or {}).get("held_out")
-    if not held:
-        return
-    want = held["test"][uco_gate.key(gate["setup"]["production"])]
-    if {k: outcome.get(k) for k in want} != want:
-        sys.exit(f"the fine-tuned comparison and the gate check disagree for {base} on "
-                 f"subjects {', '.join(unseen)}: {outcome} vs {want}")
-
-
-def finetune_summary(plan: dict, rows: list[dict], gate_rows: list[dict],
-                     scores: dict[str, dict[str, list[np.ndarray]]], n_boot: int, seed: int,
-                     gate: dict | None = None, models: list[str] | None = None) -> dict:
+def finetune_summary(plan: dict, rows: list[dict], n_boot: int, seed: int,
+                     models: list[str] | None = None) -> dict:
     """Every pretrained model (`models`, its base among them; default the base only)
     and the fine-tuned one on the subjects the fine-tuned model never saw (plan: from
     finetune_plan), from the same per-video rows as every other number: their aggregate
-    (aggregate(), so the same metrics, keys and subject-bootstrap CIs as aggregate.csv)
-    and, per model, ArcTrac's gate at production's threshold on the near and far arm of
-    the side-on videos (uco_gate.outcome) with both elbows' scores and their AUC.
-    scores: per model and arm, the elbow scores of those videos only. With the gate
-    check (`gate`) each pretrained model is checked against it (check_finetune_gate).
-    Returns {"agg_rows", "agg", "gate": {model: ...}, "models": the compared models in
-    order, "head": the metrics entry}."""
+    (aggregate(), so the same metrics, keys and subject-bootstrap CIs as aggregate.csv),
+    without the quality gate's pass rate: this comparison is about the keypoints and
+    ArcTrac's angles and rep counts, not the gate. Returns {"agg_rows", "agg", "models":
+    the compared models in order, "videos": {"all", "side_on"} flexion videos per model,
+    "head": the metrics entry}."""
     base, model = plan["base"], plan["model"]
     compare = [*(m for m in (models or [base]) if m != model), model]
     if base not in compare:
         raise ValueError(f"the fine-tuned model's base {base} is not among {compare}")
     unseen = set(plan["unseen"])
-    agg_rows = aggregate([r for r in rows if r["model"] in compare and r["subject"] in unseen],
-                         n_boot, seed)
+    full = aggregate([r for r in rows if r["model"] in compare and r["subject"] in unseen],
+                     n_boot, seed)
+    agg_rows = [r for r in full if r["metric"] not in GATE_METRICS]
     agg_rows.sort(key=lambda r: (compare.index(r["model"]), SOURCES.index(r["source"]),
                                  SIDE_MODES.index(r["side_mode"]), r["exercise"], r["view"],
                                  r["metric"]))
     agg = {(r["model"], r["source"], r["side_mode"], r["exercise"], r["view"], r["metric"]): r
            for r in agg_rows}
-    production = float(analysis.MIN_VISIBILITY)
-    stats = {}
-    for m in compare:
-        at = [g for g in gate_rows if g["model"] == m and g["subject"] in unseen
-              and g["threshold"] == production]
-        elbows = {arm: np.concatenate(scores[m][arm]) if scores.get(m, {}).get(arm)
-                  else np.array([]) for arm in uco_gate.ARMS}
-        found = uco_gate.auc(elbows["near"], elbows["far"])
-        stats[m] = uco_gate.outcome([g for g in at if g["arm"] == "near"],
-                                    [g for g in at if g["arm"] == "far"]) | {
-            "elbow_score_median": {arm: round(float(np.median(v)), 3) if len(v) else None
-                                   for arm, v in elbows.items()},
-            "elbow_auc_near_vs_far": None if found is None else round(found, 3)}
-    for m in compare[:-1]:
-        check_finetune_gate(stats[m], gate, m, plan["unseen"])
-    numbers = headline(agg, compare)
+    numbers = headline({(r["model"], r["source"], r["side_mode"], r["exercise"], r["view"],
+                         r["metric"]): r for r in full}, compare)
+    flexion = {(r["exercise"], r["subject"], r["camera"], r["view"]) for r in rows
+               if r["model"] == model and r["subject"] in unseen and r["source"] == "image"
+               and r["side_mode"] == "as_is" and r["movement"] == "flexion"}
+    videos = {"all": len(flexion), "side_on": sum(v[3] == "profile" for v in flexion)}
 
     def entry(m: str) -> dict:
-        out = {k: v for k, v in numbers[m].items() if not k.startswith("cpu_")}
+        out = {k: ({kk: vv for kk, vv in v.items() if kk not in GATE_KEYS}
+                   if isinstance(v, dict) else v)
+               for k, v in numbers[m].items() if not k.startswith("cpu_")}
         px = {j: agg_cell(agg, m, f"kp_median_px_{j}") for j in uco.JOINTS}
         out["kp_median_px"] = {j: None if c is None else round(c["value"], 1)
                                for j, c in px.items()}
         tracked = agg_cell(agg, m, "tracked_share", "profile")
         out["profile_tracked_share"] = None if tracked is None else round(tracked["value"], 3)
-        return out | {"gate_check": stats[m]}
+        return out
 
     head = {"model": model, "base": base, "subjects": len(plan["unseen"]),
             "subject_ids": list(plan["unseen"]), "weights_sha256": plan["sha256"],
-            "trained": plan["trained"],
+            "trained": plan["trained"], "videos": videos,
             "unseen": {"base": entry(base), "finetuned": entry(model)},
             "test_set": {m: entry(m) for m in compare}}
-    return {"agg_rows": agg_rows, "agg": agg, "gate": stats, "models": compare, "head": head}
+    return {"agg_rows": agg_rows, "agg": agg, "models": compare, "videos": videos,
+            "head": head}
 
 
 def flatten(d: dict, prefix: str = "") -> dict:
@@ -918,7 +898,7 @@ def log_wandb(project: str, entity: str | None, config: dict, head: dict,
     the same metric names, every chart compares the models side by side. The runs of
     one evaluation share `eval_id` in their config (not a W&B group: the UI would merge
     a group into one averaged bar). finetune: {"head": the metrics' `finetune` entry,
-    "aggregate", "per_clip", "gate_sweep": its rows}; the fine-tuned model gets one more
+    "aggregate", "per_clip": its rows}; the fine-tuned model gets one more
     run whose numbers and tables sit under unseen/base/... and unseen/finetuned/...: they
     cover fewer subjects, so they stay out of the charts above. With it, every model's run
     (the fine-tuned one's too) also logs its own numbers on those subjects under
@@ -969,8 +949,7 @@ def log_wandb(project: str, entity: str | None, config: dict, head: dict,
         runs.append((name, flatten({"unseen": ft["unseen"]}
                                    | ({"test_set": test_set[name]} if name in test_set else {})),
                      {f"unseen/{k}": (finetune[k], columns) for k, columns in (
-                         ("aggregate", AGG_COLUMNS), ("per_clip", COLUMNS),
-                         ("gate_sweep", GATE_COLUMNS))}, name,
+                         ("aggregate", AGG_COLUMNS), ("per_clip", COLUMNS))}, name,
                      {"model": name, "family": family, "subjects": ft["subjects"],
                       "subject_ids": ft["subject_ids"], "finetuned": True, "base": ft["base"],
                       "weights_sha256": ft["weights_sha256"], "trained": ft["trained"]},
@@ -1076,10 +1055,6 @@ def main() -> int:
     steps = uco_gate.thresholds(prm["gate_thresholds"])
     gate_rows: list[dict] = []
     gate_scores: dict = defaultdict(lambda: {arm: [] for arm in uco_gate.ARMS})
-    # The fine-tuned model's gate rows, and every model's elbow scores on the unseen
-    # subjects: kept apart from the all-subject gate check.
-    tuned_gate_rows: list[dict] = []
-    tuned_scores: dict = defaultdict(lambda: {arm: [] for arm in uco_gate.ARMS})
     p3d_cache, gt_cache, rows = {}, {}, []
     for clip in clips:
         key = (clip.subject, clip.exercise)
@@ -1105,17 +1080,13 @@ def main() -> int:
                                  for k in want[m] if made[k] != want[m][k])
                 sys.exit(f"{clip.name} ({m}): cached with {diff}; rerun uco_poses.py")
             rows += score_video(clip, m, cache, truth, gt_cache[key], prm)
-            if clip.movement == "flexion" and clip.view == "profile":
+            # The gate check is for the pretrained models only: the fine-tuned model is
+            # compared on keypoints, angles and reps (finetune_summary).
+            if clip.movement == "flexion" and clip.view == "profile" and m != tuned:
                 found, elbows = gate_video(clip, m, cache, gt_cache[key], steps)
-                if m == tuned:
-                    tuned_gate_rows += found
-                else:
-                    gate_rows += found
-                    for arm in uco_gate.ARMS:
-                        gate_scores[m][arm].append(elbows[arm])
-                if plan and clip.subject in unseen:
-                    for arm in uco_gate.ARMS:
-                        tuned_scores[m][arm].append(elbows[arm])
+                gate_rows += found
+                for arm in uco_gate.ARMS:
+                    gate_scores[m][arm].append(elbows[arm])
         if (perfect := score_perfect(clip, truth, gt_cache[key], prm, step)) is not None:
             rows.append(perfect)
         print(f"scored {clip.name}", flush=True)
@@ -1132,7 +1103,7 @@ def main() -> int:
     # How many people the numbers cover: a quick --subjects run must not pass for the full table.
     head = {"subjects": len(subjects)} | headline(agg, models, speed)
     prov = provenance(models, args.poses, args.labels, args.data, want)  # every file matched it
-    check_gate_sweep(rows, gate_rows + tuned_gate_rows)
+    check_gate_sweep(rows, gate_rows)
     gate = uco_gate.summarize(gate_rows, gate_scores, models, subjects, steps,
                               float(prm["gate_target_pass"]))
     if gate["models"]:
@@ -1145,8 +1116,8 @@ def main() -> int:
             head[m]["gate_check"] = entry
     summary = None
     if plan:
-        summary = finetune_summary(plan, rows, gate_rows + tuned_gate_rows, tuned_scores,
-                                   int(prm["bootstrap"]), int(prm["seed"]), gate, models)
+        summary = finetune_summary(plan, rows, int(prm["bootstrap"]), int(prm["seed"]),
+                                   models)
         head["finetune"] = summary["head"]
         # Every fine-tuned landmark file matched this sha256 (want), like the models' above.
         prov["finetune"] = {k: plan[k] for k in ("model", "base", "weights", "base_sha256",
@@ -1155,7 +1126,7 @@ def main() -> int:
 
     write_csv(args.out / "per_clip.csv", rows, COLUMNS)
     write_csv(args.out / "aggregate.csv", agg_rows, AGG_COLUMNS)
-    write_csv(args.out / "gate_sweep.csv", gate_rows + tuned_gate_rows, GATE_COLUMNS)
+    write_csv(args.out / "gate_sweep.csv", gate_rows, GATE_COLUMNS)
     write_csv(args.out / "finetune_aggregate.csv", summary["agg_rows"] if summary else [],
               AGG_COLUMNS)
     # UTF-8 and LF on every OS: DVC hashes these bytes, and the report has non-ASCII text.
@@ -1165,11 +1136,11 @@ def main() -> int:
     args.report.write_text(uco_report.render(
         rows=[r for r in rows if r["model"] != tuned], agg=agg, head=head, prov=prov, prm=prm,
         models=models, all_subjects=list(uco.SUBJECTS), clips=clips, speed=speed, gate=gate,
-        finetune=plan | {k: summary[k] for k in ("agg", "gate", "models")} if summary
+        finetune=plan | {k: summary[k] for k in ("agg", "models", "videos")} if summary
         else None),
         encoding="utf-8", newline="\n")
     print(f"wrote {args.out / 'per_clip.csv'} ({len(rows)} rows), {args.out / 'aggregate.csv'}, "
-          f"{args.out / 'gate_sweep.csv'} ({len(gate_rows) + len(tuned_gate_rows)} rows), "
+          f"{args.out / 'gate_sweep.csv'} ({len(gate_rows)} rows), "
           f"{args.out / 'finetune_aggregate.csv'}, {args.metrics}, {args.report}")
 
     wb = params.get("wandb") or {}
@@ -1180,12 +1151,10 @@ def main() -> int:
                   "speed_benchmark": {k: v for k, v in speed.items() if k != "models"}}
         pair = (plan["base"], tuned) if plan else ()
         log_wandb(wb.get("project", "arctrac-cv-eval"), wb.get("entity"), config, head,
-                  agg_rows, rows, models, gate_rows + tuned_gate_rows, finetune={
+                  agg_rows, rows, models, gate_rows, finetune={
                       "head": head["finetune"], "aggregate": summary["agg_rows"],
                       "per_clip": [r for r in rows if r["model"] in pair
-                                   and r["subject"] in unseen],
-                      "gate_sweep": [g for g in gate_rows + tuned_gate_rows
-                                     if g["model"] in pair and g["subject"] in unseen]}
+                                   and r["subject"] in unseen]}
                   if summary else None)
     return 0
 

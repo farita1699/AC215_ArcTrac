@@ -139,8 +139,8 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips, speed=Non
            gate=None, finetune=None) -> str:
     """The report. models: the pretrained models, the only ones in every table but one.
     finetune: the fine-tuned model scored on the subjects it never saw (uco_eval's
-    finetune_plan plus "agg", its and its base's aggregate on those subjects, and "gate",
-    per model the gate outcome at production's threshold), shown in its own section."""
+    finetune_plan plus "agg", every compared model's aggregate on those subjects without
+    the gate, "models" and "videos"), shown in its own section."""
     flexion = any(uco.EXERCISES[e][0] == "flexion" for e in prm["exercises"])
     fx = "flexion" if {"09", "13"} <= set(prm["exercises"]) else next(
         (e for e in prm["exercises"] if uco.EXERCISES[e][0] == "flexion"), None)
@@ -241,7 +241,7 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips, speed=Non
             if gate_shown:
                 out += gate_section(gate, models)
         if ft_shown:
-            out += finetune_section(finetune, fx, ft_title, gate_shown)
+            out += finetune_section(finetune, fx, ft_title)
 
     out += ["## What is compared", ""]
     if flexion:
@@ -650,49 +650,36 @@ def finetune_provenance(ft: dict) -> str:
             f"git `{t.get('git', 'unknown')}` (`metrics/uco_finetune.json`)")
 
 
-def finetune_section(ft: dict, fx: str, title: str, gate_shown: bool = False) -> list[str]:
+def finetune_section(ft: dict, fx: str, title: str) -> list[str]:
     """Every model (ft["models"], the fine-tuned one last; default its base and it) on
     the subjects the fine-tuned model never saw, one row each: cells of the Model
-    comparison from their own aggregate on those subjects (ft["agg"]), and ArcTrac's gate
-    at production's threshold on both arms of the side-on videos with both elbows' scores
-    (ft["gate"], per model)."""
-    agg, gate, t = ft["agg"], ft["gate"], ft["trained"]
+    comparison from their own aggregate on those subjects (ft["agg"]). The quality gate is
+    left out: this compares keypoints, angles and reps."""
+    agg, t = ft["agg"], ft["trained"]
     base, model = ft["base"], ft["model"]
     compare = list(ft.get("models") or (base, model))
-
-    def two(v) -> str:
-        return "–" if v is None else f"{v:.2f}"
+    videos = ft.get("videos") or {}
 
     body = []
     for m in compare:
         every, side_on = (m, "image", "as_is", fx, "all"), (m, "image", "forced", fx, "profile")
-        g = gate.get(m) or {}
-        med = g.get("elbow_score_median") or {}
         body.append([
             m, frac(agg, every, "pck_0_2"),
             "/".join(num(agg, every, f"kp_median_px_{j}", "{:.0f}") for j in uco.JOINTS),
             deg(agg, every, "kp_angle_mae_all", signed=False),
             deg(agg, side_on, "peak_error_marker"),
+            deg(agg, side_on, "peak_error_forearm"),
             rate(agg, side_on, "peak_in_bracket", ci=False),
-            rate(agg, side_on, "reps_exact", ci=False),
-            f"{g['near_pass']}/{g['videos']}" if g else "–",
-            f"{g['far_pass']}/{g['videos']}" if g else "–",
-            f"{two(med.get('near'))} / {two(med.get('far'))}",
-            two(g.get("elbow_auc_near_vs_far"))])
-    every = agg.get((model, "image", "as_is", fx, "all", "gate_pass"))
-    side_on = (gate.get(model) or {}).get("videos", 0)
-    production = f"{analysis.MIN_VISIBILITY:g}"
+            rate(agg, side_on, "reps_exact", ci=False)])
     epochs = f"for {t['epochs']} epochs " if t.get("epochs") is not None else ""
     pseudo = (f" where it scores at least {t['pseudo_conf']:g}"
               if t.get("pseudo_conf") is not None else "")
     hidden = (
         "on the side-on cams 0–2, where it is behind the body, its elbow and wrist were "
-        "labelled not visible (`far_arm_side_on: hidden`), which teaches the model to score "
-        "that elbow low: the gate's far-arm job. Its shoulder, and the whole arm on cams 3–4, "
-        f"keep {base}'s own predictions."
+        "labelled not visible (`far_arm_side_on: hidden`). Its shoulder, and the whole arm "
+        f"on cams 3–4, keep {base}'s own predictions."
         if t.get("far_arm_side_on") == "hidden" else
-        f"it keeps {base}'s own predictions and visibility (`far_arm_side_on: pseudo`), so "
-        f"its confidence, the hidden elbow's included, is learnt from {base}, not from UCO.")
+        f"it keeps {base}'s own predictions and visibility (`far_arm_side_on: pseudo`).")
     with_ci = len(ft["unseen"]) >= metrics.MIN_CI_SUBJECTS
     return [
         f"## {title}",
@@ -703,8 +690,8 @@ def finetune_section(ft: dict, fx: str, title: str, gate_shown: bool = False) ->
         f"kept; none is chosen on a score), {epochs}{trained_where(t)}. "
         + ("Every row counts" if len(compare) > 2 else "Both rows count")
         + f" only subjects {subject_ranges(ft['unseen'])}, which it never saw "
-        f"({every['videos'] if every else 0} flexion videos per model, {side_on} of them "
-        "side-on), so they differ from the Model comparison's, which counts every subject: "
+        f"({videos.get('all', 0)} flexion videos per model, {videos.get('side_on', 0)} of "
+        "them side-on), so they differ from the Model comparison's, which counts every subject: "
         "compare within this table."
         + (" The pretrained models' rows come from the same landmark files as the Model "
            "comparison, on these subjects only." if len(compare) > 2 else "")
@@ -712,18 +699,12 @@ def finetune_section(ft: dict, fx: str, title: str, gate_shown: bool = False) ->
            "intervals, so none are given."),
         "",
         *table(["Model", "PCK@0.2" + (" [95% CI]" if with_ci else ""), "Median px S/E/W",
-                "Arm angle error, °",
-                "Peak error vs marker", "Within bounds", "Reps exact",
-                f"Gate pass at {production}, near arm", f"Gate pass at {production}, far arm",
-                "Elbow score, near / far (median)", "AUC, near vs far"], body),
+                "Arm angle error, °", "Peak error vs marker", "Peak error vs forearm",
+                "Within bounds", "Reps exact"], body),
         "- The columns read as in the Model comparison: PCK, pixel and arm-angle errors on "
         "every flexion video with projected 2-D annotations, the other columns ArcTrac's "
-        "outputs on the marked arm (forced) from the side-on cams 0–2. *Gate pass* is "
-        f"ArcTrac's gate at its threshold {production} on the near (marked) arm, which should "
-        "pass, and on the far arm behind the body, which it should stop"
-        + (", as in *The gate and each model's confidence*" if gate_shown else "")
-        + "; the elbow scores and their AUC are each model's confidence for the two elbows "
-        "on those videos.",
+        "outputs on the marked arm (forced) from the side-on cams 0–2: the peak against "
+        "each ground-truth bound (*within bounds*: between the two), and exact rep counts.",
         "- Labels: the marked arm's shoulder, elbow and wrist are UCO's 2-D points; the "
         f"other keypoints and the person box are {base}'s own predictions{pseudo}. UCO's "
         "shoulder is a skin marker off the joint centre and fine-tuning learns where UCO puts "

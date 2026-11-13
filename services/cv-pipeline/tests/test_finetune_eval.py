@@ -279,7 +279,7 @@ def runs(tmp_path_factory):
 def test_the_finetuned_model_leaves_every_pretrained_output_as_it_was(runs):
     before, after = runs["without"], runs["with"]
     assert after["aggregate.csv"] == before["aggregate.csv"]
-    assert after["gate_sweep.csv"].startswith(before["gate_sweep.csv"])
+    assert after["gate_sweep.csv"] == before["gate_sweep.csv"]  # no gate check for it
     assert TUNED not in before["per_clip.csv"] + before["gate_sweep.csv"]
     lines = after["per_clip.csv"].splitlines()
     assert [x for x in lines if not x.startswith(f"{TUNED},")] == \
@@ -297,12 +297,13 @@ def test_the_finetuned_model_is_scored_on_its_unseen_subjects_only(runs):
     order = [r["model"] for r in rows if (r["subject"], r["camera"]) == ("2", "0")]
     assert order == ["full"] * 4 + ["yolo26n"] * 2 + [TUNED] * 2 + ["perfect"]
     gate = [x.split(",") for x in runs["with"]["gate_sweep.csv"].splitlines()[1:]]
-    assert {g[2] for g in gate if g[0] == TUNED} == set(UNSEEN)
+    assert not [g for g in gate if g[0] == TUNED]  # the gate check is pretrained-only
     agg = [dict(zip(uco_eval.AGG_COLUMNS, x.split(","), strict=True))
            for x in runs["with"]["finetune_aggregate.csv"].splitlines()[1:]]
     # Every model on the test subjects, the fine-tuned one last.
     assert list(dict.fromkeys(a["model"] for a in agg)) == ["full", "yolo26n", TUNED]
     assert {a["subjects"] for a in agg} == {"2"}
+    assert "gate_pass" not in {a["metric"] for a in agg}  # no gate numbers in the comparison
 
 
 def test_the_metrics_hold_the_comparison_under_finetune(runs):
@@ -315,16 +316,12 @@ def test_the_metrics_hold_the_comparison_under_finetune(runs):
     base, tuned = ft["unseen"]["base"], ft["unseen"]["finetuned"]
     assert tuned["pck_0_2"] == 1.0 and base["pck_0_2"] < 1.0
     assert tuned["kp_median_px"]["elbow"] == 0.0 and base["kp_median_px"]["elbow"] == 25.0
-    # The base's gate on the unseen side-on videos is the gate check's held-out outcome.
-    held = head["yolo26n"]["gate_check"]["held_out"]["test"]["at_0_50"]
-    assert {k: base["gate_check"][k] for k in held} == held
-    assert (base["gate_check"]["far_pass"], tuned["gate_check"]["far_pass"]) == (2, 0)
-    assert tuned["gate_check"]["elbow_score_median"]["far"] == pytest.approx(0.1)
     assert "cpu_model_ms_per_frame" not in tuned and "yolo26n" not in head["gate_check"]
+    assert ft["videos"] == {"all": 4, "side_on": 2}
     # The same numbers for every model on the test subjects, base and fine-tuned included.
     assert list(ft["test_set"]) == ["full", "yolo26n", TUNED]
     assert ft["test_set"]["yolo26n"] == base and ft["test_set"][TUNED] == tuned
-    assert ft["test_set"]["full"]["gate_check"]["videos"] == 2
+    assert "gate" not in json.dumps(ft["test_set"]) + json.dumps(ft["unseen"])
 
 
 def test_the_report_gives_the_finetuned_model_its_own_section_only(runs):
@@ -360,8 +357,8 @@ def test_the_finetuned_section_reads_its_own_aggregate_and_gate(runs):
     assert "Every row counts only subjects 2–3" in text and "same landmark files" in text
     assert rows[TUNED].startswith(f"| {TUNED} | 1.00 | 0/0/0 | 0.0 |")
     assert rows["yolo26n"].startswith("| yolo26n | 0.67 | 0/25/0 |")
-    assert rows[TUNED].endswith("| 2/2 | 0/2 | 0.99 / 0.10 | 1.00 |")
-    assert " | 2/2 | 2/2 | 0.99 / 0.99 | " in rows["yolo26n"]  # the far elbow passes
+    assert rows[TUNED] == f"| {TUNED} | 1.00 | 0/0/0 | 0.0 | +0.0 | -0.0 | 2/2 | 2/2 |"
+    assert "Gate" not in text and "AUC" not in text  # the gate is not part of it
     assert "trained on subjects 0 and checked on 1 after every epoch" in text
     assert "for 3 epochs on Linux x86_64 (CUDA GPU 0)" in text
     assert "only subjects 2–3, which it never saw (4 flexion videos per model, 2 of them " \
@@ -386,17 +383,6 @@ def test_uco_eval_refuses_another_training_run_and_finetuned_model_names(runs, t
                          "--finetune-metrics", str(runs["record"]), *flags)
         assert "finetune" not in json.loads(found["metrics.json"])
         assert "## Fine-tuned" not in found["report.md"]
-
-
-def test_a_gate_check_that_disagrees_with_the_finetuned_comparison_stops_the_run():
-    held = {"videos": 2, "near_pass": 2, "far_pass": 0}
-    gate = {"setup": {"test_subjects": UNSEEN, "production": 0.5},
-            "models": {"yolo26n": {"held_out": {"test": {"at_0_50": held}}}}}
-    uco_eval.check_finetune_gate(held | {"elbow_auc_near_vs_far": 0.9}, gate, "yolo26n", UNSEEN)
-    with pytest.raises(SystemExit, match="disagree for yolo26n"):
-        uco_eval.check_finetune_gate(held | {"far_pass": 1}, gate, "yolo26n", UNSEEN)
-    # Other test subjects: nothing to compare.
-    uco_eval.check_finetune_gate(held | {"far_pass": 1}, gate, "yolo26n", ["3"])
 
 
 # ---- W&B -----------------------------------------------------------------------------
@@ -475,32 +461,31 @@ def test_finetune_section_cells_read_their_own_aggregate():
             put(model, "as_is", "all", f"kp_median_px_{joint}", 10 * j + pck)
         put(model, "as_is", "all", "kp_angle_mae_all", 4.0 + pck)
         put(model, "forced", "profile", "peak_error_marker", -pck)
+        put(model, "forced", "profile", "peak_error_forearm", -2 * pck)
         put(model, "forced", "profile", "peak_in_bracket", pck)
         put(model, "forced", "profile", "reps_exact", 0.3)
-        put(model, "forced", "profile", "gate_pass", 0.9)  # the gate columns come from `gate`
         # Decoys a wrong lookup would print: other arm, other view.
         for mode, view in (("as_is", "profile"), ("forced", "all")):
-            for metric in ("peak_error_marker", "peak_in_bracket", "reps_exact"):
+            for metric in ("peak_error_marker", "peak_error_forearm", "peak_in_bracket",
+                           "reps_exact"):
                 put(model, mode, view, metric, 0.05)
         put(model, "forced", "all", "pck_0_2", 0.11)
-    gate = {m: {"videos": 6, "near_pass": 6, "far_pass": far,
-                "elbow_score_median": {"near": 0.9, "far": f}, "elbow_auc_near_vs_far": a}
-            for m, far, f, a in (("yolo26n", 5, 0.8, 0.6), (TUNED, 1, 0.2, 0.95))}
     trained = {"train_subjects": ["0", "1"], "val_subjects": ["2"], "epochs": 10,
                "far_arm_side_on": "pseudo", "device": "mps", "machine": "Darwin arm64"}
-    ft = {"model": TUNED, "base": "yolo26n", "unseen": ["3", "4"], "agg": agg, "gate": gate,
-          "trained": trained}
+    ft = {"model": TUNED, "base": "yolo26n", "unseen": ["3", "4"], "agg": agg,
+          "trained": trained, "videos": {"all": 10, "side_on": 6}}
     lines = uco_report.finetune_section(ft, ex, "Fine-tuned yolo26n: subjects 3–4 only")
     rows = [line for line in lines if line.startswith(("| yolo26n |", f"| {TUNED} |"))]
     assert rows == [
-        "| yolo26n | 0.50 | 0/10/20 | 4.5 | -0.5 | 5/10 | 3/10 | 6/6 | 5/6 | 0.90 / 0.80 | 0.60 |",
-        "| yolo26n_uco | 0.80 | 1/11/21 | 4.8 | -0.8 | 8/10 | 3/10 | 6/6 | 1/6 | 0.90 / 0.20 | "
-        "0.95 |"]
+        "| yolo26n | 0.50 | 0/10/20 | 4.5 | -0.5 | -1.0 | 5/10 | 3/10 |",
+        "| yolo26n_uco | 0.80 | 1/11/21 | 4.8 | -0.8 | -1.6 | 8/10 | 3/10 |"]
     text = "\n".join(lines)
     assert "for 10 epochs on Darwin arm64 (Apple-silicon GPU)" in text
-    assert "(`far_arm_side_on: pseudo`)" in text and "learnt from yolo26n" in text
+    assert "(10 flexion videos per model, 6 of them side-on)" in text
+    assert "Both rows count only subjects 3–4" in text  # two models: "both"
+    assert "(`far_arm_side_on: pseudo`)" in text
     assert "W&B" not in text  # no run recorded
-    assert "The gate and each model's confidence" not in text  # that section is not shown
+    assert "Gate" not in text and "gate" not in text  # the gate is left out
 
 
 def split_params(tmp_path: Path) -> dict:

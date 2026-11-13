@@ -348,7 +348,8 @@ n1-standard-8). It trains on folds 1 and 2 of the split above and validates on
 fold 0 (params `uco.finetune`); the job pulls only the split's train folder, so the 6
 test subjects are never on the training machine. `make eval-cv` then scores it on
 those 6 subjects only, beside every pretrained model on the same videos, in its own
-report section (quality gate included) and in W&B: a separate run for it, and the
+report section (keypoints, angles and reps; the quality gate is not part of this
+comparison) and in W&B: a separate run for it, and the
 same `test_set/` numbers in every model's run, so a W&B chart of a `test_set/` metric
 compares all of them on the test subjects.
 
@@ -374,9 +375,9 @@ compares all of them on the test subjects.
 - **Result (job 6755659277987217408, W&B run `zdrg8udp`).** On the 6 test subjects
   (`eval_uco.md`, *Test subjects …: every model and the fine-tuned yolo26n*), against
   YOLO26n as shipped: PCK@0.2 0.57 →
-  0.94, median shoulder/elbow/wrist error 18/19/15 → 8/8/9 px, arm angle error 7.0° →
-  4.9°, and the far-arm elbow's median score 0.59 → 0.00 (the gate now stops all 36
-  far-arm videos). But ArcTrac's peak angle got worse: within the marker–forearm
+  0.94 (every pretrained model: 0.57–0.70), median shoulder/elbow/wrist error
+  18/19/15 → 8/8/9 px, arm angle error 7.0° → 4.9° (the lowest of all 9 models). But
+  ArcTrac's peak angle got worse: within the marker–forearm
   bounds in 5 of 36 side-on videos (was 29), 8° below the marker bound (was 10°
   above). The cause is the shoulder: the model learned UCO's shoulder marker, a skin
   marker on top of the shoulder that rides up with the shoulder girdle as the arm
@@ -386,8 +387,7 @@ compares all of them on the test subjects.
   (95th-percentile elevation, median over the 36 side-on videos), YOLO26n reads 150°;
   with only its shoulder replaced by the fine-tuned one, 121°; only the elbow, 161°;
   only the hip, 150°; UCO's own 2-D shoulder and elbow points give 140°. So the
-  fine-tuned weights are better keypoints *for UCO's markers* and a better gate, not
-  a better angle, and are not a drop-in replacement for the shipped models. A next
+  fine-tuned weights are better keypoints *for UCO's markers*, not a better angle, and are not a drop-in replacement for the shipped models. A next
   run could keep the base model's shoulder as the label (UCO points for the elbow
   and wrist only).
 - **Running.** `make finetune-yolo-smoke` first (random images, no UCO data: checks
