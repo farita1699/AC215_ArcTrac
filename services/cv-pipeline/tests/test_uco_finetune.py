@@ -165,6 +165,21 @@ def test_check_scores_the_arm_in_original_pixels_and_both_elbows_side_on(tmp_pat
         "marked": {"median": 0.9, "share_visible": 1.0},
         "other": {"median": 0.3, "share_visible": 0.0}}
     assert [r["found"] for r in records] == [True, False, True]
+    # Shoulder and elbow moved together: the upper arm's angle is unchanged.
+    assert out["arm_angle_error_deg"] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_arm_angle_error_is_the_median_over_videos_of_each_videos_mean_error():
+    def rec(clip, mine, truth):
+        return {"clip": clip, "view": "profile", "found": True, "error": np.zeros(3),
+                "elbows": (0.9, 0.1), "arm_angle": (mine, truth)}
+
+    # Video a: 10 and 20 degrees off (mean 15); b: 5; c: 30 -> median 15.
+    records = [rec("a", 100.0, 90.0), rec("a", 70.0, 90.0), rec("b", 95.0, 90.0),
+               rec("c", 60.0, 90.0), {"clip": "d", "view": "profile", "found": False}]
+    out = uco_finetune.summarize(records, {})
+    assert out["arm_angle_error_deg"] == 15.0
+    assert uco_finetune.summarize(records[-1:], {})["arm_angle_error_deg"] is None
 
 
 def test_video_rows_put_each_models_check_side_by_side(tmp_path):
@@ -181,6 +196,7 @@ def test_video_rows_put_each_models_check_side_by_side(tmp_path):
     assert row["base_elbow_px"] == 100.0 and row["finetuned_elbow_px"] == 0.0
     assert row["base_pck_0_2"] == 0.0 and row["finetuned_pck_0_2"] == 1.0
     assert row["video"] == "c" and row["finetuned_person_share"] == 1.0
+    assert row["finetuned_arm_angle_error_deg"] == pytest.approx(0.0, abs=1e-6)
 
 
 class FakeRun:

@@ -369,8 +369,11 @@ compares all of them on the test subjects.
   explicit allowlist of code files, never the repo folder. The W&B key is read from
   Secret Manager inside the job.
 - **Tracking.** W&B logs the run live: batch losses and learning rates, every
-  epoch's check of the marked arm against UCO and both elbows' confidence on the
-  side-on cams, per-video tables, the weights' sha256 and the Vertex job.
+  epoch's check of the marked arm against UCO on the validation subjects
+  (`check/pck_0_2`, `check/median_px/*` and, from runs after `zdrg8udp`,
+  `check/arm_angle_error_deg`, the evaluation's arm angle error) and both elbows'
+  confidence on the side-on cams, per-video tables, the weights' sha256 and the
+  Vertex job.
   `metrics/uco_finetune.json` keeps the same record.
 - **Result (job 6755659277987217408, W&B run `zdrg8udp`).** On the 6 test subjects
   (`eval_uco.md`, *Test subjects …: every model and the fine-tuned yolo26n*), against

@@ -258,7 +258,8 @@ def build_split(clips: list[uco.Clip], root: Path, split: str, predict: Predict,
 
 def predict_frames(predict: Predict, items: list[dict]) -> list[dict]:
     """One model on every labelled frame: whether it finds a person, the marked arm's
-    error per joint in original pixels and both elbows' confidence (marked, other)."""
+    error per joint in original pixels, its upper arm's angle from image-down and UCO's
+    (predicted, labelled; original pixels) and both elbows' confidence (marked, other)."""
     import cv2
 
     out = []
@@ -268,8 +269,11 @@ def predict_frames(predict: Predict, items: list[dict]) -> list[dict]:
             record = {"clip": item["clip"], "view": item["view"], "found": pred is not None}
             if pred is not None:
                 marked, other = ARM[item["side"]], ARM[uco.other_side(item["side"])]
-                record["error"] = np.linalg.norm(
-                    (pred[1][list(marked)] - item["arm"]) / np.asarray(item["scale"]), axis=1)
+                scale = np.asarray(item["scale"])
+                mine, truth = pred[1][list(marked)] / scale, np.asarray(item["arm"]) / scale
+                record["error"] = np.linalg.norm(mine - truth, axis=1)
+                record["arm_angle"] = (float(metrics.vertical_angle(mine[0], mine[1])),
+                                       float(metrics.vertical_angle(truth[0], truth[1])))
                 record["elbows"] = (float(pred[2][marked[1]]), float(pred[2][other[1]]))
             out.append(record)
     return out
@@ -277,8 +281,11 @@ def predict_frames(predict: Predict, items: list[dict]) -> list[dict]:
 
 def summarize(records: list[dict], rest: dict[str, float]) -> dict:
     """The check over some frames: person share; median pixel error per joint and
-    PCK@0.2 (each video's rest length) on frames with a person; on the side-on cams, the
-    marked and the other elbow's median confidence and share >= 0.5."""
+    PCK@0.2 (each video's rest length) on frames with a person; the arm angle error as in
+    the evaluation (uco_eval's kp_angle_mae_all: per video, the mean absolute difference
+    between the predicted and UCO's upper arm, each against image-down, on frames with a
+    person; then the median over videos); on the side-on cams, the marked and the other
+    elbow's median confidence and share >= 0.5."""
     found = [r for r in records if r["found"]]
     errors = np.array([r["error"] for r in found]).reshape(-1, len(uco.JOINTS))
     within = [metrics.pck(r["error"], rest.get(r["clip"], np.nan), PCK) for r in found
@@ -288,6 +295,13 @@ def summarize(records: list[dict], rest: dict[str, float]) -> dict:
            "median_px": {j: round(float(np.median(errors[:, i])), 2) if len(errors) else None
                          for i, j in enumerate(uco.JOINTS)},
            f"pck_{PCK:g}".replace(".", "_"): round(float(np.mean(within)), 4) if within else None}
+    angles: dict[str, list] = {}
+    for r in found:
+        if "arm_angle" in r:
+            angles.setdefault(r["clip"], []).append(r["arm_angle"])
+    per_video = [metrics.frame_errors(*np.array(v).T)[0] for v in angles.values()]
+    per_video = [x for x in per_video if np.isfinite(x)]
+    out["arm_angle_error_deg"] = round(float(np.median(per_video)), 2) if per_video else None
     side_on = np.array([r["elbows"] for r in found if r["view"] == "profile"]).reshape(-1, 2)
     out["elbow_confidence_side_on"] = {
         arm: ({"median": round(float(np.median(side_on[:, i])), 4),
@@ -315,6 +329,7 @@ def video_rows(videos: list[dict], records: dict[str, list[dict]],
             for joint, px in mine["median_px"].items():
                 row[f"{model}_{joint}_px"] = px
             row[f"{model}_pck_0_2"] = mine["pck_0_2"]
+            row[f"{model}_arm_angle_error_deg"] = mine["arm_angle_error_deg"]
         rows.append(row)
     return rows
 
