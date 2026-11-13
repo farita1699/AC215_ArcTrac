@@ -147,15 +147,19 @@ and heavy (release 1) run through the unchanged `app/pose.py` and
 `app/analysis.py`, so the numbers describe ArcTrac's own outputs: peak and mean
 angle, reps, quality gate, side, camera view and movement checks. For comparison,
 YOLO26-pose (n, s, m) and MoveNet (Lightning, Thunder) run through the same code
-with only the landmarker swapped (below). **Nothing is trained or fine-tuned**;
-only the report's gate check tries visibility thresholds other than ArcTrac's 0.5
-(*Decision*, below). Report: [`eval_uco.md`](eval_uco.md).
+with only the landmarker swapped (below). These are scored as shipped: nothing is
+trained or fine-tuned except one YOLO26n, fine-tuned on Vertex AI and scored only on
+the split's test subjects (*Fine-tuning YOLO26n on Vertex AI*, below); only the
+report's gate check tries visibility thresholds other than ArcTrac's 0.5 (*Decision*,
+below). Report: [`eval_uco.md`](eval_uco.md).
 
 | Stage (`dvc.yaml`) | Script | Output |
 |---|---|---|
 | `uco-poses@<model>`: MediaPipe landmarks (~6 min per model with 6 processes on a 12-core Mac) | `eval/uco_poses.py` | `data/processed/uco-phyrehab/poses/<model>/*.npz` + `manifest.json` (model sha256, library versions) |
 | `uco-poses-yolo@<model>`, `uco-poses-movenet@<model>`: the comparison models' landmarks, the slow part (measured: MoveNet 3-10 min each; YOLO26 n/s/m about 20-25 / 40 / 80 min) | `eval/uco_poses.py` with `eval/coco_pose.py` | the same, per model |
 | `uco-speed`: CPU speed of every model, back to back on 5 videos (~10 min) | `eval/uco_speed.py` | `metrics/uco_speed.json` |
+| `uco-finetune` (frozen; `make finetune-yolo`): fine-tunes YOLO26n in a Vertex AI GPU job | `eval/vertex_finetune.py` → `eval/uco_finetune.py` in `vertex/train.Dockerfile` | `models/finetuned/yolo26n-pose-uco.pt`, `metrics/uco_finetune.json` |
+| `uco-poses-finetuned`: its landmarks, on the split's 6 test subjects only | `eval/uco_poses.py` | `data/processed/uco-phyrehab/poses/yolo26n_uco/` |
 | `uco-eval`: scoring from that cache, in two to three minutes | `eval/uco_eval.py` (`uco.py`, `metrics.py`, `uco_gate.py`, `uco_report.py`) | `data/processed/uco-phyrehab/eval/per_clip.csv`, `aggregate.csv` and `gate_sweep.csv`, `metrics/uco_pose_eval.json`, `eval_uco.md` |
 
 The landmark folders are kept between runs (`persist` in `dvc.yaml`): when a
@@ -330,6 +334,42 @@ annotated 2-D frames, which ranges from about 2,500 to 23,600; no model output i
 used. The split is DVC stage `uco-flexion-split` (`eval/uco_split.py`), and its
 `train/` and `test/` folders are in the team bucket. Subjects and counts:
 [`uco_split.md`](uco_split.md); storage and pulling: `docs/DATA_VERSIONING.md`.
+
+## Fine-tuning YOLO26n on Vertex AI
+
+`make finetune-yolo` fine-tunes YOLO26n-pose on UCO in a Vertex AI GPU job of the
+team's private project `arctrac-team` (params `vertex`; a Spot T4 until the standard
+T4 quota is granted). It trains on folds 1 and 2 of the split above and validates on
+fold 0 (params `uco.finetune`); the job pulls only the split's train folder, so the 6
+test subjects are never on the training machine. `make eval-cv` then scores the model
+on those 6 subjects only, against YOLO26n as shipped, in its own report section
+(quality gate included), and in a separate W&B run.
+
+- **Labels.** The marked arm's shoulder, elbow and wrist are UCO's 2-D points; the
+  other keypoints and the box are YOLO26n's own predictions, except that on the
+  side-on cams 0–2 the unmarked arm's elbow and wrist, behind the body, are labelled
+  not visible (`far_arm_side_on: hidden`). Without that, 3-epoch trials raised the
+  hidden elbow's median confidence from 0.63 to 0.89, which would weaken the quality
+  gate; with it, the hidden elbow stayed near 0 and PCK@0.2 on validation rose from
+  0.46 to 0.91. UCO's shoulder point is a skin marker off the joint, so part of any
+  keypoint gain is learning UCO's marker placement.
+- **Privacy.** UCO's videos show identifiable people and may be used for research
+  only and not distributed (`docs/DATA_VERSIONING.md`). Frames are decoded onto the
+  job VM's temporary disk and deleted with it; Ultralytics' own integrations and
+  plots are off; W&B (team `ArcTrac`, project `arctrac-cv-eval`) gets numbers and
+  tables only; the weights stay in the private bucket. The image is built from an
+  explicit allowlist of code files, never the repo folder. The W&B key is read from
+  Secret Manager inside the job.
+- **Tracking.** W&B logs the run live: batch losses and learning rates, every
+  epoch's check of the marked arm against UCO and both elbows' confidence on the
+  side-on cams, per-video tables, the weights' sha256 and the Vertex job.
+  `metrics/uco_finetune.json` keeps the same record.
+- **Running.** `make finetune-yolo-smoke` first (random images, no UCO data: checks
+  the image, GPU, key and outputs). The stage is frozen so `dvc repro` never retrains
+  by itself (a paid run whose weights differ every time); `make finetune-yolo`
+  unfreezes it for one run, then `make data-push` and commit `dvc.lock`. A run costs
+  about $1–2 (n1-standard-8 + T4); a preempted Spot job is resubmitted from scratch.
+  Without GCP, `vertex.runner: local` trains on this machine instead.
 
 ## Experiments (pending team recordings)
 

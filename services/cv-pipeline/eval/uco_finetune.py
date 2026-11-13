@@ -36,17 +36,20 @@ person, as the evaluation scores keypoints) and, on the side-on cams 0-2, both e
 confidence: the marked elbow faces the camera, the other one is behind the body, so
 this is the quality gate's question (eval/uco_gate.py) asked during training.
 
-Privacy: UCO's videos show identifiable people (docs/DATA_VERSIONING.md). Frames are
-decoded on this machine into a temporary folder that is deleted when the script ends,
-whether it succeeds or not; nothing is uploaded. Ultralytics runs offline, with its
-settings in that folder, its integrations (W&B, Comet, ClearML, DVCLive, MLflow, Ray
-Tune, TensorBoard) and usage analytics off and plots off, so no frame is drawn or
-logged anywhere. With `wandb.enabled` (or --wandb) this script logs to W&B live, numbers
-and tables only: config and environment, the training data per video and per keypoint,
-batch losses, learning rates and speed every `wandb_every` batches, Ultralytics'
-numbers and the check after every epoch, the val videos base against fine-tuned, and
-the weights' sha256 and place in the DVC remote (the weights themselves stay in the
-team's private bucket). W&B adds the machine's CPU, memory and GPU use.
+Privacy: UCO's videos show identifiable people and may be used for research only and
+not distributed (docs/DATA_VERSIONING.md). Frames are decoded on the machine that runs
+this script (a Vertex AI job VM of the team's private project, through
+eval/vertex_finetune.py, or this machine) into a temporary folder that is deleted when
+the script ends, whether it succeeds or not; no frame is uploaded. Ultralytics runs
+offline, with its settings in that folder, its integrations (W&B, Comet, ClearML,
+DVCLive, MLflow, Ray Tune, TensorBoard) and usage analytics off and plots off, so no
+frame is drawn or logged anywhere. With `wandb.enabled` (or --wandb) this script logs
+to W&B live, numbers and tables only: config and environment, the training data per
+video and per keypoint, batch losses, learning rates and speed every `wandb_every`
+batches, Ultralytics' numbers and the check after every epoch, the val videos base
+against fine-tuned, and the weights' sha256 and place in the DVC remote (the weights
+themselves stay in the team's private bucket). W&B adds the machine's CPU, memory and
+GPU use.
 
 Outputs: the fine-tuned weights (models/finetuned/<base>-pose-uco.pt, DVC-tracked,
 pushed to the team's private bucket) and metrics/uco_finetune.json: data counts, the
@@ -300,7 +303,8 @@ def check(predict: Predict, items: list[dict], rest: dict[str, float]) -> tuple[
     return summarize(records, rest), records
 
 
-def video_rows(videos: list[dict], records: dict[str, list[dict]], rest: dict[str, float]) -> list[dict]:
+def video_rows(videos: list[dict], records: dict[str, list[dict]],
+               rest: dict[str, float]) -> list[dict]:
     """One row per val video: the check of each model (e.g. base, finetuned) on it."""
     rows = []
     for v in videos:
@@ -560,7 +564,7 @@ def flat(d: dict, prefix: str = "") -> dict:
 
 def main() -> int:
     p = argparse.ArgumentParser(description="Fine-tune YOLO26-pose on UCO (params.yaml "
-                                "uco.finetune); frames stay on this machine.")
+                                "uco.finetune); frames stay on the machine that runs it.")
     p.add_argument("--params", type=Path, default=REPO / "params.yaml")
     p.add_argument("--data", type=Path, help="clips_mp4 folder (default: the split's train "
                    "folder, or data/raw/uco-phyrehab/clips_mp4 without a split)")
@@ -607,6 +611,8 @@ def main() -> int:
         sys.exit(f"subject folder(s) {', '.join(gone)} missing under {args.data}: run make "
                  "data-pull")
     spec = pose_models.get(prm["base"])
+    if spec.finetuned:
+        sys.exit(f"{prm['base']} is already fine-tuned: start from a pretrained YOLO26-pose")
     if spec.family != "yolo":
         sys.exit(f"{prm['base']} is not a YOLO26-pose model (eval/pose_models.py)")
     base = REPO / "models" / spec.file

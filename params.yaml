@@ -61,6 +61,28 @@ uco_split:
   folds: 3                  # the other 21 subjects, for cross-validation (fold 0 validates a single run)
   seed: 0
 
+# Vertex AI training (eval/vertex_finetune.py, stage uco-finetune, make finetune-yolo):
+# where the fine-tuning job runs. All in the team's private project and region (an org
+# policy allows only us-central1). Spot T4 until the standard T4 quota is granted; a
+# preempted Spot job is resubmitted and restarts from scratch.
+vertex:
+  runner: vertex            # vertex | local (eval/uco_finetune.py on this machine)
+  project: arctrac-team
+  region: us-central1
+  repository: arctrac       # Artifact Registry: the training image
+  image_name: uco-finetune
+  bucket: arctrac-team-vertex   # source/ (build tarballs), runs/<run>/ (job outputs)
+  service_account: arctrac-vertex-train@arctrac-team.iam.gserviceaccount.com
+  build_service_account: arctrac-build@arctrac-team.iam.gserviceaccount.com
+  secret: wandb-api-key     # Secret Manager: the W&B key (read inside the job only)
+  wandb_base_url: https://api.forge.coreweave.com
+  machine_type: n1-standard-8
+  accelerator: NVIDIA_TESLA_T4
+  accelerator_count: 1
+  strategy: SPOT            # SPOT | STANDARD (needs the standard T4 quota)
+  timeout_hours: 6
+  retries: 2                # resubmissions after a Spot preemption or stockout
+
 wandb:
   enabled: false           # true: uco-eval also logs its numbers and tables (no media) to W&B
   project: arctrac-cv-eval

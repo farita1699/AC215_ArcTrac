@@ -151,24 +151,33 @@ stages:
       - docs/cv/uco_split.md:
           cache: false
 
-  # Fine-tuning experiment (eval/uco_finetune.py; `make finetune-yolo`): a YOLO26-pose
-  # fine-tuned on UCO's marked-arm 2-D points of the training subjects. Frames are
-  # decoded into a temporary folder on this machine and deleted; only the weights and
-  # numbers are kept. About 2 hours on an Apple-silicon GPU at the default 10 epochs.
+  # Fine-tuning (`make finetune-yolo`): eval/vertex_finetune.py runs eval/uco_finetune.py
+  # in a Vertex AI GPU job of the team's private project (params vertex), on the split's
+  # train folder only, live in W&B, and brings back the weights and their metrics.
+  # Frozen: `dvc repro` never retrains on its own (a paid, non-reproducible run);
+  # `make finetune-yolo` unfreezes it for one run. Its outputs are pushed, so
+  # `make eval-cv` pulls them.
   uco-finetune:
     cmd: >-
       uv run --locked --project services/cv-pipeline --extra eval
-      python services/cv-pipeline/eval/uco_finetune.py
+      python services/cv-pipeline/eval/vertex_finetune.py
+    frozen: true
     deps:
-      - data/raw/uco-phyrehab
+      - data/processed/uco-flexion/train
+      - data/splits/uco_flexion.json
       - models/${uco.finetune.base}-pose.pt
+      - services/cv-pipeline/app/angles.py
+      - services/cv-pipeline/app/pose.py
       - services/cv-pipeline/eval/metrics.py
       - services/cv-pipeline/eval/pose_models.py
       - services/cv-pipeline/eval/uco.py
       - services/cv-pipeline/eval/uco_finetune.py
+      - services/cv-pipeline/eval/vertex_finetune.py
+      - services/cv-pipeline/vertex
       - services/cv-pipeline/uv.lock
     params:
       - uco.finetune
+      - vertex
       - wandb.enabled
       - wandb.project
       - wandb.entity
