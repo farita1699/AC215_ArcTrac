@@ -724,3 +724,113 @@ stages:
       hash: md5
       md5: dc693493743d0f0c539cafac6795c808
       size: 1951
+  uco-finetune:
+    cmd: uv run --locked --project services/cv-pipeline --extra eval python 
+      services/cv-pipeline/eval/vertex_finetune.py
+    deps:
+    - path: data/processed/uco-flexion/train
+      hash: md5
+      md5: 8f813ee9f81fc7d847e475d14462de3b.dir
+      size: 1434267668
+      nfiles: 453
+    - path: data/splits/uco_flexion.json
+      hash: md5
+      md5: e838dfc8d50ee858498c5a9b2705ef3e
+      size: 5151
+    - path: models/yolo26n-pose.pt
+      hash: md5
+      md5: af743a72087d8101c1025b9165056f79
+      size: 7878574
+    - path: services/cv-pipeline/app/angles.py
+      hash: md5
+      md5: 80266b587042095124709fc8d64663b9
+      size: 4417
+    - path: services/cv-pipeline/app/pose.py
+      hash: md5
+      md5: d186240c8b39f77b2479982d83b12fae
+      size: 3222
+    - path: services/cv-pipeline/eval/metrics.py
+      hash: md5
+      md5: 14a49c99166466f1993666a2137dca47
+      size: 9345
+    - path: services/cv-pipeline/eval/pose_models.py
+      hash: md5
+      md5: 03ed9e43341fea2f3959ad216df43e4b
+      size: 6416
+    - path: services/cv-pipeline/eval/uco.py
+      hash: md5
+      md5: 28de8a673290cd5b6fb2c09a53dd549e
+      size: 13983
+    - path: services/cv-pipeline/eval/uco_finetune.py
+      hash: md5
+      md5: 1f7418869e0df895084dfa4f12715938
+      size: 38456
+    - path: services/cv-pipeline/eval/vertex_finetune.py
+      hash: md5
+      md5: 44d29968ecbd157afc8276d8c9d71916
+      size: 45873
+    - path: services/cv-pipeline/uv.lock
+      hash: md5
+      md5: 4ac4f6c8d513da3ed1f04ac72d7206f5
+      size: 507550
+    - path: services/cv-pipeline/vertex
+      hash: md5
+      md5: 8e9657ae4603c12ccd9057475aeb7716.dir
+      size: 20441
+      nfiles: 4
+    params:
+      params.yaml:
+        uco.finetune:
+          base: yolo26n
+          split: data/splits/uco_flexion.json
+          val_fold: 0
+          exercises:
+          - '09'
+          - '13'
+          cameras:
+          - 0
+          - 1
+          - 2
+          - 3
+          - 4
+          frame_step: 10
+          pseudo_conf: 0.5
+          far_arm_side_on: hidden
+          epochs: 10
+          imgsz: 640
+          batch: 16
+          workers: 4
+          device: auto
+          seed: 0
+          ultralytics: {}
+        vertex:
+          runner: vertex
+          project: arctrac-team
+          region: us-central1
+          repository: arctrac
+          image_name: uco-finetune
+          bucket: arctrac-team-vertex
+          service_account: 
+            arctrac-vertex-train@arctrac-team.iam.gserviceaccount.com
+          build_service_account: 
+            arctrac-build@arctrac-team.iam.gserviceaccount.com
+          secret: wandb-api-key
+          wandb_base_url: https://api.forge.coreweave.com
+          machine_type: n1-standard-8
+          accelerator: NVIDIA_TESLA_T4
+          accelerator_count: 1
+          strategy: STANDARD
+          timeout_hours: 6
+          retries: 2
+        wandb.enabled: false
+        wandb.entity: ArcTrac
+        wandb.project: arctrac-cv-eval
+    outs:
+    - path: metrics/uco_finetune.json
+      hash: md5
+      md5: efd64e22bf6c2e2b9905cf6426f2e9e2
+      size: 48995
+    - path: models/finetuned/yolo26n-pose-uco.pt
+      hash: md5
+      md5: a52411b1704c95f976dd13d3e3642b41
+      size: 7786926
