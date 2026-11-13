@@ -366,8 +366,9 @@ on those 6 subjects only, against YOLO26n as shipped, in its own report section
   `metrics/uco_finetune.json` keeps the same record.
 - **Running.** `make finetune-yolo-smoke` first (random images, no UCO data: checks
   the image, GPU, key and outputs). The stage is frozen so `dvc repro` never retrains
-  by itself (a paid run whose weights differ every time); `make finetune-yolo`
-  unfreezes it for one run, then `make data-push` and commit `dvc.lock`. A run costs
+  by itself (a paid run whose weights differ every time); `make finetune-yolo` runs
+  the launcher and records the run with `dvc commit`; then `make data-push` and commit
+  `dvc.lock`. A run costs
   about $1–2 (n1-standard-8 + T4); a preempted Spot job is resubmitted from scratch.
   Without GCP, `vertex.runner: local` trains on this machine instead.
 

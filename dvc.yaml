@@ -154,9 +154,10 @@ stages:
   # Fine-tuning (`make finetune-yolo`): eval/vertex_finetune.py runs eval/uco_finetune.py
   # in a Vertex AI GPU job of the team's private project (params vertex), on the split's
   # train folder only, live in W&B, and brings back the weights and their metrics.
-  # Frozen: `dvc repro` never retrains on its own (a paid, non-reproducible run);
-  # `make finetune-yolo` unfreezes it for one run. Its outputs are pushed, so
-  # `make eval-cv` pulls them.
+  # Frozen: `dvc repro` never retrains on its own (a paid, non-reproducible run).
+  # `make finetune-yolo` runs this cmd, then `dvc commit` records it in dvc.lock (DVC
+  # cannot unfreeze a parametrized stage). Its outputs are pushed, so `make eval-cv`
+  # pulls them.
   uco-finetune:
     cmd: >-
       uv run --locked --project services/cv-pipeline --extra eval

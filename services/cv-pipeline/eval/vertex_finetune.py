@@ -252,8 +252,8 @@ def source_tar(repo: Path, params_path: Path, split: str | None) -> bytes:
     the file the job reads."""
     extra = ({} if params_path.resolve() == (repo / "params.yaml").resolve()
              else {"params.yaml": params_path.read_bytes()})
-    # `make finetune-yolo` unfreezes uco-finetune for its run; the job only pulls data, so
-    # dvc.yaml goes in without its frozen: lines and the smoke test checks the same image.
+    # The job only pulls data, so dvc.yaml goes in without its frozen: lines: the image tag
+    # does not depend on whether a stage is frozen, and the smoke test checks the same image.
     yaml = (repo / "dvc.yaml").read_text(encoding="utf-8")
     extra["dvc.yaml"] = re.sub(r"(?m)^[ \t]*frozen:[ \t]*\S+[ \t]*\n", "", yaml).encode()
     return tar_bytes(repo, source_files(repo, split), extra)
