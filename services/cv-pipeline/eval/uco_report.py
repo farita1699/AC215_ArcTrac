@@ -170,8 +170,8 @@ def render(*, rows, agg, head, prov, prm, models, all_subjects, clips, speed=Non
     # The fine-tuned model's section: only beside its base, on flexion videos.
     ft_shown = bool(flexion and fx and finetune and finetune["base"] in models
                     and any(k[0] == finetune["model"] for k in finetune["agg"]))
-    ft_title = (f"Fine-tuned {finetune['base']}: subjects {subject_ranges(finetune['unseen'])} "
-                "only") if ft_shown else ""
+    ft_title = (f"Test subjects {subject_ranges(finetune['unseen'])}: every model and the "
+                f"fine-tuned {finetune['base']}") if ft_shown else ""
     if others and mediapipe:
         models_text = (
             "Pretrained pose models, run through ArcTrac's unchanged CV code (`app/pose.py` → "
@@ -651,18 +651,20 @@ def finetune_provenance(ft: dict) -> str:
 
 
 def finetune_section(ft: dict, fx: str, title: str, gate_shown: bool = False) -> list[str]:
-    """The fine-tuned model against its base on the subjects it never saw, one row each:
-    cells of the Model comparison from their own aggregate on those subjects (ft["agg"]),
-    and ArcTrac's gate at production's threshold on both arms of the side-on videos with
-    both elbows' scores (ft["gate"], per model)."""
+    """Every model (ft["models"], the fine-tuned one last; default its base and it) on
+    the subjects the fine-tuned model never saw, one row each: cells of the Model
+    comparison from their own aggregate on those subjects (ft["agg"]), and ArcTrac's gate
+    at production's threshold on both arms of the side-on videos with both elbows' scores
+    (ft["gate"], per model)."""
     agg, gate, t = ft["agg"], ft["gate"], ft["trained"]
     base, model = ft["base"], ft["model"]
+    compare = list(ft.get("models") or (base, model))
 
     def two(v) -> str:
         return "–" if v is None else f"{v:.2f}"
 
     body = []
-    for m in (base, model):
+    for m in compare:
         every, side_on = (m, "image", "as_is", fx, "all"), (m, "image", "forced", fx, "profile")
         g = gate.get(m) or {}
         med = g.get("elbow_score_median") or {}
@@ -698,11 +700,14 @@ def finetune_section(ft: dict, fx: str, title: str, gate_shown: bool = False) ->
         f"{base} fine-tuned on UCO (`eval/uco_finetune.py`, stage uco-finetune): trained on "
         f"subjects {subject_ranges(t.get('train_subjects') or [])} and checked on "
         f"{subject_ranges(t.get('val_subjects') or [])} after every epoch (the last epoch is "
-        f"kept; none is chosen on a score), {epochs}{trained_where(t)}. Both rows count only "
-        f"subjects {subject_ranges(ft['unseen'])}, which it never saw "
+        f"kept; none is chosen on a score), {epochs}{trained_where(t)}. "
+        + ("Every row counts" if len(compare) > 2 else "Both rows count")
+        + f" only subjects {subject_ranges(ft['unseen'])}, which it never saw "
         f"({every['videos'] if every else 0} flexion videos per model, {side_on} of them "
         "side-on), so they differ from the Model comparison's, which counts every subject: "
         "compare within this table."
+        + (" The pretrained models' rows come from the same landmark files as the Model "
+           "comparison, on these subjects only." if len(compare) > 2 else "")
         + ("" if with_ci else f" {len(ft['unseen'])} subjects are too few for confidence "
            "intervals, so none are given."),
         "",

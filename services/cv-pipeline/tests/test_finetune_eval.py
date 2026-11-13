@@ -300,7 +300,8 @@ def test_the_finetuned_model_is_scored_on_its_unseen_subjects_only(runs):
     assert {g[2] for g in gate if g[0] == TUNED} == set(UNSEEN)
     agg = [dict(zip(uco_eval.AGG_COLUMNS, x.split(","), strict=True))
            for x in runs["with"]["finetune_aggregate.csv"].splitlines()[1:]]
-    assert {a["model"] for a in agg} == {"yolo26n", TUNED}
+    # Every model on the test subjects, the fine-tuned one last.
+    assert list(dict.fromkeys(a["model"] for a in agg)) == ["full", "yolo26n", TUNED]
     assert {a["subjects"] for a in agg} == {"2"}
 
 
@@ -320,11 +321,15 @@ def test_the_metrics_hold_the_comparison_under_finetune(runs):
     assert (base["gate_check"]["far_pass"], tuned["gate_check"]["far_pass"]) == (2, 0)
     assert tuned["gate_check"]["elbow_score_median"]["far"] == pytest.approx(0.1)
     assert "cpu_model_ms_per_frame" not in tuned and "yolo26n" not in head["gate_check"]
+    # The same numbers for every model on the test subjects, base and fine-tuned included.
+    assert list(ft["test_set"]) == ["full", "yolo26n", TUNED]
+    assert ft["test_set"]["yolo26n"] == base and ft["test_set"][TUNED] == tuned
+    assert ft["test_set"]["full"]["gate_check"]["videos"] == 2
 
 
 def test_the_report_gives_the_finetuned_model_its_own_section_only(runs):
     before, after = sections(runs["without"]["report.md"]), sections(runs["with"]["report.md"])
-    title = "Fine-tuned yolo26n: subjects 2–3 only"
+    title = "Test subjects 2–3: every model and the fine-tuned yolo26n"
     assert list(after) == [*list(before)[:3], title, *list(before)[3:]]
     assert list(before)[1:3] == ["Headline: ArcTrac as deployed (image angles), shoulder flexion",
                                  "Model comparison: MediaPipe and YOLO26-pose"]
@@ -333,9 +338,9 @@ def test_the_report_gives_the_finetuned_model_its_own_section_only(runs):
             assert after[name] == text, name
     assert "| all 2 models |" in after["Stability across models"]
     intro = after[""]
-    assert ("Nothing is trained or fine-tuned except the model in *Fine-tuned yolo26n: "
-            "subjects 2–3 only*, scored only on subjects it never saw; only *The gate and each "
-            "model's confidence* tries visibility thresholds") in intro
+    assert ("Nothing is trained or fine-tuned except the model in *Test subjects 2–3: every "
+            "model and the fine-tuned yolo26n*, scored only on subjects it never saw; only *The "
+            "gate and each model's confidence* tries visibility thresholds") in intro
     assert "Nothing is trained or fine-tuned; only *The gate" in before[""]
     assert "the fine-tuned yolo26n_uco: subjects 2–3 only, 4 videos" in intro
     assert ("- Fine-tuned model yolo26n_uco: `models/finetuned/yolo26n-pose-uco.pt` sha256 "
@@ -348,9 +353,11 @@ def test_the_report_gives_the_finetuned_model_its_own_section_only(runs):
 
 
 def test_the_finetuned_section_reads_its_own_aggregate_and_gate(runs):
-    text = sections(runs["with"]["report.md"])["Fine-tuned yolo26n: subjects 2–3 only"]
+    text = sections(runs["with"]["report.md"])["Test subjects 2–3: every model and the fine-tuned yolo26n"]
     rows = {line.split(" | ")[0][2:]: line for line in text.splitlines()
-            if line.startswith(("| yolo26n |", f"| {TUNED} |"))}
+            if line.startswith(("| full |", "| yolo26n |", f"| {TUNED} |"))}
+    assert list(rows) == ["full", "yolo26n", TUNED]  # every model, the fine-tuned one last
+    assert "Every row counts only subjects 2–3" in text and "same landmark files" in text
     assert rows[TUNED].startswith(f"| {TUNED} | 1.00 | 0/0/0 | 0.0 |")
     assert rows["yolo26n"].startswith("| yolo26n | 0.67 | 0/25/0 |")
     assert rows[TUNED].endswith("| 2/2 | 0/2 | 0.99 / 0.10 | 1.00 |")
@@ -420,7 +427,8 @@ def test_log_wandb_gives_the_finetuned_model_its_own_namespaced_run(monkeypatch)
         setup=lambda: offline, login=lambda **_: True, init=init, Table=table))
     entry = {"model": TUNED, "base": "yolo26n", "subjects": 13, "subject_ids": ["14"],
              "weights_sha256": "f" * 64, "trained": {"epochs": 10},
-             "unseen": {"base": {"pck_0_2": 0.5}, "finetuned": {"pck_0_2": 0.7}}}
+             "unseen": {"base": {"pck_0_2": 0.5}, "finetuned": {"pck_0_2": 0.7}},
+             "test_set": {"yolo26n": {"pck_0_2": 0.5}, TUNED: {"pck_0_2": 0.7}}}
     head = {"subjects": 27, "yolo26n": {"pck_0_2": 0.6}, "finetune": entry}
     clips = [{"model": "yolo26n", "subject": "1"}, {"model": TUNED, "subject": "14"}]
     uco_eval.log_wandb("proj", None, {"params": {}}, head, [], clips, ["yolo26n"], [],
@@ -436,9 +444,11 @@ def test_log_wandb_gives_the_finetuned_model_its_own_namespaced_run(monkeypatch)
     assert tuned.kwargs["job_type"] == "evaluation" and "fine-tuned" in tuned.kwargs["tags"]
     assert tuned.logged["unseen/base/pck_0_2"] == 0.5
     assert tuned.logged["unseen/finetuned/pck_0_2"] == 0.7
-    assert all(k.startswith("unseen/") for k in tuned.logged)
+    assert all(k.startswith(("unseen/", "test_set/")) for k in tuned.logged)
     assert set(k for k in tuned.logged if "/" in k and k.count("/") == 1) == {
-        "unseen/aggregate", "unseen/per_clip"}  # empty tables are not logged
+        "unseen/aggregate", "unseen/per_clip", "test_set/pck_0_2"}  # empty tables are not logged
+    # The same test_set/ keys in every run, so one W&B chart compares all models on them.
+    assert (base.logged["test_set/pck_0_2"], tuned.logged["test_set/pck_0_2"]) == (0.5, 0.7)
 
 
 def test_selection_line_names_the_finetuned_models_videos(tmp_path):

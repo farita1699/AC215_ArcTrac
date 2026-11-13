@@ -346,9 +346,11 @@ usage analytics and downloads nothing.
 team's private project `arctrac-team` (params `vertex`; a standard T4 on
 n1-standard-8). It trains on folds 1 and 2 of the split above and validates on
 fold 0 (params `uco.finetune`); the job pulls only the split's train folder, so the 6
-test subjects are never on the training machine. `make eval-cv` then scores the model
-on those 6 subjects only, against YOLO26n as shipped, in its own report section
-(quality gate included), and in a separate W&B run.
+test subjects are never on the training machine. `make eval-cv` then scores it on
+those 6 subjects only, beside every pretrained model on the same videos, in its own
+report section (quality gate included) and in W&B: a separate run for it, and the
+same `test_set/` numbers in every model's run, so a W&B chart of a `test_set/` metric
+compares all of them on the test subjects.
 
 - **Labels.** The marked arm's shoulder, elbow and wrist are UCO's 2-D points; the
   other keypoints and the box are YOLO26n's own predictions, except that on the
@@ -370,7 +372,8 @@ on those 6 subjects only, against YOLO26n as shipped, in its own report section
   side-on cams, per-video tables, the weights' sha256 and the Vertex job.
   `metrics/uco_finetune.json` keeps the same record.
 - **Result (job 6755659277987217408, W&B run `zdrg8udp`).** On the 6 test subjects
-  (`eval_uco.md`, *Fine-tuned yolo26n*), against YOLO26n as shipped: PCK@0.2 0.57 →
+  (`eval_uco.md`, *Test subjects …: every model and the fine-tuned yolo26n*), against
+  YOLO26n as shipped: PCK@0.2 0.57 →
   0.94, median shoulder/elbow/wrist error 18/19/15 → 8/8/9 px, arm angle error 7.0° →
   4.9°, and the far-arm elbow's median score 0.59 → 0.00 (the gate now stops all 36
   far-arm videos). But ArcTrac's peak angle got worse: within the marker–forearm
