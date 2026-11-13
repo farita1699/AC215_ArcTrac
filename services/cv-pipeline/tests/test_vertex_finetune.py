@@ -261,3 +261,39 @@ def test_runner_local_trains_on_this_machine_with_the_same_flags(tmp_path, monke
     assert cmd[cmd.index("--epochs") + 1] == "1" and "--params" in cmd
     with pytest.raises(SystemExit, match="need params vertex.runner"):
         vf.main(["--params", str(params), "--smoke"])
+
+
+def test_a_hung_gcloud_call_fails_and_downloads_are_retried(tmp_path, monkeypatch):
+    def hang(cmd, **kwargs):
+        raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout"))
+
+    monkeypatch.setattr(vf.subprocess, "run", hang)
+    with pytest.raises(vf.GcloudError, match="did not finish"):
+        vf.gcloud(CFG, "storage", "cp", "gs://b/x", "x")
+
+    monkeypatch.setattr(vf, "sleep", lambda s: None)
+    calls = []
+
+    def flaky(cfg, *args, check=True):
+        calls.append(args)
+        if len(calls) < 3:
+            raise vf.GcloudError("connection reset")
+        Path(args[-1]).write_text("{}")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(vf, "gcloud", flaky)
+    vf.download(CFG, "gs://b/runs/r/model/uco_finetune.json", tmp_path / "m.json")
+    assert len(calls) == 3 and (tmp_path / "m.json").read_text() == "{}"
+
+
+def test_a_failed_download_after_a_finished_job_says_the_outputs_are_safe(monkeypatch):
+    monkeypatch.setattr(vf, "sleep", lambda s: None)
+
+    def broken(cfg, *args, check=True):
+        raise vf.GcloudError("network down")
+
+    monkeypatch.setattr(vf, "gcloud", broken)
+    job = finished_job()
+    with pytest.raises(SystemExit, match=r"(?s)SUCCEEDED, and its outputs are safe in "
+                                         r"gs://arctrac-team-vertex/runs/r/model/.*--attach 123"):
+        vf.finish(CFG, job, [], (Path("w.pt"), Path("m.json"), Path("smoke")), Path("."))

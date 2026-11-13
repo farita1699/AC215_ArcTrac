@@ -79,7 +79,7 @@ vertex:
   machine_type: n1-standard-8
   accelerator: NVIDIA_TESLA_T4
   accelerator_count: 1
-  strategy: SPOT            # SPOT | STANDARD (needs the standard T4 quota)
+  strategy: STANDARD        # STANDARD (T4 quota granted 2026-11-12) | SPOT (often no free T4 in us-central1)
   timeout_hours: 6
   retries: 2                # resubmissions after a Spot preemption or stockout
 

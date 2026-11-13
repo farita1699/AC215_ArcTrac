@@ -112,6 +112,8 @@ PREEMPTION = re.compile(r"preempted|preemption|stockout|resource[ _]?pool[ _]?ex
 QUOTA = re.compile(r"quota", re.IGNORECASE)
 STATUS_FAILURES = 10  # failed status checks in a row (network, token refresh) before giving up
 POLL_SECONDS = {"build": 20, "job": 60}
+GCLOUD_TIMEOUT = 600  # seconds: a call that hangs (a stalled network) fails instead
+DOWNLOAD_TRIES = 4
 # uco_finetune.py flags this script passes through, in this order.
 FORWARD = ("base", "train_subjects", "val_subjects", "exercises", "cameras", "frame_step",
            "epochs", "run_name")
@@ -389,9 +391,12 @@ def gcloud(cfg: dict, *args: str, check: bool = True) -> subprocess.CompletedPro
     cmd = ["gcloud", *args, f"--project={cfg['project']}",
            f"--billing-project={cfg['project']}", "--quiet"]
     try:
-        done = subprocess.run(cmd, capture_output=True, text=True)
+        done = subprocess.run(cmd, capture_output=True, text=True, timeout=GCLOUD_TIMEOUT)
     except FileNotFoundError:
         raise GcloudError("gcloud is not installed or not on PATH") from None
+    except subprocess.TimeoutExpired:
+        raise GcloudError(f"`gcloud {' '.join(args[:3])}` did not finish in "
+                          f"{GCLOUD_TIMEOUT} s (a stalled network?)") from None
     if check and done.returncode:
         raise GcloudError(f"`gcloud {' '.join(args[:3])}` failed ({done.returncode}): "
                           f"{done.stderr.strip()[-2000:]}")
@@ -579,8 +584,18 @@ def run_job(cfg: dict, submit_try: Callable[[int], str], retries: int,
 
 
 def download(cfg: dict, uri: str, path: Path) -> None:
+    """One file from the bucket, tried again after a failure or a hang."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    gcloud(cfg, "storage", "cp", uri, str(path))
+    for attempt in range(1, DOWNLOAD_TRIES + 1):
+        try:
+            gcloud(cfg, "storage", "cp", uri, str(path))
+            return
+        except GcloudError as exc:
+            if attempt == DOWNLOAD_TRIES:
+                raise
+            print(f"download of {uri} failed (try {attempt} of {DOWNLOAD_TRIES}); retrying: "
+                  f"{exc}", file=sys.stderr, flush=True)
+            sleep(10 * attempt)
 
 
 def write_json(path: Path, data: dict) -> None:
@@ -789,12 +804,20 @@ def finish(cfg: dict, job: dict, tries: list[dict], paths: tuple[Path, Path, Pat
                 pass
         raise SystemExit(f"Vertex AI job {job_id(job['name'])} {state}: "
                          f"{error or 'no error message'}\n{follow_hint(cfg, job['name'])}")
-    if smoke:
-        result = collect_smoke(cfg, job, smoke_out)
-        print(json.dumps(result, indent=2))
-        print(f"smoke outputs in {smoke_out}")
-        return 0 if result.get("ok") else 1
-    record = collect(cfg, job, out, metrics, vertex_block(cfg, job, tries, source), repo)
+    try:
+        if smoke:
+            result = collect_smoke(cfg, job, smoke_out)
+            print(json.dumps(result, indent=2))
+            print(f"smoke outputs in {smoke_out}")
+            return 0 if result.get("ok") else 1
+        record = collect(cfg, job, out, metrics, vertex_block(cfg, job, tries, source), repo)
+    except GcloudError as exc:
+        raise SystemExit(
+            f"Vertex AI job {job_id(job['name'])} SUCCEEDED, and its outputs are safe in "
+            f"{model_prefix(job)}, but downloading them failed ({exc}). Collect them with:\n"
+            f"  eval/vertex_finetune.py --attach {job_id(job['name'])}"
+            + ("" if smoke else "\n(then `dvc commit uco-finetune` if it ran as the DVC stage)")
+        ) from None
     print(f"wrote {out} and {metrics} (Vertex AI job {job_id(job['name'])}; W&B run "
           f"{record.get('wandb_run') or 'none'})")
     return 0
