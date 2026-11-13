@@ -216,6 +216,30 @@ stages:
       - data/processed/uco-phyrehab/poses/${uco.finetune.base}_uco:
           persist: true
 
+  # The same for REHAB24-6 arm abduction (exercise 1; docs/cv/rehab24_split.md): one
+  # fixed split by person, both cameras of a recording together, in the team bucket.
+  rehab24-abduction-split:
+    cmd: >-
+      uv run --locked --project services/cv-pipeline
+      python services/cv-pipeline/eval/rehab24_split.py --seed ${rehab24_split.seed}
+      --test-subjects ${rehab24_split.test_subjects} --folds ${rehab24_split.folds}
+    deps:
+      - data/raw/rehab24-6
+      - services/cv-pipeline/eval/rehab24.py
+      - services/cv-pipeline/eval/rehab24_split.py
+      - services/cv-pipeline/eval/uco_split.py
+    params:
+      - rehab24_split.seed
+      - rehab24_split.test_subjects
+      - rehab24_split.folds
+    outs:
+      - data/processed/rehab24-abduction/train
+      - data/processed/rehab24-abduction/test
+      - data/splits/rehab24_abduction.json:
+          cache: false
+      - docs/cv/rehab24_split.md:
+          cache: false
+
   # ... then scoring from the cache (two to three minutes), so an angle-code change re-scores
   # without touching a video.
   uco-eval:

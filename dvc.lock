@@ -956,3 +956,49 @@ stages:
       md5: 1c872747878c11df583a606545057748.dir
       size: 4952193
       nfiles: 61
+  rehab24-abduction-split:
+    cmd: uv run --locked --project services/cv-pipeline python 
+      services/cv-pipeline/eval/rehab24_split.py --seed 0 --test-subjects 2 
+      --folds 3
+    deps:
+    - path: data/raw/rehab24-6
+      hash: md5
+      md5: 32b8bd4897f86aa8ba058107491fa021.dir
+      size: 4205813890
+      nfiles: 522
+    - path: services/cv-pipeline/eval/rehab24.py
+      hash: md5
+      md5: 86aafb0e3fa9591b07e64d229dcb5458
+      size: 10165
+    - path: services/cv-pipeline/eval/rehab24_split.py
+      hash: md5
+      md5: 1809f46058c2bfb000bd184ea6032383
+      size: 11718
+    - path: services/cv-pipeline/eval/uco_split.py
+      hash: md5
+      md5: 183527a3c1d231ecf69a0dd995543552
+      size: 12472
+    params:
+      params.yaml:
+        rehab24_split.folds: 3
+        rehab24_split.seed: 0
+        rehab24_split.test_subjects: 2
+    outs:
+    - path: data/processed/rehab24-abduction/test
+      hash: md5
+      md5: f0c638ec933a8b6d489c0e99f8bd0922.dir
+      size: 133463651
+      nfiles: 27
+    - path: data/processed/rehab24-abduction/train
+      hash: md5
+      md5: e8ea9c6a0f9234af59d747e2baa9c4e9.dir
+      size: 671210317
+      nfiles: 83
+    - path: data/splits/rehab24_abduction.json
+      hash: md5
+      md5: f0b4cd8256828d053c338934d7ed34d5
+      size: 3637
+    - path: docs/cv/rehab24_split.md
+      hash: md5
+      md5: 1cb55ab0c152352c756d07b262758082
+      size: 2000
