@@ -330,6 +330,36 @@ What is different from the UCO evaluation, in short:
   needs (`metrics.MIN_CI_SUBJECTS`), so the numbers are medians over videos or
   repetitions and model differences are indicative only.
 
+**Results** (9 subjects, 26 videos per model;
+[`eval_rehab24.md`](eval_rehab24.md)). Front view, the one patients are asked
+for: MediaPipe and YOLO26 pass the quality gate on all 9 videos and every model
+picks the right arm; MoveNet passes 6-7 of 9, its confidences again falling
+below the 0.5 visibility threshold set for MediaPipe. The per-repetition peak
+error against the projected skeleton (the pose model's own error, the view's
+share removed) has median 3.6° for MediaPipe full, 3.8-3.9° for YOLO26m and
+heavy, 4.7-5.1° for MoveNet and lite and 5.9-6.3° for YOLO26s and n; the
+per-frame MAE against the 3-D truth is 9-11° for every model against 6.2° with
+perfect keypoints, and PCK@0.2 runs from 0.60 (lite) to 0.75 (MoveNet Thunder).
+The view costs more than the model: on the highest repetition the image angle
+reads about 24° above the 3-D truth even with perfect keypoints (the arm leaves
+the frontal plane near the top and the projection reads it as more vertical), so
+every model's per-video peak error on the front view is +18 to +24° and the
+per-repetition median 6-10°. The side view is unusable for abduction, as
+expected: per-repetition errors of 14-97°, the gate rejects most videos
+(MediaPipe passes 5-6 of 9, YOLO26 0-1, MoveNet 0) and at most one video's
+repetitions are counted right. Over all views the rep counter gets the exact
+count on 11-13 of 26 videos with MediaPipe, against 19 with perfect keypoints,
+so part of the miss is the counter itself. The movement checks, on real faults
+for the first time, do not yet separate the physiotherapist's incorrect
+repetitions from the correct ones at the provisional thresholds: with MediaPipe
+full they flag 28% of each (front view: 40% of the incorrect, 52% of the
+correct), *uneven reps* making most of the false alarms; the truth shows the
+incorrect repetitions peak only 7° lower, so the thresholds need the
+one-fault-at-a-time recordings planned below before the checks say anything to a
+patient. MediaPipe full stays the default; abduction has to be filmed from the
+front, and its reported peak carries a view-dependent overestimate of some 20°
+that the clinical reading should allow for.
+
 ## Experiments (pending team recordings)
 
 Recordings go in `data/videos/` (git-ignored; to be versioned with DVC), named
