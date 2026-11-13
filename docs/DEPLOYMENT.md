@@ -39,10 +39,15 @@ jobs: arctrac-seed (tables, demo patient and plan), arctrac-literature-sync (RAG
 | `arctrac-literature-sync` (job) | `agent:<tag>` | - | 1 GiB, 30 min | `python -m app.sync /data/literature`; re-embeds only changed sources |
 
 All of them run as the project's default compute service account. Every service scales
-to zero when idle (at most 3 instances each), so an idle deployment costs only Cloud SQL
-(`db-f1-micro`, roughly $10 a month) and storage. The backend keeps its CPU allocated
-while an instance is up, because `POST /sessions` answers 202 and analyses the video in a
-background task after the response.
+to zero when idle (no minimum instances, at most 3 each; Cloud Run stops an instance
+after about 15 idle minutes), so an idle deployment costs only Cloud SQL (`db-f1-micro`,
+roughly $10 a month) and storage. The backend keeps its CPU allocated while an instance
+is up, because `POST /sessions` answers 202 and analyses the video in a background task
+after the response; it is therefore billed for as long as an instance runs, not per
+request. Nothing that runs on a timer may call it: the uptime check (below) stops at the
+gateway, otherwise the backend would never reach 15 idle minutes and would run, and bill,
+around the clock. The first request after a quiet spell starts the containers again,
+which adds some seconds (cv loads MediaPipe).
 
 ## Prerequisites
 
@@ -112,8 +117,10 @@ gcloud run services update-traffic arctrac-backend --region us-central1 \
     --to-revisions <revision>=100                 # roll back one service
 ```
 
-To stop paying for the database between demos: `gcloud sql instances patch arctrac-db
---activation-policy NEVER` (and `ALWAYS` to start it again).
+The database can be stopped (`gcloud sql instances patch arctrac-db --activation-policy
+NEVER`, and `ALWAYS` to start it again; the app fails while it is off), but for
+`db-f1-micro` that saves little: a stopped instance still pays for its storage and, while
+off, for its public IPv4 address, which costs about as much as the tiny instance itself.
 
 ## API
 
@@ -124,7 +131,7 @@ and the access code in an `X-Access-Code` header. Every request acts as the demo
 
 | Method and path | What it does |
 |---|---|
-| `GET /gateway/health` | no code needed: the gateway is up and the backend answers (`{"status": "ok", "gateway": "ok"}`, else 503). Not `/healthz`: Cloud Run reserves paths ending in "z" |
+| `GET /gateway/health` | no code needed: the gateway is up (`{"gateway": "ok"}`); it does not touch the backend, so the uptime check lets the backend scale to zero. `?deep=1` also checks the backend (`{"status": "ok", "gateway": "ok"}`, else 503). Not `/healthz`: Cloud Run reserves paths ending in "z" |
 | `GET /api/v1/health` | the backend's liveness: `{"status": "ok", "service": "backend"}` |
 | `GET /api/v1/patients/me` | the demo patient |
 | `GET /api/v1/patients/me/plan` | the prescribed exercises and target angles |
@@ -142,7 +149,8 @@ Example:
 ```bash
 APP=$(gcloud run services describe arctrac-frontend --region us-central1 --format 'value(status.url)')
 CODE='<access code>'
-curl -s $APP/gateway/health
+curl -s $APP/gateway/health                 # gateway only
+curl -s "$APP/gateway/health?deep=1"        # and the backend (wakes it up)
 curl -s -H "X-Access-Code: $CODE" $APP/api/v1/health
 curl -s -H "X-Access-Code: $CODE" -F exercise=flexion \
      -F video=@data/self_data/flexion_170_1.mp4 $APP/api/v1/sessions
@@ -185,10 +193,12 @@ Where to look:
   class, latency percentiles, instance count, CPU and memory, container start-ups.
 - **Error Reporting** groups the Python tracebacks found in those logs.
 - **Uptime check**: `bash deploy/monitoring.sh` (idempotent) creates `arctrac-app-health`,
-  which calls `GET /gateway/health` on the frontend every 5 minutes from several regions;
-  it passes only when the gateway and the private backend both answer (console:
-  Monitoring > Uptime checks). An e-mail alert on failures needs a notification channel,
-  so it is added there by hand: the check's page > Create alert.
+  which calls `GET /gateway/health` on the frontend every 5 minutes from several regions
+  (console: Monitoring > Uptime checks). It checks the public entry point only: a check
+  that reached the backend would keep it running, and billing, around the clock; the
+  backend's own errors show in its logs, metrics and Error Reporting. An e-mail alert on
+  failures needs a notification channel, so it is added there by hand: the check's page >
+  Create alert.
 
 ## Known limits
 

@@ -16,8 +16,10 @@ Settings (environment variables):
 A browser proves the code once, on the code page; the gateway then sets an HttpOnly
 cookie holding an HMAC of the code (never the code itself) for 30 days. Scripts send
 the code in an X-Access-Code header instead. GET /gateway/health needs no code: it
-reports whether the backend answers, for uptime checks. (Not /healthz: Cloud Run
-reserves paths ending in "z". Not /health: that is a page of the React app.)"""
+reports that the gateway is up, for the uptime check, without touching the backend, so
+the backend can still scale to zero (it is billed while an instance runs). Add ?deep=1 to
+also check that the backend answers. (Not /healthz: Cloud Run reserves paths ending in
+"z". Not /health: that is a page of the React app.)"""
 
 import contextlib
 import hashlib
@@ -160,7 +162,9 @@ def create_app(backend_url: str | None = None, access_code: str | None = None,
         resp.delete_cookie(COOKIE, path="/")
         return resp
 
-    async def health(_: Request) -> Response:
+    async def health(request: Request) -> Response:
+        if not truthy(request.query_params.get("deep")):
+            return JSONResponse({"gateway": "ok"})
         try:
             r = await client.get(f"{backend}/api/v1/health", headers=await backend_headers(),
                                  timeout=10)

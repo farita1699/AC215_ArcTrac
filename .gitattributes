@@ -10,6 +10,9 @@ scripts/data_version.py text eol=lf
 services/cv-pipeline/** text=auto eol=lf
 docs/cv/eval_uco.md text eol=lf
 metrics/** text=auto eol=lf
+# Shell scripts run by bash (deploy/*.sh, also from Git Bash on Windows): a CRLF copy
+# fails with "$'\r': command not found".
+*.sh text eol=lf
 
 # Never convert line endings in binary files. Without this, Windows checkouts
 # with core.autocrlf=true can treat some PDFs as text and corrupt them.

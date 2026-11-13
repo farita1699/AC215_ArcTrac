@@ -196,12 +196,21 @@ def test_static_files_and_spa_routes(static):
     assert "outside" not in r.text  # never a file above the static folder
 
 
-def test_health_needs_no_code_and_reports_the_backend(static):
-    client, _ = make(static, service_auth=True)
+def test_health_needs_no_code_and_leaves_the_backend_alone(static):
+    # The uptime check calls this every few minutes; touching the backend would keep
+    # its (instance-billed) container from ever scaling to zero.
+    client, upstream = make(static, service_auth=True)
     r = client.get("/gateway/health")
+    assert r.status_code == 200 and r.json() == {"gateway": "ok"}
+    assert upstream.calls == []
+
+
+def test_deep_health_needs_no_code_and_reports_the_backend(static):
+    client, _ = make(static, service_auth=True)
+    r = client.get("/gateway/health?deep=1")
     assert r.status_code == 200 and r.json() == {"status": "ok", "gateway": "ok"}
     down, _ = make(static, upstream=FakeUpstream(backend_up=False))
-    r = down.get("/gateway/health")
+    r = down.get("/gateway/health?deep=1")
     assert r.status_code == 503 and r.json()["status"] == "backend unavailable"
 
 

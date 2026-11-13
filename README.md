@@ -56,8 +56,9 @@ handling in [`frontend/gateway/tests`](frontend/gateway/tests)).
 Every service logs to Cloud Logging (per-request logs plus each analysis, each Gemini
 call and its retries, every fallback); Cloud Run shows request counts, latency and
 instances; Error Reporting groups tracebacks; an uptime check
-([`deploy/monitoring.sh`](deploy/monitoring.sh)) calls `/gateway/health`, which needs
-the gateway and the private backend, every 5 minutes. Where to look and example queries:
+([`deploy/monitoring.sh`](deploy/monitoring.sh)) calls the public `/gateway/health` every
+5 minutes, without waking the backend, so idle services still scale to zero. Where to
+look and example queries:
 [`docs/DEPLOYMENT.md#monitoring-and-logs`](docs/DEPLOYMENT.md#monitoring-and-logs).
 
 ### Changes since Milestone 2

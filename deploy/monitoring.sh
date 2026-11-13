@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Uptime check on the deployed app (docs/DEPLOYMENT.md, Monitoring and logs): Cloud
 # Monitoring calls GET /gateway/health on the frontend every 5 minutes from several
-# regions; it answers 200 only when the gateway and the private backend both respond.
+# regions. That endpoint stops at the gateway on purpose: a check that reached the
+# backend (billed while an instance runs) would keep it from ever scaling to zero.
 # Safe to rerun. An alert on failures needs a notification channel (someone's e-mail),
 # so it is added in the console: Monitoring > Uptime checks > arctrac-app-health >
 # Create alert.

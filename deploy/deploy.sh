@@ -97,7 +97,7 @@ cat <<EOF
 Deployed $TAG.
   app:    $FRONTEND                 (asks for the access code)
   API:    $FRONTEND/api/v1/health   (header X-Access-Code: <code>)
-  health: $FRONTEND/gateway/health   (no code; checks the backend too)
+  health: $FRONTEND/gateway/health   (no code; add ?deep=1 to check the backend too)
 If the app answers 403 Forbidden, the frontend is not public yet: a project owner (or
 anyone with roles/run.admin) runs, once,
   gcloud run services add-iam-policy-binding arctrac-frontend --project $PROJECT \\
