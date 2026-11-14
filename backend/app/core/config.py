@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     cv_service_url: str = "http://localhost:8001"
     agent_service_url: str = "http://localhost:8002"
     service_timeout_s: float = 120.0
+    # On Cloud Run the CV and agent services are private: every call carries an ID
+    # token for the called service, fetched from the metadata server
+    # (app/services/clients.py). Off locally, where docker compose has no such server.
+    service_auth: bool = False
 
     # Where uploaded exercise videos are stored. Local volume for M2; swap for a
     # GCS bucket path + signed URLs in M4/M5.

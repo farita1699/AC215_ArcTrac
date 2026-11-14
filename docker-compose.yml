@@ -1,7 +1,7 @@
 name: arctrac
 
 # One command: `docker compose up --build`  (or `make up`)
-#   frontend  http://localhost:3000   React SPA via nginx, proxies /api -> backend
+#   frontend  http://localhost:3000   React SPA via the gateway, proxies /api -> backend
 #   backend   http://localhost:8000   FastAPI (docs at /docs)
 #   cv        http://localhost:8001   pose estimation + quality gate (stub)
 #   agent     http://localhost:8002   RAG + recommendation
@@ -106,7 +106,12 @@ services:
         condition: service_healthy
 
   frontend:
+    # React app behind a small gateway (frontend/gateway/app.py) that proxies /api to
+    # the backend. Set ARCTRAC_ACCESS_CODE in .env to try the access-code page locally.
     build: ./frontend
+    environment:
+      BACKEND_URL: http://backend:8000
+      ACCESS_CODE: ${ARCTRAC_ACCESS_CODE:-}
     ports:
       - "3000:80"
     depends_on:

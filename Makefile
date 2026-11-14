@@ -87,12 +87,14 @@ finetune-yolo-smoke: ## check the Vertex AI image, GPU, W&B key and outputs on r
 	uv run --locked --project services/cv-pipeline --extra eval python services/cv-pipeline/eval/vertex_finetune.py --smoke
 
 # ---- tests --------------------------------------------------------------------
-test:          ## backend + agent tests (no docker or GCP needed)
+test:          ## backend + agent + gateway tests (no docker or GCP needed)
 	cd backend && uv run pytest -q
 	cd services/agent && uv run --extra dev pytest -q
+	cd frontend/gateway && uv run pytest -q
 
 lint:
 	cd backend && uv run ruff check app tests
+	cd frontend/gateway && uv run ruff check .
 	cd frontend && npm run lint
 
 # ---- local dev (hot reload; run db via docker) --------------------------------

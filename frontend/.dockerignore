@@ -1,0 +1,6 @@
+node_modules
+dist
+gateway/.venv
+gateway/.pytest_cache
+gateway/.ruff_cache
+**/__pycache__
