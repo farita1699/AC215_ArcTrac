@@ -12,7 +12,7 @@ import pytest
 from app import pose
 from app.angles import LANDMARKS, angle_between
 from app.pose import Frame, VideoPose
-from eval import coco_pose, metrics, pose_models, uco, uco_eval, uco_poses, uco_report
+from eval import coco_pose, metrics, pose_models, uco, uco_eval, uco_gate, uco_poses, uco_report
 
 # ---- parsers ---------------------------------------------------------------------
 
@@ -579,7 +579,8 @@ def test_selected_models_in_report_order():
 
 
 def test_report_compares_models_and_keeps_the_headline_mediapipe(tmp_path):
-    models, rows, clips = ["full", "yolo26n"], [], []
+    models, rows, clips, gate_rows = ["full", "yolo26n"], [], [], []
+    scores = {m: {arm: [] for arm in uco_gate.ARMS} for m in models}
     for subject in ("1", "2"):
         cache, truth, step, lag = synthetic_clip("right", n_reps=3, peak=150.0)
         gt = uco_eval.gt_peaks(truth.p3d, truth.reps, step, lag)
@@ -588,7 +589,14 @@ def test_report_compares_models_and_keeps_the_headline_mediapipe(tmp_path):
             clips.append(clip)
             for m in models:
                 rows += uco_eval.score_video(clip, m, cache, truth, gt, PRM)
+                if clip.view == "profile":
+                    found, elbows = uco_eval.gate_video(clip, m, cache, gt, [0.5, 0.3])
+                    gate_rows += found
+                    for arm in uco_gate.ARMS:
+                        scores[m][arm].append(elbows[arm])
             rows.append(uco_eval.score_perfect(clip, truth, gt, PRM, step))
+    uco_eval.check_gate_sweep(rows, gate_rows)
+    gate = uco_gate.summarize(gate_rows, scores, models, ["1", "2"], [0.5, 0.3], 0.95)
     agg = {(r["model"], r["source"], r["side_mode"], r["exercise"], r["view"], r["metric"]): r
            for r in uco_eval.aggregate(rows, n_boot=20, seed=0)}
     for r in rows:  # a bent elbow only YOLO sees: the MediaPipe-only sentence must not use it
@@ -600,13 +608,20 @@ def test_report_compares_models_and_keeps_the_headline_mediapipe(tmp_path):
             "adapter_sha256": "ab" * 32, "workers": [6], "mediapipe": "1.1.0", "git": "abc1234"}
     prm = PRM | {"subjects": ["1", "2"], "exercises": ["13"], "cameras": [0, 3],
                  "target_fps": 15, "bootstrap": 20, "seed": 0}
-    text = uco_report.render(rows=rows, agg=agg, head={"subjects": 2} | uco_eval.headline(
-        agg, models), prov=prov, prm=prm, models=models,
-        all_subjects=[str(s) for s in range(27)], clips=clips)
+    run = {"rows": rows, "agg": agg, "head": {"subjects": 2} | uco_eval.headline(agg, models),
+           "prov": prov, "prm": prm, "models": models,
+           "all_subjects": [str(s) for s in range(27)], "clips": clips}
+    text = uco_report.render(**run, gate=gate)
+    assert "only *The gate and each model's confidence* tries visibility thresholds" in text
+    # Without gate rows (no profile camera, say) nothing may point to the missing section.
+    assert "The gate and each model's confidence" not in uco_report.render(**run)
     headline, rest = text.split("## Headline")[1].split("## Model comparison: MediaPipe and "
                                                         "YOLO26-pose")
     assert "| full | as-is |" in headline and "yolo26n" not in headline
-    comparison = rest.split("## What is compared")[0]
+    comparison, gate_text = rest.split("## What is compared")[0].split(
+        "### The gate and each model's confidence")
+    assert "| full | 0.99 / 0.99 | 0.50 | 2 / 0 | 2 / 0 |" in gate_text  # far arm stays down
+    assert "| yolo26n | 0.5 | 1/1 | 0/1 |" in gate_text  # subject 1 chooses, 2 tests
     assert "| full | MediaPipe | 9.4 |" in comparison
     assert "| yolo26n | YOLO26-pose | 7.9 |" in comparison and "MoveNet" not in comparison
     assert "| ArcTrac (hip-referenced) | full | as-is | world |" in text
@@ -728,7 +743,8 @@ def test_log_wandb_one_run_per_model_and_never_a_cut_table(monkeypatch, capsys):
     agg = [{"model": m, "metric": "pck_0_2", "value": 0.5}
            for m in ("lite", "lite", "lite", "lite", "full", "perfect")]
     clips = [{"model": m, "subject": "1"} for m in ("lite", "full", "full", "perfect")]
-    uco_eval.log_wandb("proj", None, {"params": {}}, head, agg, clips, ["lite", "full"])
+    uco_eval.log_wandb("proj", None, {"params": {}}, head, agg, clips, ["lite", "full"],
+                       [{"model": "full", "arm": "near"}])
 
     assert [r.kwargs["name"] for r in runs] == ["lite", "full", "perfect-keypoints"]
     assert all(r.finished for r in runs)
@@ -740,6 +756,8 @@ def test_log_wandb_one_run_per_model_and_never_a_cut_table(monkeypatch, capsys):
     assert "aggregate" not in lite and "4 rows" in capsys.readouterr().err  # 4 > MAX_ROWS
     assert len(lite["per_clip"].data) == 1
     assert len(full["aggregate"].data) == 1 and len(full["per_clip"].data) == 2
+    assert len(full["gate_sweep"].data) == 1  # empty tables are not logged:
+    assert "gate_sweep" not in lite and "gate_sweep" not in perfect
     assert perfect["marker_segment/profile_peak_error_deg"] == 1.5
     row = perfect["per_clip"].data[0]
     assert len(perfect["aggregate"].data) == 1 and row[uco_eval.COLUMNS.index("model")] == "perfect"

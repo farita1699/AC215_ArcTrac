@@ -22,11 +22,35 @@ uco:
   workers: auto             # extraction processes (auto = half the cores): speed only, not landmarks
   bootstrap: 1000           # subject resamples per confidence interval
   seed: 0
-
-wandb:
-  enabled: false            # true: uco-eval also logs its numbers and tables (no media) to W&B
-  project: arctrac-cv-eval
-  entity: null              # the team's W&B entity, so everyone logs to one shared project
+  # Gate check (eval/uco_gate.py): ArcTrac's visibility threshold (0.5, chosen for
+  # MediaPipe; always included) raised and lowered step by step on each model, on the
+  # measured arm and on the arm behind the body; each step in (0, 1], two decimals
+  # apart. A model's lowered threshold is the highest step, at most 0.5, that passes
+  # this share of the first half of the subjects' side-on videos; the second half
+  # tests it. Every other number keeps 0.5.
+  gate_thresholds: [0.7, 0.6, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2]
+  gate_target_pass: 0.95
+  # Fine-tuning experiment (eval/uco_finetune.py, stage uco-finetune, make finetune-yolo):
+  # a YOLO26-pose fine-tuned on UCO's marked-arm 2-D points. Subjects come from the
+  # team's split (uco_split below, docs/cv/uco_split.md): validate on fold val_fold,
+  # train on the other folds, read from the split's train folder, so the 6 test
+  # subjects are never on the training machine and are scored only at the end.
+  finetune:
+    base: yolo26n             # a YOLO26-pose of eval/pose_models.py
+    split: data/splits/uco_flexion.json
+    val_fold: 0               # the team's single-run choice: train on folds 1 and 2
+    exercises: ["09", "13"]
+    cameras: [0, 1, 2, 3, 4]
+    frame_step: 10            # every 10th video frame with a usable 2-D row (2.5 fps)
+    pseudo_conf: 0.5          # other 14 keypoints: the base model's, kept where it scores >= this
+    far_arm_side_on: hidden   # the unmarked arm's elbow and wrist on cams 0-2: hidden (behind the body) or pseudo
+    epochs: 10
+    imgsz: 640
+    batch: 16
+    workers: 4                # data-loading processes
+    device: auto              # mps (Apple-silicon GPU), else CUDA, else cpu
+    seed: 0
+    ultralytics: {}           # other Ultralytics train settings (e.g. warmup_epochs: 1); {} = its defaults
 
 # Subject-level train/test splits for fine-tuning (stages uco-flexion-split and
 # rehab24-abduction-split; docs/cv/uco_split.md, docs/cv/rehab24_split.md). The split
@@ -36,6 +60,34 @@ uco_split:                  # UCO shoulder flexion (09/13), 27 subjects
   test_subjects: 6          # held out for the final comparison only
   folds: 3                  # the other 21 subjects, for cross-validation (fold 0 validates a single run)
   seed: 0
+
+# Vertex AI training (eval/vertex_finetune.py, stage uco-finetune, make finetune-yolo):
+# where the fine-tuning job runs. All in the team's private project and region (an org
+# policy allows only us-central1). A standard T4 (quota granted 2026-11-12); with SPOT,
+# a preempted or stocked-out job is resubmitted and restarts from scratch.
+vertex:
+  runner: vertex            # vertex | local (eval/uco_finetune.py on this machine)
+  project: arctrac-team
+  region: us-central1
+  repository: arctrac       # Artifact Registry: the training image
+  image_name: uco-finetune
+  bucket: arctrac-team-vertex   # source/ (build tarballs), runs/<run>/ (job outputs)
+  service_account: arctrac-vertex-train@arctrac-team.iam.gserviceaccount.com
+  build_service_account: arctrac-build@arctrac-team.iam.gserviceaccount.com
+  secret: wandb-api-key     # Secret Manager: the W&B key (read inside the job only)
+  wandb_base_url: https://api.forge.coreweave.com
+  machine_type: n1-standard-8
+  accelerator: NVIDIA_TESLA_T4
+  accelerator_count: 1
+  strategy: STANDARD        # STANDARD (T4 quota granted 2026-11-12) | SPOT (often no free T4 in us-central1)
+  timeout_hours: 6
+  retries: 2                # resubmissions after a Spot preemption or stockout
+
+wandb:
+  enabled: true            # uco-eval also logs its numbers and tables (no media) to W&B (needs `wandb login`; warns and goes on without it)
+  project: arctrac-cv-eval
+  entity: ArcTrac           # the team's W&B entity, so everyone logs to one shared project
+
 rehab24_split:              # REHAB24-6 arm abduction (exercise 1), 9 subjects
   test_subjects: 2          # held out for the final comparison only
   folds: 3                  # the other 7 subjects (3 / 2 / 2); 7 = leave-one-subject-out
