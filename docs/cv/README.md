@@ -312,6 +312,95 @@ PyTorch's CPU-only index on Linux and WSL, so no CUDA wheels); the service image
 does not install them. YOLO runs with `YOLO_OFFLINE=1`, so Ultralytics sends no
 usage analytics and downloads nothing.
 
+## Evaluation on REHAB24-6 (abduction)
+
+UCO covers flexion only. REHAB24-6 (Černek, Sedmidubský, Budíková, SISAP 2024;
+Zenodo 10.5281/zenodo.13305826, CC BY-NC 4.0; see `docs/DATA_VERSIONING.md`)
+adds **arm abduction**: 9 volunteers raising the straightened right arm sideways,
+13 recordings filmed by two cameras at right angles (26 videos, 36–165 s each),
+a full 26-joint motion-capture skeleton, and a physiotherapist's **correct /
+incorrect label on every one of the 178 repetitions** (at least five correct and
+five deliberately wrong per recording; the mistake itself is not named). The
+same eight pretrained models as on UCO run through the unchanged `app/pose.py`
+and `app/analysis.py`: MediaPipe lite/full/heavy, and for comparison
+YOLO26-pose n/s/m and MoveNet Lightning/Thunder through the same adapter
+(`eval/coco_pose.py`, params `rehab24.yolo` and `rehab24.movenet`).
+**Nothing is trained or fine-tuned.** Report: [`eval_rehab24.md`](eval_rehab24.md).
+
+| Stage (`dvc.yaml`) | Script | Output |
+|---|---|---|
+| `rehab24-poses@<model>`: MediaPipe landmarks (a few minutes per model) | `eval/rehab24_poses.py` (reuses `uco_poses.py`) | `data/processed/rehab24-6/poses/<model>/*.npz` + `manifest.json` |
+| `rehab24-poses-yolo@<model>`, `rehab24-poses-movenet@<model>`: the comparison models' landmarks, the slow part | `eval/rehab24_poses.py` with `eval/coco_pose.py` | the same, per model |
+| `rehab24-eval`: scoring from that cache, in seconds | `eval/rehab24_eval.py` (`rehab24.py`, `metrics.py`, `rehab24_report.py`) | `data/processed/rehab24-6/eval/per_clip.csv`, `per_rep.csv`, `aggregate.csv`, `faults.csv`, `metrics/rehab24_pose_eval.json`, `eval_rehab24.md` |
+
+```bash
+make data-pull        # REHAB24-6 and the model files from the bucket (or download the
+                      # dataset from Zenodo into data/raw/rehab24-6, docs/DATA_VERSIONING.md)
+make eval-rehab24     # dvc repro rehab24-eval: reruns only what changed
+```
+
+Settings live in `params.yaml` (`rehab24:`); `--subjects 1,2` on both scripts
+with `--out`/`--poses`/`--metrics`/`--report` at a scratch folder gives a quick
+look without touching the tracked outputs. `--wandb` (or `wandb.enabled`) logs
+one run per model, named `rehab24-6-<model>`, plus `rehab24-6-perfect-keypoints`,
+to the same W&B project as the UCO runs.
+
+What is different from the UCO evaluation, in short:
+
+- **Direct ground truth.** The skeleton has a hip, so ArcTrac's hip-referenced
+  elevation is computed on the skeleton's own shoulder, elbow and hip: one
+  truth per video and per repetition, no bracket. The skeleton joint centres
+  and MediaPipe's landmarks are still different anatomical points, so a few
+  degrees of definitional offset remain in every error.
+- **One arm, as patients do.** ArcTrac picks the arm itself (as deployed) and
+  `side_correct` reports how often it picked the right one; there is no
+  "forced" mode.
+- **Views.** The orientation label (front / half-profile / profile towards
+  Camera17, Camera18 orthogonal) gives each video a `front`, `oblique` or `side`
+  view; ArcTrac's own `camera_view` is scored against it. Front is the view
+  patients are asked for in abduction. The *perfect keypoints* rows run the
+  angle code on the projected skeleton to show what the view alone costs.
+- **Per-repetition scoring.** ArcTrac's peak inside each labelled repetition
+  against the truth's (178 repetitions, more than 26 videos), and the first test
+  of the **movement checks on real faults**: a labelled repetition counts as
+  flagged when any check names an ArcTrac repetition whose peak falls in it;
+  `faults.csv` and the report give hits on incorrect repetitions and false
+  alarms on correct ones, per check.
+- **No confidence intervals.** 9 subjects is below the 10 the subject bootstrap
+  needs (`metrics.MIN_CI_SUBJECTS`), so the numbers are medians over videos or
+  repetitions and model differences are indicative only.
+
+**Results** (9 subjects, 26 videos per model;
+[`eval_rehab24.md`](eval_rehab24.md)). Front view, the one patients are asked
+for: MediaPipe and YOLO26 pass the quality gate on all 9 videos and every model
+picks the right arm; MoveNet passes 6-7 of 9, its confidences again falling
+below the 0.5 visibility threshold set for MediaPipe. The per-repetition peak
+error against the projected skeleton (the pose model's own error, the view's
+share removed) has median 3.6° for MediaPipe full, 3.8-3.9° for YOLO26m and
+heavy, 4.7-5.1° for MoveNet and lite and 5.9-6.3° for YOLO26s and n; the
+per-frame MAE against the 3-D truth is 9-11° for every model against 6.2° with
+perfect keypoints, and PCK@0.2 runs from 0.60 (lite) to 0.75 (MoveNet Thunder).
+The view costs more than the model: on the highest repetition the image angle
+reads about 24° above the 3-D truth even with perfect keypoints (the arm leaves
+the frontal plane near the top and the projection reads it as more vertical), so
+every model's per-video peak error on the front view is +18 to +24° and the
+per-repetition median 6-10°. The side view is unusable for abduction, as
+expected: per-repetition errors of 14-97°, the gate rejects most videos
+(MediaPipe passes 5-6 of 9, YOLO26 0-1, MoveNet 0) and at most one video's
+repetitions are counted right. Over all views the rep counter gets the exact
+count on 11-13 of 26 videos with MediaPipe, against 19 with perfect keypoints,
+so part of the miss is the counter itself. The movement checks, on real faults
+for the first time, do not separate the physiotherapist's incorrect
+repetitions from the correct ones, at the geometry-based `checks-0.1`
+thresholds (MediaPipe full flagged 28% of each) or at the `checks-0.2` ones
+calibrated on UCO's clean videos (22% of the incorrect, 24% of the correct;
+front view 31% against 45%), *uneven reps* making most of the false alarms
+either way; the truth shows the incorrect repetitions peak only 7° lower and
+bend the elbow less, not more, so the thresholds need the one-fault-at-a-time
+recordings planned below before the checks say anything to a patient. MediaPipe full stays the default; abduction has to be filmed from the
+front, and its reported peak carries a view-dependent overestimate of some 20°
+that the clinical reading should allow for.
+
 ## Experiments (pending team recordings)
 
 Recordings go in `data/videos/` (git-ignored; to be versioned with DVC), named
@@ -320,7 +409,8 @@ Recordings go in `data/videos/` (git-ignored; to be versioned with DVC), named
 1. **Reference angles.** Hold the arm horizontal (~90°) and overhead (~170°);
    compare measured peaks, `image` vs `world` angles.
 2. **Model size.** lite vs full vs heavy: angle agreement and seconds per video.
-3. **Camera view.** Flexion side vs front; abduction front vs side.
+3. **Camera view.** Flexion side vs front; abduction front vs side (abduction is
+   covered on public data by the REHAB24-6 evaluation above).
 4. **Quality gate.** Deliberately bad recordings (arm out of frame, dark,
    partial body) should all be rejected; good ones accepted.
 5. **Public data.** UI-PRMD / KIMORE shoulder exercises, if RGB video is available.
@@ -329,3 +419,6 @@ Recordings go in `data/videos/` (git-ignored; to be versioned with DVC), named
    shrug the shoulder early, bent elbow, drop the arm, 5+ reps getting lower);
    label them and measure how many faults each check catches and how many clean
    recordings it flags. Set the thresholds in `app/movement.py` from that.
+   The REHAB24-6 evaluation gives a first number for abduction (unnamed
+   mistakes, front and side views); team recordings would add the other
+   exercises and one named fault at a time.

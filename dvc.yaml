@@ -222,3 +222,134 @@ stages:
     metrics:
       - metrics/uco_pose_eval.json:
           cache: false
+
+  # Pose-model evaluation on REHAB24-6 arm abduction (docs/cv/eval_rehab24.md): the same
+  # MediaPipe models through the unchanged CV code, scored against a full motion-capture
+  # skeleton (ArcTrac's hip-referenced angle has a direct truth here) and the
+  # physiotherapist's correct/incorrect label of every repetition. Settings: params.yaml
+  # `rehab24:`. Landmark folders persist like the UCO ones.
+  rehab24-poses:
+    foreach: ${rehab24.models}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/rehab24_poses.py --model ${item}
+      deps:
+        - data/raw/rehab24-6
+        - models/pose_landmarker_${item}.task
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/pose_models.py
+        - services/cv-pipeline/eval/rehab24.py
+        - services/cv-pipeline/eval/rehab24_poses.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - rehab24.exercises
+        - rehab24.subjects
+        - rehab24.cameras
+        - rehab24.target_fps
+      outs:
+        - data/processed/rehab24-6/poses/${item}:
+            persist: true
+
+  # ... and the comparison models, inside the same app/pose.py with only the
+  # landmarker swapped (eval/coco_pose.py), as in the UCO stages.
+  rehab24-poses-yolo:
+    foreach: ${rehab24.yolo}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/rehab24_poses.py --model ${item}
+      deps:
+        - data/raw/rehab24-6
+        - models/${item}-pose.pt
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/coco_pose.py
+        - services/cv-pipeline/eval/pose_models.py
+        - services/cv-pipeline/eval/rehab24.py
+        - services/cv-pipeline/eval/rehab24_poses.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - rehab24.exercises
+        - rehab24.subjects
+        - rehab24.cameras
+        - rehab24.target_fps
+      outs:
+        - data/processed/rehab24-6/poses/${item}:
+            persist: true
+
+  rehab24-poses-movenet:
+    foreach: ${rehab24.movenet}
+    do:
+      cmd: >-
+        uv run --locked --project services/cv-pipeline --extra eval
+        python services/cv-pipeline/eval/rehab24_poses.py --model ${item}
+      deps:
+        - data/raw/rehab24-6
+        - models/${item}.tflite
+        - services/cv-pipeline/app/pose.py
+        - services/cv-pipeline/eval/coco_pose.py
+        - services/cv-pipeline/eval/pose_models.py
+        - services/cv-pipeline/eval/rehab24.py
+        - services/cv-pipeline/eval/rehab24_poses.py
+        - services/cv-pipeline/eval/uco.py
+        - services/cv-pipeline/eval/uco_poses.py
+        - services/cv-pipeline/uv.lock
+      params:
+        - rehab24.exercises
+        - rehab24.subjects
+        - rehab24.cameras
+        - rehab24.target_fps
+      outs:
+        - data/processed/rehab24-6/poses/${item}:
+            persist: true
+
+  rehab24-eval:
+    cmd: >-
+      uv run --locked --project services/cv-pipeline --extra eval
+      python services/cv-pipeline/eval/rehab24_eval.py
+    deps:
+      - data/raw/rehab24-6
+      - data/processed/rehab24-6/poses
+      - services/cv-pipeline/app/angles.py
+      - services/cv-pipeline/app/analysis.py
+      - services/cv-pipeline/app/movement.py
+      - services/cv-pipeline/app/main.py
+      - services/cv-pipeline/eval/coco_pose.py
+      - services/cv-pipeline/eval/metrics.py
+      - services/cv-pipeline/eval/pose_models.py
+      - services/cv-pipeline/eval/rehab24.py
+      - services/cv-pipeline/eval/rehab24_eval.py
+      - services/cv-pipeline/eval/rehab24_report.py
+      - services/cv-pipeline/eval/uco.py
+      - services/cv-pipeline/eval/uco_eval.py
+      - services/cv-pipeline/eval/uco_poses.py
+      - services/cv-pipeline/eval/uco_report.py
+      - services/cv-pipeline/uv.lock
+    params:
+      - rehab24.exercises
+      - rehab24.subjects
+      - rehab24.cameras
+      - rehab24.models
+      - rehab24.yolo
+      - rehab24.movenet
+      - rehab24.target_fps
+      - rehab24.min_keypoint_frames
+      - rehab24.bootstrap
+      - rehab24.seed
+      - wandb.enabled
+      - wandb.project
+      - wandb.entity
+    outs:
+      - data/processed/rehab24-6/eval/per_clip.csv
+      - data/processed/rehab24-6/eval/per_rep.csv
+      - data/processed/rehab24-6/eval/aggregate.csv
+      - data/processed/rehab24-6/eval/faults.csv
+      - docs/cv/eval_rehab24.md:
+          cache: false
+    metrics:
+      - metrics/rehab24_pose_eval.json:
+          cache: false

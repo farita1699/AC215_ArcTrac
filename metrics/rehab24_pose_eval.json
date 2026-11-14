@@ -1,0 +1,413 @@
+{
+  "subjects": 9,
+  "lite": {
+    "videos": 26,
+    "peak_error_median_deg": 12.0,
+    "peak_abs_error_median_deg": 14.1,
+    "peak_within_10_rate": 0.385,
+    "rep_peak_abs_error_median_deg": 10.2,
+    "rep_peak_within_10_rate": 0.494,
+    "frame_mae_deg": 13.4,
+    "rep_exact_rate": 0.423,
+    "gate_pass_rate": 0.846,
+    "side_correct_rate": 0.808,
+    "view_correct_rate": 0.577,
+    "pck_0_2": 0.509,
+    "faults": {
+      "incorrect": {
+        "reps": 176,
+        "flagged": 42,
+        "flag_rate": 0.239
+      },
+      "correct": {
+        "reps": 180,
+        "flagged": 46,
+        "flag_rate": 0.256
+      }
+    },
+    "front_peak_error_median_deg": 23.8,
+    "front_peak_abs_error_median_deg": 23.8,
+    "front_peak_within_10_rate": 0.222,
+    "front_rep_peak_abs_error_median_deg": 6.4,
+    "front_rep_peak_within_10_rate": 0.583,
+    "front_frame_mae_deg": 9.7,
+    "front_rep_exact_rate": 0.444,
+    "front_gate_pass_rate": 1.0,
+    "front_side_correct_rate": 1.0,
+    "front_view_correct_rate": 0.778,
+    "front_pck_0_2": 0.599,
+    "front_faults": {
+      "incorrect": {
+        "reps": 68,
+        "flagged": 27,
+        "flag_rate": 0.397
+      },
+      "correct": {
+        "reps": 71,
+        "flagged": 35,
+        "flag_rate": 0.493
+      }
+    }
+  },
+  "full": {
+    "videos": 26,
+    "peak_error_median_deg": 21.2,
+    "peak_abs_error_median_deg": 22.4,
+    "peak_within_10_rate": 0.231,
+    "rep_peak_abs_error_median_deg": 14.5,
+    "rep_peak_within_10_rate": 0.418,
+    "frame_mae_deg": 14.9,
+    "rep_exact_rate": 0.5,
+    "gate_pass_rate": 0.885,
+    "side_correct_rate": 0.769,
+    "view_correct_rate": 0.615,
+    "pck_0_2": 0.511,
+    "faults": {
+      "incorrect": {
+        "reps": 176,
+        "flagged": 39,
+        "flag_rate": 0.222
+      },
+      "correct": {
+        "reps": 180,
+        "flagged": 43,
+        "flag_rate": 0.239
+      }
+    },
+    "front_peak_error_median_deg": 21.5,
+    "front_peak_abs_error_median_deg": 21.5,
+    "front_peak_within_10_rate": 0.111,
+    "front_rep_peak_abs_error_median_deg": 9.1,
+    "front_rep_peak_within_10_rate": 0.532,
+    "front_frame_mae_deg": 10.6,
+    "front_rep_exact_rate": 0.444,
+    "front_gate_pass_rate": 1.0,
+    "front_side_correct_rate": 1.0,
+    "front_view_correct_rate": 0.778,
+    "front_pck_0_2": 0.617,
+    "front_faults": {
+      "incorrect": {
+        "reps": 68,
+        "flagged": 21,
+        "flag_rate": 0.309
+      },
+      "correct": {
+        "reps": 71,
+        "flagged": 32,
+        "flag_rate": 0.451
+      }
+    }
+  },
+  "heavy": {
+    "videos": 26,
+    "peak_error_median_deg": 13.6,
+    "peak_abs_error_median_deg": 15.5,
+    "peak_within_10_rate": 0.385,
+    "rep_peak_abs_error_median_deg": 11.1,
+    "rep_peak_within_10_rate": 0.465,
+    "frame_mae_deg": 14.9,
+    "rep_exact_rate": 0.5,
+    "gate_pass_rate": 0.846,
+    "side_correct_rate": 0.808,
+    "view_correct_rate": 0.615,
+    "pck_0_2": 0.531,
+    "faults": {
+      "incorrect": {
+        "reps": 176,
+        "flagged": 34,
+        "flag_rate": 0.193
+      },
+      "correct": {
+        "reps": 180,
+        "flagged": 38,
+        "flag_rate": 0.211
+      }
+    },
+    "front_peak_error_median_deg": 24.2,
+    "front_peak_abs_error_median_deg": 24.2,
+    "front_peak_within_10_rate": 0.222,
+    "front_rep_peak_abs_error_median_deg": 8.0,
+    "front_rep_peak_within_10_rate": 0.604,
+    "front_frame_mae_deg": 10.2,
+    "front_rep_exact_rate": 0.556,
+    "front_gate_pass_rate": 1.0,
+    "front_side_correct_rate": 1.0,
+    "front_view_correct_rate": 0.778,
+    "front_pck_0_2": 0.631,
+    "front_faults": {
+      "incorrect": {
+        "reps": 68,
+        "flagged": 24,
+        "flag_rate": 0.353
+      },
+      "correct": {
+        "reps": 71,
+        "flagged": 31,
+        "flag_rate": 0.437
+      }
+    }
+  },
+  "yolo26n": {
+    "videos": 26,
+    "peak_error_median_deg": 4.5,
+    "peak_abs_error_median_deg": 16.0,
+    "peak_within_10_rate": 0.308,
+    "rep_peak_abs_error_median_deg": 10.1,
+    "rep_peak_within_10_rate": 0.497,
+    "frame_mae_deg": 15.9,
+    "rep_exact_rate": 0.346,
+    "gate_pass_rate": 0.654,
+    "side_correct_rate": 1.0,
+    "view_correct_rate": 0.615,
+    "pck_0_2": 0.508,
+    "faults": {
+      "incorrect": {
+        "reps": 176,
+        "flagged": 40,
+        "flag_rate": 0.227
+      },
+      "correct": {
+        "reps": 180,
+        "flagged": 44,
+        "flag_rate": 0.244
+      }
+    },
+    "front_peak_error_median_deg": 24.1,
+    "front_peak_abs_error_median_deg": 24.1,
+    "front_peak_within_10_rate": 0.222,
+    "front_rep_peak_abs_error_median_deg": 6.2,
+    "front_rep_peak_within_10_rate": 0.633,
+    "front_frame_mae_deg": 9.4,
+    "front_rep_exact_rate": 0.333,
+    "front_gate_pass_rate": 1.0,
+    "front_side_correct_rate": 1.0,
+    "front_view_correct_rate": 0.778,
+    "front_pck_0_2": 0.629,
+    "front_faults": {
+      "incorrect": {
+        "reps": 68,
+        "flagged": 23,
+        "flag_rate": 0.338
+      },
+      "correct": {
+        "reps": 71,
+        "flagged": 35,
+        "flag_rate": 0.493
+      }
+    }
+  },
+  "yolo26s": {
+    "videos": 26,
+    "peak_error_median_deg": 12.1,
+    "peak_abs_error_median_deg": 16.9,
+    "peak_within_10_rate": 0.346,
+    "rep_peak_abs_error_median_deg": 8.4,
+    "rep_peak_within_10_rate": 0.556,
+    "frame_mae_deg": 15.4,
+    "rep_exact_rate": 0.385,
+    "gate_pass_rate": 0.692,
+    "side_correct_rate": 0.962,
+    "view_correct_rate": 0.615,
+    "pck_0_2": 0.513,
+    "faults": {
+      "incorrect": {
+        "reps": 176,
+        "flagged": 42,
+        "flag_rate": 0.239
+      },
+      "correct": {
+        "reps": 180,
+        "flagged": 50,
+        "flag_rate": 0.278
+      }
+    },
+    "front_peak_error_median_deg": 22.7,
+    "front_peak_abs_error_median_deg": 22.7,
+    "front_peak_within_10_rate": 0.222,
+    "front_rep_peak_abs_error_median_deg": 6.8,
+    "front_rep_peak_within_10_rate": 0.64,
+    "front_frame_mae_deg": 9.2,
+    "front_rep_exact_rate": 0.444,
+    "front_gate_pass_rate": 1.0,
+    "front_side_correct_rate": 1.0,
+    "front_view_correct_rate": 0.778,
+    "front_pck_0_2": 0.64,
+    "front_faults": {
+      "incorrect": {
+        "reps": 68,
+        "flagged": 20,
+        "flag_rate": 0.294
+      },
+      "correct": {
+        "reps": 71,
+        "flagged": 37,
+        "flag_rate": 0.521
+      }
+    }
+  },
+  "yolo26m": {
+    "videos": 26,
+    "peak_error_median_deg": 19.4,
+    "peak_abs_error_median_deg": 19.4,
+    "peak_within_10_rate": 0.231,
+    "rep_peak_abs_error_median_deg": 11.5,
+    "rep_peak_within_10_rate": 0.431,
+    "frame_mae_deg": 15.0,
+    "rep_exact_rate": 0.423,
+    "gate_pass_rate": 0.692,
+    "side_correct_rate": 0.962,
+    "view_correct_rate": 0.615,
+    "pck_0_2": 0.535,
+    "faults": {
+      "incorrect": {
+        "reps": 176,
+        "flagged": 33,
+        "flag_rate": 0.188
+      },
+      "correct": {
+        "reps": 180,
+        "flagged": 44,
+        "flag_rate": 0.244
+      }
+    },
+    "front_peak_error_median_deg": 23.1,
+    "front_peak_abs_error_median_deg": 23.1,
+    "front_peak_within_10_rate": 0.0,
+    "front_rep_peak_abs_error_median_deg": 10.4,
+    "front_rep_peak_within_10_rate": 0.475,
+    "front_frame_mae_deg": 9.7,
+    "front_rep_exact_rate": 0.333,
+    "front_gate_pass_rate": 1.0,
+    "front_side_correct_rate": 1.0,
+    "front_view_correct_rate": 0.667,
+    "front_pck_0_2": 0.672,
+    "front_faults": {
+      "incorrect": {
+        "reps": 68,
+        "flagged": 20,
+        "flag_rate": 0.294
+      },
+      "correct": {
+        "reps": 71,
+        "flagged": 33,
+        "flag_rate": 0.465
+      }
+    }
+  },
+  "movenet_lightning": {
+    "videos": 26,
+    "peak_error_median_deg": 15.7,
+    "peak_abs_error_median_deg": 18.2,
+    "peak_within_10_rate": 0.385,
+    "rep_peak_abs_error_median_deg": 11.2,
+    "rep_peak_within_10_rate": 0.469,
+    "frame_mae_deg": 16.7,
+    "rep_exact_rate": 0.269,
+    "gate_pass_rate": 0.346,
+    "side_correct_rate": 0.923,
+    "view_correct_rate": 0.731,
+    "pck_0_2": 0.541,
+    "faults": {
+      "incorrect": {
+        "reps": 176,
+        "flagged": 40,
+        "flag_rate": 0.227
+      },
+      "correct": {
+        "reps": 180,
+        "flagged": 57,
+        "flag_rate": 0.317
+      }
+    },
+    "front_peak_error_median_deg": 18.2,
+    "front_peak_abs_error_median_deg": 24.3,
+    "front_peak_within_10_rate": 0.222,
+    "front_rep_peak_abs_error_median_deg": 7.3,
+    "front_rep_peak_within_10_rate": 0.604,
+    "front_frame_mae_deg": 10.3,
+    "front_rep_exact_rate": 0.222,
+    "front_gate_pass_rate": 0.667,
+    "front_side_correct_rate": 1.0,
+    "front_view_correct_rate": 1.0,
+    "front_pck_0_2": 0.696,
+    "front_faults": {
+      "incorrect": {
+        "reps": 68,
+        "flagged": 26,
+        "flag_rate": 0.382
+      },
+      "correct": {
+        "reps": 71,
+        "flagged": 41,
+        "flag_rate": 0.577
+      }
+    }
+  },
+  "movenet_thunder": {
+    "videos": 26,
+    "peak_error_median_deg": 8.8,
+    "peak_abs_error_median_deg": 17.2,
+    "peak_within_10_rate": 0.423,
+    "rep_peak_abs_error_median_deg": 9.6,
+    "rep_peak_within_10_rate": 0.509,
+    "frame_mae_deg": 15.2,
+    "rep_exact_rate": 0.385,
+    "gate_pass_rate": 0.423,
+    "side_correct_rate": 0.808,
+    "view_correct_rate": 0.654,
+    "pck_0_2": 0.577,
+    "faults": {
+      "incorrect": {
+        "reps": 176,
+        "flagged": 46,
+        "flag_rate": 0.261
+      },
+      "correct": {
+        "reps": 180,
+        "flagged": 43,
+        "flag_rate": 0.239
+      }
+    },
+    "front_peak_error_median_deg": 22.9,
+    "front_peak_abs_error_median_deg": 22.9,
+    "front_peak_within_10_rate": 0.222,
+    "front_rep_peak_abs_error_median_deg": 7.6,
+    "front_rep_peak_within_10_rate": 0.597,
+    "front_frame_mae_deg": 10.6,
+    "front_rep_exact_rate": 0.444,
+    "front_gate_pass_rate": 0.778,
+    "front_side_correct_rate": 1.0,
+    "front_view_correct_rate": 1.0,
+    "front_pck_0_2": 0.753,
+    "front_faults": {
+      "incorrect": {
+        "reps": 68,
+        "flagged": 29,
+        "flag_rate": 0.426
+      },
+      "correct": {
+        "reps": 71,
+        "flagged": 31,
+        "flag_rate": 0.437
+      }
+    }
+  },
+  "perfect": {
+    "videos": 26,
+    "peak_error_median_deg": 19.7,
+    "peak_abs_error_median_deg": 19.7,
+    "peak_within_10_rate": 0.269,
+    "rep_peak_abs_error_median_deg": 7.4,
+    "rep_peak_within_10_rate": 0.553,
+    "frame_mae_deg": 11.0,
+    "rep_exact_rate": 0.731,
+    "front_peak_error_median_deg": 24.2,
+    "front_peak_abs_error_median_deg": 24.2,
+    "front_peak_within_10_rate": 0.111,
+    "front_rep_peak_abs_error_median_deg": 9.0,
+    "front_rep_peak_within_10_rate": 0.54,
+    "front_frame_mae_deg": 6.2,
+    "front_rep_exact_rate": 0.667
+  },
+  "reps": 178
+}
