@@ -240,7 +240,7 @@ Screenshots are in [`docs/m3/screenshots/`](docs/m3/screenshots).
 
 The training run tracked in W&B (run `zdrg8udp`, the Vertex AI fine-tune):
 
-![The fine-tuning run in W&B](docs/m3/screenshots/wandb_training_run.png)
+![The fine-tuning run in W&B](docs/m3/screenshots/yolo26n-uco-finetune-vertex.png)
 
 The deployed service answering a request (access code blurred):
 
