@@ -12,66 +12,273 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
 ## Milestone 3 deliverables
 
-### Deployment (Cloud Run)
+| Requirement | Where |
+|---|---|
+| Reproduce the training run (experiment tracking, Vertex AI job) | [Training](#1-reproduce-the-training-run-wb--vertex-ai) |
+| Deploy the service (Cloud Run configuration and commands) | [Deployment](#2-deploy-the-service-cloud-run) |
+| Run the ML pipeline | [ML pipeline](#3-run-the-ml-pipeline) |
+| Access the API (endpoints and example calls) | [API](#4-access-the-api) |
+| Screenshots: tracked training run, deployed service answering | [Evidence](#5-evidence-of-a-running-system) |
+| Additions and modifications since Milestone 2 | [Changes since Milestone 2](#changes-since-milestone-2) |
 
-The whole stack runs on Google Cloud in the team project `arctrac-team`
-(`us-central1`): frontend, backend, CV and agent as Cloud Run services, Postgres +
-pgvector on Cloud SQL, uploaded videos and the RAG sources in Cloud Storage, Gemini and
-embeddings on Vertex AI. Full guide: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+Everything cloud-side lives in the team's Google Cloud project `arctrac-team`
+(`us-central1`). The commands below need the Google Cloud CLI logged in with access to
+that project, and [`uv`](https://docs.astral.sh/uv/).
 
-- **App**: <https://arctrac-frontend-143984321783.us-central1.run.app>. It asks for an
-  access code (ask the team; teaching staff receive it with the submission).
-- **Access**: only the frontend is public. It serves the React app, checks the access
-  code and forwards `/api` to the backend with a Cloud Run ID token
-  ([`frontend/gateway/app.py`](frontend/gateway/app.py)). The backend, CV and agent
-  services are private and accept only authenticated calls.
-- **Deploy / redeploy** (from the repo root, with `gcloud` logged in):
-  `bash deploy/setup.sh` once (APIs, bucket, Cloud SQL, database secret), then
-  `bash deploy/deploy.sh` (Cloud Build builds the four images, deploys the four
-  services, runs the seed and RAG-index jobs). Configuration:
-  [`deploy/config.sh`](deploy/config.sh), [`deploy/cloudbuild.yaml`](deploy/cloudbuild.yaml).
+### 1. Reproduce the training run (W&B + Vertex AI)
 
-### API
+The trained model is a YOLO26n-pose fine-tuned on the UCO Physical Rehabilitation
+shoulder-flexion videos, in a Vertex AI custom job with one GPU, tracked live in
+Weights & Biases. Design, labels and the full result:
+[`docs/cv/README.md`](docs/cv/README.md#fine-tuning-yolo26n-on-vertex-ai).
 
-Base URL: the app URL above; every call needs the header `X-Access-Code: <code>`.
+**Commands** (from the repo root):
+
+```bash
+gcloud auth login                        # the launcher's Cloud Build, Vertex AI and Storage calls
+gcloud auth application-default login    # DVC reads the team's private bucket
+make finetune-yolo-smoke                 # a few minutes: 1 epoch on random images, no UCO data;
+                                         # checks the image, GPU, W&B key and output path
+make finetune-yolo                       # build the image, run the job, download weights + metrics
+make data-push                           # push the new weights to the DVC bucket
+git add dvc.lock metrics/uco_finetune.json && git commit -m "Record the fine-tune"
+make eval-cv                             # score the new weights on the 6 held-out subjects
+```
+
+`make finetune-yolo` runs
+[`services/cv-pipeline/eval/vertex_finetune.py`](services/cv-pipeline/eval/vertex_finetune.py),
+which:
+
+1. packs an explicit allowlist of code and DVC pointer files (no data, weights or
+   secrets) into a tarball whose hash is the image tag;
+2. has Cloud Build build [`vertex/train.Dockerfile`](services/cv-pipeline/vertex/train.Dockerfile)
+   unless Artifact Registry already holds that tag;
+3. submits the custom job, whose [`entrypoint.sh`](services/cv-pipeline/vertex/entrypoint.sh)
+   reads the W&B key from Secret Manager, pulls only the training subjects' clips and the
+   base weights from the DVC bucket, and runs
+   [`eval/uco_finetune.py`](services/cv-pipeline/eval/uco_finetune.py) on the GPU;
+4. waits, then downloads the weights to `models/finetuned/yolo26n-pose-uco.pt` and the
+   run record to [`metrics/uco_finetune.json`](metrics/uco_finetune.json), refusing
+   weights whose sha256 differs from the record.
+
+The DVC stage `uco-finetune` is frozen, so `dvc repro` never starts a paid training run
+by itself; `make finetune-yolo` records the run in `dvc.lock` with `dvc commit`. Other
+forms: `vertex_finetune.py --no-wait` submits and returns, `--attach <job id>` collects
+a job later, and `gcloud ai custom-jobs stream-logs <job id> --region us-central1`
+follows the logs. Without GCP, `vertex.runner: local` in `params.yaml` trains on the
+local machine instead.
+
+**Vertex AI job configuration** ([`params.yaml`](params.yaml), block `vertex`):
+
+| Setting | Value |
+|---|---|
+| Project, region | `arctrac-team`, `us-central1` |
+| Machine | `n1-standard-8` with 1 × `NVIDIA_TESLA_T4`, `STANDARD` provisioning (`SPOT` is supported; a preempted job is resubmitted up to 2 times and restarts from scratch) |
+| Image | `us-central1-docker.pkg.dev/arctrac-team/arctrac/uco-finetune:<source hash>`: Python 3.12, the locked `eval` environment, CUDA torch, DVC |
+| Service accounts | job: `arctrac-vertex-train@arctrac-team.iam.gserviceaccount.com`; image build: `arctrac-build@arctrac-team.iam.gserviceaccount.com` |
+| Outputs | `gs://arctrac-team-vertex/runs/<run>/` (weights and metrics) |
+| W&B key | Secret Manager secret `wandb-api-key`, read inside the job only |
+| Timeout | 6 hours |
+
+**Training settings** ([`params.yaml`](params.yaml), block `uco.finetune`):
+
+| Setting | Value |
+|---|---|
+| Base model | `yolo26n-pose` (Ultralytics 8.4.208) |
+| Data | UCO flexion (exercises 09 and 13), 5 cameras, every 10th frame |
+| Split ([`docs/cv/uco_split.md`](docs/cv/uco_split.md)) | train on folds 1 and 2 (14 subjects, 11,614 frames), validate on fold 0 (7 subjects, 6,455 frames); the 6 test subjects are never on the training machine |
+| Labels | the exercised arm's shoulder, elbow and wrist from UCO's motion capture; the other keypoints from the base model where it scores ≥ 0.5 |
+| Epochs, image size, batch, seed | 10, 640 px, 16, 0 |
+
+**Experiment tracking** ([`params.yaml`](params.yaml), block `wandb`): team `ArcTrac`,
+project `arctrac-cv-eval`.
+
+- The Vertex job needs no local W&B login: it takes the key from Secret Manager and the
+  server from `vertex.wandb_base_url`.
+- Each training run logs batch losses and learning rates, a check of the exercised arm
+  against UCO's markers on the validation subjects after every epoch (`check/pck_0_2`,
+  `check/median_px/*`, `check/arm_angle_error_deg`), per-video tables, the weights'
+  sha256, the git commit and the Vertex job.
+- The evaluations (`make eval-cv`, `make eval-rehab24`) log one run per model to the
+  same project when `wandb.enabled` is true; run `wandb login` once on the machine that
+  runs them (`WANDB_MODE=offline` logs locally, and without a login they warn and go on).
+- Only numbers and tables go to W&B, never frames: the UCO videos show identifiable
+  people and may not be redistributed.
+
+**Recorded run.** Vertex AI job `6755659277987217408`
+(`uco-finetune-20261113-043542-yolo26n`, 52 minutes on the GPU, about $1–2), W&B run
+[`zdrg8udp`](https://forge.coreweave.com/wandb/ArcTrac/arctrac-cv-eval/runs/zdrg8udp),
+code at commit `d3e6704`. On the 6 held-out subjects, against YOLO26n as shipped
+([`docs/cv/eval_uco.md`](docs/cv/eval_uco.md#test-subjects-8-10-13-15-20-24-every-model-and-the-fine-tuned-yolo26n)):
+
+| | PCK@0.2 | Median error, px (shoulder/elbow/wrist) | Arm angle error | ArcTrac's peak angle within bounds |
+|---|---|---|---|---|
+| YOLO26n, pretrained | 0.57 | 18/19/15 | 7.0° | 29 of 36 side-on videos |
+| YOLO26n, fine-tuned | 0.94 | 8/8/9 | 4.9° | 5 of 36 side-on videos |
+
+The keypoints follow UCO's markers much more closely, but ArcTrac's trunk-referenced
+peak angle got worse, because the model learned UCO's shoulder marker (a skin marker
+that rides up as the arm rises) and not the joint. The deployed service therefore keeps
+MediaPipe Pose Landmarker full. Training is not bit-reproducible, so a rerun gives
+slightly different weights and numbers.
+
+### 2. Deploy the service (Cloud Run)
+
+The four containers of `docker-compose.yml` run as Cloud Run services, with Postgres +
+pgvector on Cloud SQL, uploaded videos and the RAG sources in Cloud Storage, and Gemini,
+embeddings and reranking on Vertex AI. Full guide, including prerequisites, the access
+code, rollback and known limits: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+```bash
+bash deploy/setup.sh       # once: APIs, bucket, Cloud SQL (~10 min), database user + secret
+# create the access code once (letters, digits, hyphens):
+printf '%s' '<code>' | gcloud secrets create arctrac-access-code --project arctrac-team \
+    --replication-policy user-managed --locations us-central1 --data-file -
+bash deploy/deploy.sh      # Cloud Build builds 4 images, deploys 4 services, runs 2 jobs
+bash deploy/monitoring.sh  # once: the uptime check
+SKIP_BUILD=1 TAG=<tag> bash deploy/deploy.sh   # redeploy images that are already built
+```
+
+| Service / job | Access | Resources | Configuration |
+|---|---|---|---|
+| `arctrac-frontend` | public, behind an access code | 1 vCPU, 512 MiB | serves the React app, checks the code and forwards `/api` to the backend with a Cloud Run ID token ([`frontend/gateway/app.py`](frontend/gateway/app.py)); code from Secret Manager |
+| `arctrac-backend` | private | 1 vCPU, 1 GiB, CPU always allocated | FastAPI; Cloud SQL socket, database URL from Secret Manager, videos on a Cloud Storage volume |
+| `arctrac-cv` | private | 2 vCPU, 2 GiB | MediaPipe Pose Landmarker full baked into the image |
+| `arctrac-agent` | private | 1 vCPU, 1 GiB | Gemini, embeddings and ranking on Vertex AI as the service account |
+| `arctrac-seed` (job) | – | – | tables, demo patient and plan |
+| `arctrac-literature-sync` (job) | – | 1 GiB, 30 min | builds the RAG index from the bucket's copy of `data/literature` |
+
+Every service scales to zero when idle (at most 3 instances each). Shared settings
+(project, region, bucket, Cloud SQL tier, secret names, Gemini model) are in
+[`deploy/config.sh`](deploy/config.sh); the build is
+[`deploy/cloudbuild.yaml`](deploy/cloudbuild.yaml).
+
+**Deployed app**: <https://arctrac-frontend-143984321783.us-central1.run.app>. It asks
+for an access code, which teaching staff receive with the submission.
+
+**Monitoring.** Every service logs to Cloud Logging (per-request logs, each analysis,
+each Gemini call and its retries, every fallback); Cloud Run shows request counts,
+latency and instances; Error Reporting groups tracebacks; an uptime check calls the
+public `/gateway/health` every 5 minutes without waking the backend. Where to look and
+example queries: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#monitoring-and-logs).
+
+### 3. Run the ML pipeline
+
+The offline pipeline is a set of DVC stages ([`dvc.yaml`](dvc.yaml), settings in
+[`params.yaml`](params.yaml)) that run pose models through the service's own CV code
+(`app/pose.py` → `app/analysis.py`) and score them against motion capture:
+
+```
+datasets + model files ─▶ subject split ─▶ fine-tune ─▶ landmarks ─▶ scoring ─▶ report, metrics, W&B
+(DVC, private bucket)                      (Vertex AI)
+```
+
+```bash
+gcloud auth application-default login   # DVC reads the team's private bucket
+make data-pull                          # datasets and model files (the .dvc pointers)
+make eval-cv                            # UCO flexion      -> docs/cv/eval_uco.md
+make eval-rehab24                       # REHAB24-6 abduction -> docs/cv/eval_rehab24.md
+```
+
+Both targets run `dvc repro --pull`: landmarks already pushed to the bucket are
+downloaded, not re-extracted, and only stages whose inputs changed run again.
+
+| Stages | What they do | Outputs |
+|---|---|---|
+| `uco-poses`, `uco-poses-yolo`, `uco-poses-movenet` | run MediaPipe lite/full/heavy, YOLO26-pose n/s/m and MoveNet Lightning/Thunder on the UCO videos | landmark caches under `data/processed/uco-phyrehab/poses/` |
+| `uco-speed` | CPU speed of each model | [`metrics/uco_speed.json`](metrics/uco_speed.json) |
+| `uco-flexion-split`, `rehab24-abduction-split` | fixed train/test split by subject, stored in the bucket | [`data/splits/`](data/splits), [`docs/cv/uco_split.md`](docs/cv/uco_split.md), [`docs/cv/rehab24_split.md`](docs/cv/rehab24_split.md) |
+| `uco-finetune` (frozen; `make finetune-yolo`) | the Vertex AI training job of section 1 | `models/finetuned/yolo26n-pose-uco.pt`, [`metrics/uco_finetune.json`](metrics/uco_finetune.json) |
+| `uco-poses-finetuned` | the fine-tuned model on the 6 test subjects only | its landmark cache |
+| `uco-eval` | keypoint, angle, repetition and quality-gate scores for every model | [`docs/cv/eval_uco.md`](docs/cv/eval_uco.md), [`metrics/uco_pose_eval.json`](metrics/uco_pose_eval.json), W&B |
+| `rehab24-poses`, `rehab24-poses-yolo`, `rehab24-poses-movenet`, `rehab24-eval` | the same for arm abduction, plus the movement checks against a physiotherapist's per-repetition labels | [`docs/cv/eval_rehab24.md`](docs/cv/eval_rehab24.md), [`metrics/rehab24_pose_eval.json`](metrics/rehab24_pose_eval.json), W&B |
+
+The datasets are research-only and sit in a private bucket
+([`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md)), so without access the committed
+reports and metrics files are the record of the last run. To try a setting without
+touching the workspace: `dvc exp run --temp -S <key>=<value>` (compare runs with `dvc exp show`).
+
+The serving pipeline (upload → pose estimation → angles, repetitions and movement checks
+→ recovery score → retrieval and Gemini recommendation) runs on every upload: locally
+with `make up` ([Getting started](#getting-started-read-this-first)), or through the
+deployed API below.
+
+### 4. Access the API
+
+Base URL: the deployed app's URL, with every call under `/api/v1` and the access code in
+an `X-Access-Code` header (without it the API answers 401). Every request acts as the
+demo patient.
+
+| Method and path | What it does |
+|---|---|
+| `GET /gateway/health` | no code needed: the gateway is up; `?deep=1` also checks the backend |
+| `GET /api/v1/health` | the backend's liveness |
+| `GET /api/v1/patients/me`, `GET /api/v1/patients/me/plan` | the demo patient; the prescribed exercises and target angles |
+| `POST /api/v1/sessions` | multipart `exercise` (`flexion`, `abduction`, `scaption`) + `video`; answers 202 and analyses in the background |
+| `GET /api/v1/sessions/{id}` | status (`queued`, `processing`, then `complete`, `needs_retake` or `failed`), CV metrics, movement checks, recovery score, recommendation with citations |
+| `GET /api/v1/sessions`, `DELETE /api/v1/sessions/{id}` | list the sessions; delete one |
+| `GET /api/v1/progress` | angle and score history per exercise |
+| `GET` / `POST /api/v1/health-updates` | the patient's health notes |
+| `PATCH /api/v1/patients/me/pt-contact`, `POST /api/v1/sessions/{id}/forward` | save the physical therapist's e-mail; send them the report |
 
 ```bash
 APP=https://arctrac-frontend-143984321783.us-central1.run.app
-curl -s $APP/gateway/health                                   # no code needed
+CODE='<access code>'
+curl -s $APP/gateway/health                                    # {"gateway": "ok"}
 curl -s -H "X-Access-Code: $CODE" $APP/api/v1/patients/me
 curl -s -H "X-Access-Code: $CODE" -F exercise=flexion -F video=@clip.mp4 $APP/api/v1/sessions
-curl -s -H "X-Access-Code: $CODE" $APP/api/v1/sessions/<id>  # poll until complete
+curl -s -H "X-Access-Code: $CODE" $APP/api/v1/sessions/<id>   # repeat until status is complete
 ```
+
+Uploads are limited to 32 MiB by Cloud Run. Details and a check of the private services:
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#api). The same API has a Swagger page at
+`http://localhost:8000/docs` when the stack runs locally.
+
+### 5. Evidence of a running system
+
+Screenshots are in [`docs/m3/screenshots/`](docs/m3/screenshots).
+
+The training run tracked in W&B (run `zdrg8udp`, the Vertex AI fine-tune):
+
+![The fine-tuning run in W&B](docs/m3/screenshots/wandb_training_run.png)
 
 The deployed service answering a request (access code blurred):
 
 ![curl to the deployed API](docs/m3/screenshots/deployed_api_curl.png)
 
-Endpoints, inputs and outputs: [`docs/DEPLOYMENT.md#api`](docs/DEPLOYMENT.md#api).
-Tests: `make test` (backend, agent, and the gateway's access code, proxy and ID-token
-handling in [`frontend/gateway/tests`](frontend/gateway/tests)).
-
-### Monitoring
-
-Every service logs to Cloud Logging (per-request logs plus each analysis, each Gemini
-call and its retries, every fallback); Cloud Run shows request counts, latency and
-instances; Error Reporting groups tracebacks; an uptime check
-([`deploy/monitoring.sh`](deploy/monitoring.sh)) calls the public `/gateway/health` every
-5 minutes, without waking the backend, so idle services still scale to zero. Where to
-look and example queries:
-[`docs/DEPLOYMENT.md#monitoring-and-logs`](docs/DEPLOYMENT.md#monitoring-and-logs).
-
 ### Changes since Milestone 2
 
-- Cloud Run deployment with scripts (`deploy/`), the access-code gateway in the
-  frontend container (nginx replaced), service-to-service ID tokens in the backend.
-- Movement checks calibrated on UCO's clean videos (`checks-0.2`,
+Everything in sections 1 to 5 is new. By area:
+
+- **Deployment** (new): Cloud Run scripts and build ([`deploy/`](deploy)), the access-code
+  gateway that replaces nginx in the frontend container
+  ([`frontend/gateway/`](frontend/gateway)), service-to-service ID tokens in the backend,
+  the uptime check, [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+- **Training** (new): the Vertex AI fine-tune of YOLO26n-pose with its launcher, image
+  and smoke test ([`services/cv-pipeline/vertex/`](services/cv-pipeline/vertex),
+  `eval/vertex_finetune.py`, `eval/uco_finetune.py`), W&B tracking, `make finetune-yolo`.
+- **Evaluation pipeline** (new): DVC stages and `params.yaml` for scoring eight
+  pretrained pose models and the fine-tuned one on UCO flexion and REHAB24-6 abduction
+  ([`services/cv-pipeline/eval/`](services/cv-pipeline/eval), `make eval-cv`,
+  `make eval-rehab24`), a CPU speed benchmark, and a check of the quality gate against
+  each model's confidence.
+- **Data** (extended): the UCO shoulder subset, REHAB24-6 and the model files are
+  versioned with DVC in the team's bucket; fixed subject-level train/test splits
+  ([`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md)).
+- **CV service** (extended): movement checks for trunk lean, shoulder hiking, bent
+  elbow, uneven repetitions and fast lowering
+  ([`app/movement.py`](services/cv-pipeline/app/movement.py)), with thresholds
+  calibrated on UCO's clean videos (`checks-0.2`,
   [`docs/cv/check_calibration.md`](docs/cv/check_calibration.md)).
-- Fixed subject-level train/test splits for fine-tuning, stored in the DVC bucket: UCO
-  flexion and REHAB24-6 abduction ([`docs/cv/uco_split.md`](docs/cv/uco_split.md),
-  [`docs/cv/rehab24_split.md`](docs/cv/rehab24_split.md)).
-- Agent: reranking (Vertex AI Ranking API), retries on 429, grouped citations, an error
-  notice in the app when a GCP service is unavailable.
+- **Agent** (extended): the movement checks feed its prompt and retrieval; movement
+  cards as a second knowledge source; reranking with the Vertex AI Ranking API; retries
+  on transient Vertex errors; grouped citations accepted by the verifier; a 24-case
+  feedback evaluation (`make eval-feedback`, [`docs/eval/`](docs/eval)).
+- **Frontend** (extended): a notice on the session page when a cloud service was
+  unavailable during a recommendation.
+- **Tests** (extended): `make test` now also covers the gateway; the evaluation and
+  fine-tuning code has its own tests in
+  [`services/cv-pipeline/tests/`](services/cv-pipeline/tests).
 
 ## Milestone 2 deliverables
 
@@ -483,8 +690,10 @@ trend contradiction, no new load. Reports and every answer:
 | `make eval` | Score retrieval on the labelled questions |
 | `make eval-feedback` | Score the agent's answers against the pose input on labelled cases (`RUNS=3`) |
 | `make eval-cv` | Score MediaPipe lite/full/heavy, and for comparison YOLO26-pose n/s/m and MoveNet Lightning/Thunder, through the CV pipeline on UCO motion capture (`dvc repro --pull`: pushed landmarks are downloaded, not re-extracted; needs `make data-pull`) |
-| `make eval-rehab24` | Score MediaPipe lite/full/heavy through the CV pipeline on REHAB24-6 arm abduction: peak angle and reps against the skeleton, movement checks against the physiotherapist's labels (`dvc repro --pull`; needs `make data-pull`) |
-| `make test` | Backend + agent tests (no Docker or GCP needed; requires `uv`) |
+| `make eval-rehab24` | Score the same eight models through the CV pipeline on REHAB24-6 arm abduction: peak angle and reps against the skeleton, movement checks against the physiotherapist's labels (`dvc repro --pull`; needs `make data-pull`) |
+| `make finetune-yolo-smoke` | Check the Vertex AI training image, GPU, W&B key and output path on random images (a few minutes, no UCO data) |
+| `make finetune-yolo` | Fine-tune YOLO26n-pose on UCO in a Vertex AI GPU job, tracked in W&B, and record the run with DVC ([Training](#1-reproduce-the-training-run-wb--vertex-ai)) |
+| `make test` | Backend, agent and gateway tests (no Docker or GCP needed; requires `uv`) |
 | `make lint` | Ruff (backend) + oxlint (frontend) |
 
 After pulling changes that touch a `Dockerfile`, `pyproject.toml`, `uv.lock` or
