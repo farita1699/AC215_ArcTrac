@@ -164,15 +164,20 @@ and heavy (release 1) run through the unchanged `app/pose.py` and
 `app/analysis.py`, so the numbers describe ArcTrac's own outputs: peak and mean
 angle, reps, quality gate, side, camera view and movement checks. For comparison,
 YOLO26-pose (n, s, m) and MoveNet (Lightning, Thunder) run through the same code
-with only the landmarker swapped (below). **Nothing is trained or fine-tuned.**
-Report: [`eval_uco.md`](eval_uco.md).
+with only the landmarker swapped (below). These are scored as shipped: nothing is
+trained or fine-tuned except one YOLO26n, fine-tuned on Vertex AI and scored only on
+the split's test subjects (*Fine-tuning YOLO26n on Vertex AI*, below); only the
+report's gate check tries visibility thresholds other than ArcTrac's 0.5 (*Decision*,
+below). Report: [`eval_uco.md`](eval_uco.md).
 
 | Stage (`dvc.yaml`) | Script | Output |
 |---|---|---|
 | `uco-poses@<model>`: MediaPipe landmarks (~6 min per model with 6 processes on a 12-core Mac) | `eval/uco_poses.py` | `data/processed/uco-phyrehab/poses/<model>/*.npz` + `manifest.json` (model sha256, library versions) |
 | `uco-poses-yolo@<model>`, `uco-poses-movenet@<model>`: the comparison models' landmarks, the slow part (measured: MoveNet 3-10 min each; YOLO26 n/s/m about 20-25 / 40 / 80 min) | `eval/uco_poses.py` with `eval/coco_pose.py` | the same, per model |
 | `uco-speed`: CPU speed of every model, back to back on 5 videos (~10 min) | `eval/uco_speed.py` | `metrics/uco_speed.json` |
-| `uco-eval`: scoring from that cache, in seconds | `eval/uco_eval.py` (`uco.py`, `metrics.py`, `uco_report.py`) | `data/processed/uco-phyrehab/eval/per_clip.csv` and `aggregate.csv`, `metrics/uco_pose_eval.json`, `eval_uco.md` |
+| `uco-finetune` (frozen; `make finetune-yolo`): fine-tunes YOLO26n in a Vertex AI GPU job | `eval/vertex_finetune.py` → `eval/uco_finetune.py` in `vertex/train.Dockerfile` | `models/finetuned/yolo26n-pose-uco.pt`, `metrics/uco_finetune.json` |
+| `uco-poses-finetuned`: its landmarks, on the split's 6 test subjects only | `eval/uco_poses.py` | `data/processed/uco-phyrehab/poses/yolo26n_uco/` |
+| `uco-eval`: scoring from that cache, in two to three minutes | `eval/uco_eval.py` (`uco.py`, `metrics.py`, `uco_gate.py`, `uco_report.py`) | `data/processed/uco-phyrehab/eval/per_clip.csv`, `aggregate.csv` and `gate_sweep.csv`, `metrics/uco_pose_eval.json`, `eval_uco.md` |
 
 The landmark folders are kept between runs (`persist` in `dvc.yaml`): when a
 dependency changes, `uco_poses.py` re-uses every file whose stamp still matches
@@ -261,9 +266,10 @@ the same angle code, quality gate, rep counter and movement checks. The adapter
 writes the 17 COCO keypoints into MediaPipe's 33-landmark layout and uses each
 model's own keypoint confidence as visibility; ArcTrac's 0.5 visibility
 threshold stays as it is, although it was chosen for MediaPipe. Those
-confidences are not occlusion-aware like MediaPipe's visibility (COCO labels
-hidden joints too), so as-is arm choice, the gate and the movement checks do not
-see the same "visible" joints across families: compare models on the forced
+confidences do not drop as far as MediaPipe's visibility for an elbow hidden
+behind the body (the report's *The gate and each model's confidence*), so as-is
+arm choice, the gate and the movement checks do not see the same "visible"
+joints across families: compare models on the forced
 peak, within-bounds and rep numbers and on the keypoint metrics (MoveNet's
 ArcTrac outputs rest only on the frames it is confident on, and its gate result
 mostly shows how its confidences fit a threshold set for MediaPipe). Neither
@@ -296,13 +302,35 @@ and their intervals overlap: the ground truth's bracket matters more than the
 model. YOLO26m reads lowest, with fewer peaks inside the bracket (58%, against
 70-75% for MediaPipe). With the marked arm, YOLO26 passes the quality gate as
 MediaPipe does (162/162 side-on videos); MoveNet does not (Lightning 13, Thunder
-88), because its confidences fall below ArcTrac's 0.5 visibility threshold, set
-for MediaPipe. On one CPU thread MoveNet Lightning takes 3.6 ms per frame, MoveNet
-Thunder 7.8, MediaPipe full 8.1 and YOLO26 n/s/m 40 / 78 / 149. MediaPipe full
-stays the default: as accurate as YOLO26s at a tenth of the CPU, Apache-2.0, and
-its visibility fits the gate. MoveNet Thunder, the most accurate on the arm angle
-at the same speed, is the candidate worth a second look, with the gate re-tuned
-for its confidences.
+88): its elbow confidence (median 0.51 and 0.63 on the measured arm) falls below
+ArcTrac's 0.5 visibility threshold, set for MediaPipe, on too many frames. On one
+CPU thread MoveNet Lightning takes 3.6 ms per frame, MoveNet Thunder 7.8,
+MediaPipe full 8.1 and YOLO26 n/s/m 40 / 78 / 149.
+
+**Decision: MediaPipe full stays ArcTrac's model.** It is as accurate as YOLO26s
+at a tenth of the CPU and Apache-2.0, and its visibility drops sharply for an
+elbow hidden behind the body, which the quality gate relies on to ask for a
+retake. The report's *The gate and each model's confidence* tests this on the
+162 side-on videos, with UCO's other arm (volunteers raise both) standing in for
+a recording from the wrong side: at 0.5 the gate passes every measured arm and
+none of the hidden ones (median elbow score 0.99 in view, 0.24 hidden).
+
+MoveNet Thunder is as fast and more accurate on the arm angle, but it scores the
+elbow in view low too (median 0.63) and the hidden one only a little lower
+(0.54). The threshold has to drop before the gate passes the arm in view, and
+there most hidden arms pass too, so no threshold does both jobs. Chosen on
+subjects 0-13 as the highest of the sweep's 0.05 steps that passes 95% of their
+side-on videos, 0.35 passes 75 of the 78 test videos of subjects 14-26 (39 at
+0.5), with as many peaks within bounds (57, from 56) and exact rep counts (78,
+from 77), but it also passes 61 of their 78 hidden arms (5 at 0.5; MediaPipe
+full: 0). On a 0.01 grid the same rule picks 0.39, which passes 72 and 44 of the
+78. YOLO26's confidence does tell the arms apart: at 0.7 the gate still passes
+all 162 measured arms and only 3-5 hidden ones (8-23 at 0.5). Switching to
+MoveNet would need another hidden-arm check, for an accuracy gain the peak angle
+on this dataset cannot show (all eight models within about 3°). UCO has no real
+wrong-side recording; in one, the raised arm would come forward of the body,
+where a model may see it, so the gate could pass it more often than UCO's far
+arm, for every model.
 
 Licences matter for adoption, not for this evaluation: MediaPipe and MoveNet are
 Apache-2.0, but YOLO26 (code and weights) is AGPL-3.0, so serving it from ArcTrac
@@ -400,6 +428,67 @@ bend the elbow less, not more, so the thresholds need the one-fault-at-a-time
 recordings planned below before the checks say anything to a patient. MediaPipe full stays the default; abduction has to be filmed from the
 front, and its reported peak carries a view-dependent overestimate of some 20°
 that the clinical reading should allow for.
+
+## Fine-tuning YOLO26n on Vertex AI
+
+`make finetune-yolo` fine-tunes YOLO26n-pose on UCO in a Vertex AI GPU job of the
+team's private project `arctrac-team` (params `vertex`; a standard T4 on
+n1-standard-8). It trains on folds 1 and 2 of the split above and validates on
+fold 0 (params `uco.finetune`); the job pulls only the split's train folder, so the 6
+test subjects are never on the training machine. `make eval-cv` then scores it on
+those 6 subjects only, beside every pretrained model on the same videos, in its own
+report section (keypoints, angles and reps; the quality gate is not part of this
+comparison) and in W&B: a separate run for it, and the
+same `test_set/` numbers in every model's run, so a W&B chart of a `test_set/` metric
+compares all of them on the test subjects.
+
+- **Labels.** The marked arm's shoulder, elbow and wrist are UCO's 2-D points; the
+  other keypoints and the box are YOLO26n's own predictions, except that on the
+  side-on cams 0–2 the unmarked arm's elbow and wrist, behind the body, are labelled
+  not visible (`far_arm_side_on: hidden`). Without that, 3-epoch trials raised the
+  hidden elbow's median confidence from 0.63 to 0.89, which would weaken the quality
+  gate; with it, the hidden elbow stayed near 0 and PCK@0.2 on validation rose from
+  0.46 to 0.91. UCO's shoulder point is a skin marker off the joint, so part of any
+  keypoint gain is learning UCO's marker placement.
+- **Privacy.** UCO's videos show identifiable people and may be used for research
+  only and not distributed (`docs/DATA_VERSIONING.md`). Frames are decoded onto the
+  job VM's temporary disk and deleted with it; Ultralytics' own integrations and
+  plots are off; W&B (team `ArcTrac`, project `arctrac-cv-eval`) gets numbers and
+  tables only; the weights stay in the private bucket. The image is built from an
+  explicit allowlist of code files, never the repo folder. The W&B key is read from
+  Secret Manager inside the job.
+- **Tracking.** W&B logs the run live: batch losses and learning rates, every
+  epoch's check of the marked arm against UCO on the validation subjects
+  (`check/pck_0_2`, `check/median_px/*` and, from runs after `zdrg8udp`,
+  `check/arm_angle_error_deg`, the evaluation's arm angle error) and both elbows'
+  confidence on the side-on cams, per-video tables, the weights' sha256 and the
+  Vertex job.
+  `metrics/uco_finetune.json` keeps the same record.
+- **Result (job 6755659277987217408, W&B run `zdrg8udp`).** On the 6 test subjects
+  (`eval_uco.md`, *Test subjects …: every model and the fine-tuned yolo26n*), against
+  YOLO26n as shipped: PCK@0.2 0.57 →
+  0.94 (every pretrained model: 0.57–0.70), median shoulder/elbow/wrist error
+  18/19/15 → 8/8/9 px, arm angle error 7.0° → 4.9° (the lowest of all 9 models). But
+  ArcTrac's peak angle got worse: within the marker–forearm
+  bounds in 5 of 36 side-on videos (was 29), 8° below the marker bound (was 10°
+  above). The cause is the shoulder: the model learned UCO's shoulder marker, a skin
+  marker on top of the shoulder that rides up with the shoulder girdle as the arm
+  rises. With the arm overhead the fine-tuned shoulder point sits 12% of the trunk
+  length higher than YOLO26n's (3% lower with the arm down), and elevation is
+  measured at that point. In a one-off check on the cached test landmarks
+  (95th-percentile elevation, median over the 36 side-on videos), YOLO26n reads 150°;
+  with only its shoulder replaced by the fine-tuned one, 121°; only the elbow, 161°;
+  only the hip, 150°; UCO's own 2-D shoulder and elbow points give 140°. So the
+  fine-tuned weights are better keypoints *for UCO's markers*, not a better angle, and are not a drop-in replacement for the shipped models. A next
+  run could keep the base model's shoulder as the label (UCO points for the elbow
+  and wrist only).
+- **Running.** `make finetune-yolo-smoke` first (random images, no UCO data: checks
+  the image, GPU, key and outputs). The stage is frozen so `dvc repro` never retrains
+  by itself (a paid run whose weights differ every time); `make finetune-yolo` runs
+  the launcher and records the run with `dvc commit`; then `make data-push` and commit
+  `dvc.lock`. A run costs
+  about $1–2; with `vertex.strategy: SPOT` a preempted job is resubmitted from scratch.
+  Without GCP, `vertex.runner: local` trains on this machine instead.
 
 ## Experiments (pending team recordings)
 

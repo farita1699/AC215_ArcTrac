@@ -5,9 +5,9 @@ Pretrained pose models, run through ArcTrac's unchanged CV code (`app/pose.py` �
 - Selection: exercise 1 (abduction); subjects 1, 2, 3, 4, 5, 6, 7, 8, 9 (9); cameras 17, 18: 13 recordings, 26 videos per model (9 front, 8 oblique, 9 side), 178 labelled repetitions of which 88 performed incorrectly on purpose
 - Data: `data/raw/rehab24-6.dvc` md5 `32b8bd4897f86aa8ba058107491fa021.dir` (REHAB24-6, Zenodo 10.5281/zenodo.13305826, CC BY-NC 4.0)
 - Models (sha256 of each file): MediaPipe Pose Landmarker (release 1, float16; Apache-2.0) lite `59929e1d1ee9…`, full `5134a3aad27a…`, heavy `64437af838a6…`; YOLO26-pose (Ultralytics release v8.4.0; AGPL-3.0) yolo26n `eb3bb8268828…`, yolo26s `a083adb42303…`, yolo26m `2fbf16367022…`; MoveNet single-pose (TensorFlow Hub v4, float16; Apache-2.0) movenet_lightning `0fac2226112d…`, movenet_thunder `41641538679e…`
-- Libraries: mediapipe 1.1.0, opencv-contrib-python 5.0.0.93, numpy 2.5.3, Python 3.12.3 on Linux x86_64
+- Libraries: mediapipe 1.1.0, opencv-contrib-python 5.0.0.93, numpy 2.5.3, Python 3.13.9 on Darwin arm64
 - ArcTrac version (`app/main.py` MODEL_VERSION): `pose_landmarker_lite-v1+image-angles-0.2+checks-0.2` and the same per MediaPipe model and angle source; the service default is `pose_landmarker_full-v1+image-angles-0.2+checks-0.2`
-- Code: git `d45db30-dirty`
+- Code: git `c5b1eff-dirty`
 - Parameters: target_fps 15, min keypoint frames 30, 1000 subject resamples (seed 0; no interval with fewer than 10 subjects, so none here), quality gate `quality_score >= 0.6`
 
 ## Headline: ArcTrac as deployed (image angles), arm abduction

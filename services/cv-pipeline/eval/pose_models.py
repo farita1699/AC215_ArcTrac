@@ -1,5 +1,7 @@
-"""The pretrained pose models the UCO evaluation scores (params.yaml `uco:` models,
-yolo, movenet). Nothing is trained.
+"""The pose models the UCO evaluation scores: the pretrained ones params.yaml selects
+(`uco:` models, yolo, movenet), run as their authors ship them, and one YOLO26-pose
+fine-tuned on UCO (params `uco.finetune`, eval/uco_finetune.py), scored only on the
+subjects it never saw, in its own section of the report.
 
 MediaPipe Pose Landmarker (lite, full, heavy) is ArcTrac's own model: app/pose.py runs
 it in production. The others are scored the same way for comparison, through the
@@ -11,8 +13,13 @@ same app/pose.py with only its landmarker swapped (eval/coco_pose.py):
   CPU timings l takes ~1.3x and x ~2.6x as long as m, which took 80 min here).
 - MoveNet single-pose: Google's 17-keypoint model for one person, Lightning (fast)
   and Thunder (more accurate), from TensorFlow Hub.
+- <base>_uco: a YOLO26-pose fine-tuned on UCO (models/finetuned/<base>-pose-uco.pt).
+  It is the same network as its base with other weights, so it runs the same way.
 
-Each file is pinned by sha256, so no other bytes can be scored under a model's name.
+Each pretrained file is pinned by sha256, so no other bytes can be scored under a
+model's name. A fine-tuned file is not pinned here: every training run makes new bytes,
+so its sha256 is the one its run recorded in metrics/uco_finetune.json
+(uco_poses.finetune_record), and every landmark file scored under its name must carry it.
 YOLO26 (code and weights) is AGPL-3.0: fine for this evaluation on our own machines,
 but shipping it in the ArcTrac service would mean releasing the service under the
 AGPL or buying an Ultralytics licence. MediaPipe and MoveNet are Apache-2.0."""
@@ -36,10 +43,15 @@ FAMILIES = {
 class PoseModel:
     name: str  # params.yaml / --model name and landmark-cache folder
     family: str  # a FAMILIES key
-    file: str  # under models/, next to its `dvc import-url` pointer
-    url: str  # where that pointer imports it from
-    sha256: str
-    size: int  # bytes
+    file: str  # under models/, next to its `dvc import-url` pointer (fine-tuned: a stage output)
+    url: str  # where that pointer imports it from ("" for a fine-tuned model)
+    sha256: str | None  # None for a fine-tuned model: metrics/uco_finetune.json has it
+    size: int | None  # bytes; None for a fine-tuned model
+    base: str | None = None  # the pretrained model a fine-tuned one starts from
+
+    @property
+    def finetuned(self) -> bool:
+        return self.base is not None
 
     @property
     def sources(self) -> tuple[str, ...]:
@@ -67,6 +79,9 @@ MODELS = {m.name: m for m in (
     PoseModel("movenet_thunder", "movenet", "movenet_thunder.tflite",
               MOVENET_URL.format(m="thunder"),
               "41641538679ec79b07d4101e591dda47d098c09af29607674b2a40b8a3798dd3", 12584128),
+    # Static, not added at run time: uco_poses' spawned workers re-import this module.
+    *(PoseModel(f"{b}_uco", "yolo", f"finetuned/{b}-pose-uco.pt", "", None, None, base=b)
+      for b in ("yolo26n", "yolo26s", "yolo26m")),
 )}
 
 
@@ -78,5 +93,22 @@ def get(name: str) -> PoseModel:
 
 
 def selected(prm: dict) -> list[str]:
-    """Every model params.yaml selects, in report order: MediaPipe, YOLO26, MoveNet."""
-    return [*prm.get("models", []), *(prm.get("yolo") or []), *(prm.get("movenet") or [])]
+    """Every pretrained model params.yaml selects, in report order: MediaPipe, YOLO26,
+    MoveNet. These are scored on every selected subject; a fine-tuned model is not."""
+    names = [*prm.get("models", []), *(prm.get("yolo") or []), *(prm.get("movenet") or [])]
+    if tuned := [m for m in names if m in MODELS and MODELS[m].finetuned]:
+        raise ValueError(f"{', '.join(tuned)}: a fine-tuned model is scored only on the subjects "
+                         "it never saw, set by uco.finetune, not listed in uco.models, yolo or "
+                         "movenet")
+    return names
+
+
+def finetuned_name(prm: dict) -> str | None:
+    """The fine-tuned model params `uco.finetune` makes (<base>_uco), or None without it."""
+    if not prm.get("finetune"):
+        return None
+    name = f"{prm['finetune']['base']}_uco"
+    if name not in MODELS:
+        raise ValueError(f"uco.finetune.base {prm['finetune']['base']!r} has no fine-tuned entry "
+                         "in eval/pose_models.py (the YOLO26-pose n, s and m have one)")
+    return name

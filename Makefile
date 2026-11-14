@@ -1,4 +1,4 @@
-.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv eval-rehab24 test lint dev-backend dev-frontend dev-cv dev-agent clean
+.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv eval-rehab24 finetune-yolo finetune-yolo-smoke test lint dev-backend dev-frontend dev-cv dev-agent clean
 
 DVC = uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc
 .PHONY: data-version data-check data-status data-add data-push data-pull
@@ -65,6 +65,7 @@ UCO_INPUTS = data/raw/uco-phyrehab.dvc data/raw/ucophyrehab2_data.jsonl.dvc \
 
 eval-cv:       ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for comparison) through the CV pipeline on UCO -> docs/cv/eval_uco.md (dvc repro --pull; needs make data-pull)
 	@$(DVC) status --quiet $(UCO_INPUTS) || { echo "UCO data, labels or model files differ from their committed pointers (partial pull or edited file): run make data-pull first. dvc repro would otherwise re-version them."; exit 1; }
+	-$(DVC) pull uco-finetune  # the fine-tuned weights and their record (a frozen stage; see finetune-yolo)
 	$(DVC) repro --pull uco-eval  # --pull: landmarks already pushed are downloaded, not re-extracted
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_uco.md && echo "full report: docs/cv/eval_uco.md"
 
@@ -77,6 +78,13 @@ eval-rehab24:  ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for 
 	@$(DVC) status --quiet $(REHAB24_INPUTS) || { echo "REHAB24-6 data or model files differ from their committed pointers (partial pull or edited file): run make data-pull first. dvc repro would otherwise re-version them."; exit 1; }
 	$(DVC) repro --pull rehab24-eval  # --pull: landmarks already pushed are downloaded, not re-extracted
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_rehab24.md && echo "full report: docs/cv/eval_rehab24.md"
+
+finetune-yolo: ## fine-tune YOLO26n-pose on UCO in a Vertex AI GPU job (team split's train folder; live in W&B ArcTrac) -> models/finetuned/, metrics/uco_finetune.json, recorded with dvc commit (frozen stage uco-finetune; needs gcloud auth login; then make data-push)
+	uv run --locked --project services/cv-pipeline --extra eval python services/cv-pipeline/eval/vertex_finetune.py
+	$(DVC) commit -f uco-finetune  # record the run in dvc.lock: the stage is frozen, so dvc repro never retrains
+
+finetune-yolo-smoke: ## check the Vertex AI image, GPU, W&B key and outputs on random images (no UCO data; a few minutes)
+	uv run --locked --project services/cv-pipeline --extra eval python services/cv-pipeline/eval/vertex_finetune.py --smoke
 
 # ---- tests --------------------------------------------------------------------
 test:          ## backend + agent tests (no docker or GCP needed)
