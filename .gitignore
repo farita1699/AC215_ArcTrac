@@ -69,3 +69,6 @@ desktop.ini
 # claude code
 Claude outputs/
 .claude/settings.local.json
+
+# presentation decks (kept locally, not in the repo)
+docs/m3/*.pptx
