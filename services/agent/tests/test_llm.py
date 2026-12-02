@@ -1,5 +1,8 @@
 """Retry policy for transient Vertex errors (no GCP or network needed)."""
 
+import threading
+import time
+
 import pytest
 import requests
 
@@ -62,6 +65,33 @@ def test_rank_does_not_retry_permanent_errors(ranking, status):
     with pytest.raises(requests.HTTPError):
         llm.rank("q", [("a", "", "x")])
     assert len(calls) == 1 and sleeps == []
+
+
+def test_concurrent_first_calls_share_one_client(monkeypatch):
+    """Two requests on a cold instance must not each build a client: the one that
+    is not cached would be garbage-collected and close its connection mid-call."""
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "test-project")
+    built = []
+
+    class SlowClient:
+        def __init__(self, **kwargs):
+            time.sleep(0.1)  # like loading credentials: both threads are inside at once
+            built.append(self)
+
+    monkeypatch.setattr(llm.genai, "Client", SlowClient)
+    llm._new_client.cache_clear()
+    try:
+        got = []
+        threads = [threading.Thread(target=lambda: got.append(llm._client("global")))
+                   for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert len(built) == 1 and all(c is built[0] for c in got)
+        assert llm._client("us-central1") is not built[0]  # one per location
+    finally:
+        llm._new_client.cache_clear()
 
 
 def test_gemini_client_uses_the_same_retry_policy():

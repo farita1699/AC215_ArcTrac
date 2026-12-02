@@ -17,6 +17,7 @@ Ranking API (plain HTTP) through `_post_with_retry`, both with the same policy."
 import logging
 import os
 import random
+import threading
 import time
 from functools import lru_cache
 
@@ -60,12 +61,27 @@ def retry_options() -> types.HttpRetryOptions:
     )
 
 
+_client_lock = threading.Lock()
+
+
 @lru_cache
-def _client(location: str) -> genai.Client:
+def _new_client(location: str) -> genai.Client:
     return genai.Client(
         vertexai=True, project=os.environ["GOOGLE_CLOUD_PROJECT"], location=location,
         http_options=types.HttpOptions(retry_options=retry_options()),
     )
+
+
+def _client(location: str) -> genai.Client:
+    """The one client for `location`, created on first use.
+
+    The lock matters: /recommend runs in a thread pool, and lru_cache alone lets
+    two first calls each build a client and caches only one. The other is then
+    referenced by nobody (`client.models` does not keep its client alive), is
+    garbage-collected, and closes its HTTP connection in __del__, so that call
+    fails with "Cannot send a request, as the client has been closed"."""
+    with _client_lock:
+        return _new_client(location)
 
 
 def _post_with_retry(url: str, **kwargs):
