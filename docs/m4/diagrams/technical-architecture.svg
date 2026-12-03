@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">ArcTrac technical architecture</title>
+<desc id="d">Developers push code to GitHub and build and deploy to Google Cloud. Users reach the public frontend service on Cloud Run, which calls the private backend, CV and agent services. The services use Cloud SQL, Cloud Storage and Vertex AI. Images come from Artifact Registry.</desc>
+<defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a9a9a"/></marker></defs>
+<rect width="1600" height="900" fill="#ffffff"/>
+<text x="48" y="52" font-size="30" font-weight="bold" fill="#222222">ArcTrac technical architecture</text>
+<rect x="48" y="92" width="700" height="98" rx="14" fill="#f4cccc" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<text x="60" y="83" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Developers</text>
+<rect x="80" y="110" width="370" height="62" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="265.0" y="136.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">IDE / CLI</text>
+<text x="265.0" y="157.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">gcloud, deploy scripts, git</text>
+<rect x="480" y="110" width="240" height="62" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="600.0" y="136.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Local stack</text>
+<text x="600.0" y="157.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">docker compose up</text>
+<rect x="1000" y="92" width="552" height="98" rx="14" fill="#f4cccc" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<text x="1012" y="83" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Users</text>
+<rect x="1090" y="116" width="372" height="50" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="1276.0" y="146.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Browser: patient or physical therapist</text>
+<rect x="48" y="286" width="280" height="140" rx="14" fill="#eeeeee" stroke="#555555" stroke-width="1.5" stroke-dasharray="3 5"/>
+<text x="60" y="277" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Source control</text>
+<rect x="68" y="304" width="240" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="188.0" y="331.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">GitHub repository</text>
+<rect x="68" y="364" width="240" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="188.0" y="391.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">GitHub Actions CI</text>
+<polyline points="250,194 250,278" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)"/>
+<text x="264" y="240" font-size="14" text-anchor="start" font-weight="normal" fill="#222222">git push</text>
+<rect x="360" y="236" width="1192" height="636" rx="14" fill="none" stroke="#888888" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="376" y="858" font-size="15" text-anchor="start" font-weight="bold" fill="#555555">Google Cloud project arctrac-team, region us-central1</text>
+<rect x="384" y="300" width="280" height="242" rx="14" fill="#d9d2e9" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<text x="442" y="291" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Artifact Registry</text>
+<rect x="404" y="316" width="240" height="34" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="524.0" y="338.4" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">frontend image</text>
+<rect x="404" y="360" width="240" height="34" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="524.0" y="382.4" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">backend image</text>
+<rect x="404" y="404" width="240" height="34" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="524.0" y="426.4" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">cv image</text>
+<rect x="404" y="448" width="240" height="34" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="524.0" y="470.4" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">agent image</text>
+<rect x="404" y="492" width="240" height="34" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="524.0" y="514.4" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">training image</text>
+<rect x="384" y="600" width="280" height="110" rx="14" fill="#eeeeee" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<text x="396" y="591" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Cloud Storage</text>
+<g fill="#5f5f5f"><circle cx="418" cy="654" r="16"/><circle cx="438" cy="640" r="22"/><circle cx="460" cy="654" r="16"/><rect x="418" y="650" width="42" height="20"/></g>
+<text x="566" y="644" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">videos, literature,</text>
+<text x="566" y="666" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">datasets, weights</text>
+<rect x="384" y="762" width="280" height="56" rx="14" fill="#eeeeee" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<text x="396" y="753" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Secret Manager</text>
+<text x="524" y="796" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">database URL, access code</text>
+<rect x="690" y="300" width="240" height="290" rx="14" fill="#c9daf8" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<text x="702" y="291" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Vertex AI</text>
+<rect x="708" y="318" width="204" height="40" rx="5" fill="#4a72c4" stroke="#4a72c4" stroke-width="1.5"/>
+<text x="810.0" y="343.8" font-size="16" text-anchor="middle" font-weight="bold" fill="#ffffff">Gemini</text>
+<rect x="708" y="372" width="204" height="40" rx="5" fill="#4a72c4" stroke="#4a72c4" stroke-width="1.5"/>
+<text x="810.0" y="397.8" font-size="16" text-anchor="middle" font-weight="bold" fill="#ffffff">Embedding model</text>
+<rect x="708" y="426" width="204" height="40" rx="5" fill="#4a72c4" stroke="#4a72c4" stroke-width="1.5"/>
+<text x="810.0" y="451.8" font-size="16" text-anchor="middle" font-weight="bold" fill="#ffffff">Ranking API</text>
+<text x="810" y="500" font-size="14" text-anchor="middle" font-weight="normal" fill="#555555">offline training</text>
+<rect x="708" y="510" width="204" height="60" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="810.0" y="535.6" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">Custom training job</text>
+<text x="810.0" y="555.1" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">YOLO pose fine-tune</text>
+<rect x="690" y="762" width="240" height="56" rx="14" fill="#eeeeee" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<text x="702" y="753" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Logging and Monitoring</text>
+<text x="810" y="796" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">logs, metrics, uptime check</text>
+<rect x="1004" y="300" width="524" height="346" rx="14" fill="#d0e0e3" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<text x="1016" y="291" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Cloud Run</text>
+<rect x="1030" y="318" width="472" height="54" rx="5" fill="#d9ead3" stroke="#666666" stroke-width="1.5"/>
+<text x="1266.0" y="340.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Frontend service (public)</text>
+<text x="1266.0" y="361.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">gateway + React app</text>
+<rect x="1030" y="420" width="472" height="54" rx="5" fill="#d9ead3" stroke="#666666" stroke-width="1.5"/>
+<text x="1266.0" y="442.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Backend service (private)</text>
+<text x="1266.0" y="463.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">FastAPI: API, accounts, scoring</text>
+<rect x="1030" y="522" width="224" height="54" rx="5" fill="#d9ead3" stroke="#666666" stroke-width="1.5"/>
+<text x="1142.0" y="544.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">CV service (private)</text>
+<text x="1142.0" y="565.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">MediaPipe pose</text>
+<rect x="1278" y="522" width="224" height="54" rx="5" fill="#d9ead3" stroke="#666666" stroke-width="1.5"/>
+<text x="1390.0" y="544.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Agent service (private)</text>
+<text x="1390.0" y="565.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">retrieval, Gemini</text>
+<rect x="1030" y="594" width="472" height="38" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="1266.0" y="618.4" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">Jobs: database seed, literature sync</text>
+<polyline points="1266,376 1266,414" fill="none" stroke="#9a9a9a" stroke-width="3" stroke-linejoin="round" marker-end="url(#head)"/>
+<text x="1280" y="401" font-size="13" text-anchor="start" font-weight="normal" fill="#222222">HTTPS + ID token</text>
+<polyline points="1142,478 1142,516" fill="none" stroke="#9a9a9a" stroke-width="3" stroke-linejoin="round" marker-end="url(#head)"/>
+<polyline points="1390,478 1390,516" fill="none" stroke="#9a9a9a" stroke-width="3" stroke-linejoin="round" marker-end="url(#head)"/>
+<text x="1266" y="503" font-size="13" text-anchor="middle" font-weight="normal" fill="#222222">HTTPS + ID token</text>
+<rect x="1004" y="712" width="524" height="106" rx="14" fill="#eeeeee" stroke="none" stroke-width="1.5" stroke-dasharray="0"/>
+<g fill="#5f5f5f" stroke="#ffffff" stroke-width="3"><path d="M1036,748 v36 a30,10 0 0 0 60,0 v-36 z"/><ellipse cx="1066" cy="748" rx="30" ry="10"/><path d="M1036,762 a30,10 0 0 0 60,0" fill="none"/><path d="M1036,775 a30,10 0 0 0 60,0" fill="none"/></g>
+<text x="1310" y="758" font-size="17" text-anchor="middle" font-weight="normal" fill="#222222">Cloud SQL: Postgres 16 + pgvector</text>
+<text x="1310" y="782" font-size="14" text-anchor="middle" font-weight="normal" fill="#555555">application tables and the literature index</text>
+<polyline points="1276,194 1276,294" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="1292" y="222" font-size="14" text-anchor="start" font-weight="normal" fill="#222222">HTTPS 443</text>
+<polyline points="420,194 420,292" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)"/>
+<text x="436" y="222" font-size="14" text-anchor="start" font-weight="normal" fill="#222222">build and deploy (Cloud Build, gcloud)</text>
+<polyline points="600,300 600,264 1140,264 1140,294" fill="none" stroke="#9a9a9a" stroke-width="3" stroke-linejoin="round" marker-end="url(#head)" stroke-dasharray="9 7"/>
+<text x="870" y="256" font-size="14" text-anchor="middle" font-weight="normal" fill="#222222">image pull</text>
+<polyline points="936,548 998,548" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="967" y="534" font-size="13" text-anchor="middle" font-weight="normal" fill="#222222">HTTPS</text>
+<polyline points="670,636 810,636 810,596" fill="none" stroke="#9a9a9a" stroke-width="4" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="680" y="656" font-size="13" text-anchor="start" font-weight="normal" fill="#222222">data in, weights out</text>
+<polyline points="670,684 1100,684 1100,652" fill="none" stroke="#9a9a9a" stroke-width="4" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="840" y="704" font-size="13" text-anchor="start" font-weight="normal" fill="#222222">video files (volume mount)</text>
+<polyline points="1266,652 1266,706" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="1282" y="686" font-size="14" text-anchor="start" font-weight="normal" fill="#222222">SQL</text>
+</svg>

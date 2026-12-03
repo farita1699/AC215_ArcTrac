@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Arial, Helvetica, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">ArcTrac solution architecture</title>
+<desc id="d">Process: developers, machine learning tasks, patients and physical therapists. Execution: the ML pipeline, the models on Vertex AI, the web app and the backend services. State: source control, container images, files, the database and the literature index.</desc>
+<defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="3.4" markerHeight="3.4" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9a9a9a"/></marker></defs>
+<rect width="1600" height="900" fill="#ffffff"/>
+<text x="48" y="52" font-size="30" font-weight="bold" fill="#222222">ArcTrac solution architecture</text>
+<rect x="48" y="104" width="1504" height="130" rx="14" fill="#f4cccc" stroke="#888888" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="66" y="95" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Process</text>
+<g fill="#6b6b6b"><circle cx="94" cy="160" r="9"/><rect x="80" y="173" width="28" height="22" rx="7" stroke="#f4cccc" stroke-width="2"/><circle cx="142" cy="160" r="9"/><rect x="128" y="173" width="28" height="22" rx="7" stroke="#f4cccc" stroke-width="2"/><circle cx="118" cy="154" r="12"/><rect x="101" y="167" width="34" height="28" rx="7" stroke="#f4cccc" stroke-width="2"/></g>
+<rect x="190" y="137" width="170" height="64" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="275.0" y="175.8" font-size="19" text-anchor="middle" font-weight="normal" fill="#222222">Develop app</text>
+<rect x="390" y="137" width="300" height="64" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="540.0" y="175.8" font-size="19" text-anchor="middle" font-weight="normal" fill="#222222">AI/ML tasks</text>
+<rect x="720" y="137" width="400" height="64" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="920.0" y="164.1" font-size="17" text-anchor="middle" font-weight="normal" fill="#222222">Patient: record an exercise,</text>
+<text x="920.0" y="186.2" font-size="17" text-anchor="middle" font-weight="normal" fill="#222222">read results, ask the assistant</text>
+<rect x="1150" y="137" width="382" height="64" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="1341.0" y="164.1" font-size="17" text-anchor="middle" font-weight="normal" fill="#222222">Physical therapist:</text>
+<text x="1341.0" y="186.2" font-size="17" text-anchor="middle" font-weight="normal" fill="#222222">review patients, set targets</text>
+<rect x="48" y="294" width="1504" height="376" rx="14" fill="none" stroke="#888888" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="66" y="285" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Execution</text>
+<rect x="250" y="330" width="540" height="140" rx="14" fill="#c9daf8" stroke="#888888" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="262" y="321" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">ML pipeline</text>
+<rect x="268" y="348" width="245" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="390.5" y="375.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Dataset versioning (DVC)</text>
+<rect x="527" y="348" width="245" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="649.5" y="375.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Pose model evaluation</text>
+<rect x="268" y="408" width="245" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="390.5" y="435.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">YOLO pose fine-tuning</text>
+<rect x="527" y="408" width="245" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="649.5" y="435.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Literature index build</text>
+<rect x="250" y="540" width="540" height="100" rx="14" fill="#d9ead3" stroke="#888888" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="262" y="531" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Models on Vertex AI</text>
+<rect x="268" y="568" width="156" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="346.0" y="595.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Gemini</text>
+<rect x="442" y="568" width="156" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="520.0" y="595.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Embedding model</text>
+<rect x="616" y="568" width="156" height="44" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="694.0" y="595.8" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Ranking model</text>
+<rect x="1010" y="330" width="480" height="100" rx="14" fill="#d0e0e3" stroke="#888888" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="1082" y="321" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Frontend</text>
+<rect x="1040" y="356" width="420" height="48" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="1250.0" y="386.1" font-size="17" text-anchor="middle" font-weight="normal" fill="#222222">ArcTrac web app (React + gateway)</text>
+<rect x="880" y="520" width="650" height="120" rx="14" fill="#d9d2e9" stroke="#888888" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="892" y="511" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">Backend</text>
+<rect x="898" y="556" width="196" height="60" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="996.0" y="581.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">API, accounts,</text>
+<text x="996.0" y="602.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">scoring</text>
+<rect x="1107" y="556" width="196" height="60" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="1205.0" y="581.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Pose analysis</text>
+<text x="1205.0" y="602.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">(MediaPipe)</text>
+<rect x="1316" y="556" width="196" height="60" rx="5" fill="#ffffff" stroke="#666666" stroke-width="1.5"/>
+<text x="1414.0" y="581.4" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">Recommendation</text>
+<text x="1414.0" y="602.2" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">and chat agent</text>
+<polyline points="196,240 196,704" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<polyline points="540,236 540,322" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)"/>
+<text x="556" y="270" font-size="16" text-anchor="start" font-weight="normal" fill="#222222">(CLI + automation)</text>
+<polyline points="1060,236 1060,322" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)"/>
+<polyline points="1340,236 1340,322" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)"/>
+<text x="1200" y="270" font-size="16" text-anchor="middle" font-weight="normal" fill="#222222">(Browser, HTTPS)</text>
+<polyline points="520,478 520,532" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="536" y="511" font-size="16" text-anchor="start" font-weight="normal" fill="#222222">(HTTPS)</text>
+<polyline points="1250,438 1250,512" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="1266" y="481" font-size="16" text-anchor="start" font-weight="normal" fill="#222222">(HTTPS)</text>
+<polyline points="798,594 872,594" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="835" y="576" font-size="15" text-anchor="middle" font-weight="normal" fill="#222222">(HTTPS)</text>
+<polyline points="835,650 835,704" fill="none" stroke="#9a9a9a" stroke-width="5" stroke-linejoin="round" marker-end="url(#head)" marker-start="url(#head)"/>
+<text x="852" y="696" font-size="16" text-anchor="start" font-weight="normal" fill="#222222">(Protocol specific)</text>
+<rect x="48" y="712" width="1504" height="160" rx="14" fill="#eeeeee" stroke="#888888" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="66" y="703" font-size="17" text-anchor="start" font-weight="bold" fill="#555555">State</text>
+<text x="190" y="778" font-size="46" text-anchor="middle" font-weight="bold" fill="#5f5f5f">&lt;/&gt;</text>
+<text x="190" y="822" font-size="21" text-anchor="middle" font-weight="normal" fill="#222222">Source control</text>
+<text x="190" y="846" font-size="14" text-anchor="middle" font-weight="normal" fill="#555555">GitHub, GitHub Actions CI</text>
+<g fill="#5f5f5f"><circle cx="472" cy="768" r="16"/><circle cx="492" cy="754" r="22"/><circle cx="514" cy="768" r="16"/><rect x="472" y="764" width="42" height="20"/></g>
+<text x="490" y="822" font-size="21" text-anchor="middle" font-weight="normal" fill="#222222">Artifact Registry</text>
+<text x="490" y="846" font-size="14" text-anchor="middle" font-weight="normal" fill="#555555">container images</text>
+<g fill="#5f5f5f"><circle cx="782" cy="768" r="16"/><circle cx="802" cy="754" r="22"/><circle cx="824" cy="768" r="16"/><rect x="782" y="764" width="42" height="20"/></g>
+<text x="800" y="822" font-size="21" text-anchor="middle" font-weight="normal" fill="#222222">Data store</text>
+<text x="800" y="846" font-size="14" text-anchor="middle" font-weight="normal" fill="#555555">Cloud Storage: videos, datasets, weights</text>
+<g fill="#5f5f5f" stroke="#ffffff" stroke-width="3"><path d="M1080,744 v36 a30,10 0 0 0 60,0 v-36 z"/><ellipse cx="1110" cy="744" rx="30" ry="10"/><path d="M1080,758 a30,10 0 0 0 60,0" fill="none"/><path d="M1080,771 a30,10 0 0 0 60,0" fill="none"/></g>
+<text x="1110" y="822" font-size="21" text-anchor="middle" font-weight="normal" fill="#222222">Database</text>
+<text x="1110" y="846" font-size="14" text-anchor="middle" font-weight="normal" fill="#555555">Cloud SQL (Postgres)</text>
+<g fill="#5f5f5f" stroke="#ffffff" stroke-width="3"><path d="M1370,744 v36 a30,10 0 0 0 60,0 v-36 z"/><ellipse cx="1400" cy="744" rx="30" ry="10"/><path d="M1370,758 a30,10 0 0 0 60,0" fill="none"/><path d="M1370,771 a30,10 0 0 0 60,0" fill="none"/></g>
+<text x="1400" y="822" font-size="21" text-anchor="middle" font-weight="normal" fill="#222222">Knowledge base</text>
+<text x="1400" y="846" font-size="14" text-anchor="middle" font-weight="normal" fill="#555555">literature index in pgvector</text>
+</svg>

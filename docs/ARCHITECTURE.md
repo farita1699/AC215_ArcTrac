@@ -53,6 +53,19 @@ The system has four application containers and three kinds of managed storage or
 | Object storage | The uploaded videos and a copy of the literature sources. |
 | Vertex AI | Gemini, the embedding model and the ranking model. |
 
+### Overview diagrams
+
+Two one-page diagrams for presentations. Sections 2 and 3 give the detailed versions.
+The files are in [m4/diagrams/](m4/diagrams), as SVG and as PNG for slides.
+
+Solution architecture: who does what (process), what runs (execution) and where data is kept (state).
+
+![ArcTrac solution architecture: process, execution and state](m4/diagrams/solution-architecture.svg)
+
+Technical architecture: the same parts as they are deployed on Google Cloud.
+
+![ArcTrac technical architecture on Google Cloud](m4/diagrams/technical-architecture.svg)
+
 ## 2. Solution architecture
 
 ### 2.1 Processes and their data

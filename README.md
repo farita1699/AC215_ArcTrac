@@ -20,7 +20,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 | All services start with a single command, with no manual configuration | [One command](#2-start-everything-with-one-command) |
 | Automated tests: unit, integration and system (end-to-end), with measured coverage | [Tests and coverage](#3-automated-tests-and-coverage) |
 | Continuous integration with GitHub Actions: build, lint and tests on every commit | [Continuous integration](#4-continuous-integration) |
-| Architecture document for the components hosted in GCP, frontend included, and how they connect | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+| Architecture document for the components hosted in GCP, frontend included, and how they connect | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), with one-page [solution](docs/m4/diagrams/solution-architecture.svg) and [technical](docs/m4/diagrams/technical-architecture.svg) diagrams |
 
 ### 1. The application
 
