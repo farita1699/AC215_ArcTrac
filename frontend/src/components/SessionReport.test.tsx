@@ -1,0 +1,265 @@
+import { screen, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../api/client'
+import type { MovementCheck } from '../api/types'
+import { guide, makeMetrics, makePlan, makeRecommendation, makeSession } from '../test/fixtures'
+import { renderApp } from '../test/render'
+import SessionReport from './SessionReport'
+
+beforeEach(() => {
+  vi.spyOn(api, 'exerciseGuide').mockResolvedValue(guide)
+})
+
+/** The card under a heading. */
+const card = (title: string) => screen.getByRole('heading', { name: title }).closest('section') as HTMLElement
+/** A measurement with its value, found by its label. */
+const stat = (label: string) => screen.getByText(label).parentElement as HTMLElement
+
+describe('status', () => {
+  it.each(['queued', 'processing'] as const)('says a %s recording is being analysed', (status) => {
+    renderApp(<SessionReport s={makeSession({ status, metrics: null, recommendation: null })} />)
+    expect(screen.getByRole('status')).toHaveTextContent('Analysing the recording… this page updates by itself.')
+    expect(screen.queryByRole('heading', { name: 'Measurements' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recommendation' })).not.toBeInTheDocument()
+  })
+
+  it('says why a failed analysis failed', () => {
+    renderApp(
+      <SessionReport
+        s={makeSession({ status: 'failed', error_message: 'The video could not be read', metrics: null, recommendation: null })}
+      />,
+    )
+    expect(screen.getByText('Analysis failed: The video could not be read')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('lists what was wrong with a recording that needs a retake', () => {
+    const metrics = makeMetrics({ quality_passed: false, raw: { quality_issues: ['Arm out of frame', 'Too dark'] } })
+    renderApp(
+      <SessionReport s={makeSession({ status: 'needs_retake', metrics, recommendation: null })} retake={<a href="/record">Record again</a>} />,
+    )
+    const retake = card('This recording needs a retake')
+    expect(within(retake).getAllByRole('listitem').map((i) => i.textContent)).toEqual(['Arm out of frame', 'Too dark'])
+    expect(within(retake).getByRole('link', { name: 'Record again' })).toBeInTheDocument()
+  })
+
+  it('gives a general reason for a retake when the analysis named none', () => {
+    renderApp(<SessionReport s={makeSession({ status: 'needs_retake', metrics: null, recommendation: null })} />)
+    expect(within(card('This recording needs a retake')).getByRole('listitem')).toHaveTextContent(
+      'The recording could not be analysed reliably.',
+    )
+  })
+
+  it('shows no status card for a complete session', () => {
+    renderApp(<SessionReport s={makeSession()} />)
+    expect(screen.queryByText(/Analysing the recording/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Analysis failed/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'This recording needs a retake' })).not.toBeInTheDocument()
+  })
+})
+
+describe('measurements', () => {
+  it('shows the numbers of the session, rounded', () => {
+    renderApp(<SessionReport s={makeSession()} />)
+    expect(stat('Peak angle')).toHaveTextContent('128°')
+    expect(stat('Mean angle')).toHaveTextContent('110°')
+    expect(stat('Repetitions')).toHaveTextContent('10')
+    expect(stat('Recovery score')).toHaveTextContent('82/100')
+    expect(screen.getByText('Recording quality 91% · passed the quality check')).toBeInTheDocument()
+  })
+
+  it('shows a dash when there is no recovery score', () => {
+    renderApp(<SessionReport s={makeSession({ metrics: makeMetrics({ recovery_score: null }) })} />)
+    expect(stat('Recovery score')).toHaveTextContent('–/100')
+  })
+
+  it('says when the recording failed the quality check', () => {
+    renderApp(<SessionReport s={makeSession({ metrics: makeMetrics({ quality_score: 0.42, quality_passed: false }) })} />)
+    expect(screen.getByText('Recording quality 42% · failed the quality check')).toBeInTheDocument()
+  })
+
+  it('sets the result against the prescribed targets', () => {
+    renderApp(<SessionReport s={makeSession()} plan={makePlan({ target_rom_deg: 150, target_reps: 10, max_rom_deg: 160 })} />)
+    expect(screen.getByText('Prescribed: 10 repetitions to 150°, never past 160°.')).toBeInTheDocument()
+    expect(
+      screen.getByRole('img', { name: 'The arm raised forward, side view: reached 128°, target 150°, limit 160°' }),
+    ).toBeInTheDocument()
+    const measurements = card('Measurements')
+    expect(within(measurements).getByText('Reached')).toHaveTextContent('Reached 128°')
+    expect(within(measurements).getByText('Target')).toHaveTextContent('Target 150°')
+    expect(within(measurements).getByText('Do not go past')).toHaveTextContent('Do not go past 160°')
+  })
+
+  it('mentions no limit when the plan has none', () => {
+    renderApp(<SessionReport s={makeSession()} plan={makePlan({ max_rom_deg: null })} />)
+    expect(screen.getByText('Prescribed: 10 repetitions to 150°.')).toBeInTheDocument()
+    expect(screen.queryByText('Do not go past')).not.toBeInTheDocument()
+  })
+
+  it('shows only what was reached when there are no targets', () => {
+    renderApp(<SessionReport s={makeSession()} />)
+    expect(screen.getByRole('img', { name: 'The arm raised forward, side view: reached 128°' })).toBeInTheDocument()
+    expect(screen.queryByText(/^Prescribed/)).not.toBeInTheDocument()
+  })
+})
+
+describe('the angle through the recording', () => {
+  const traced = makeMetrics({ raw: { angle_series: [10, 60, 128, 60, 10] } })
+
+  it('is charted for a complete session, with the target and limit', () => {
+    renderApp(<SessionReport s={makeSession({ metrics: traced })} plan={makePlan()} />)
+    const chart = card('Shoulder angle through the recording')
+    expect(within(chart).getByText('Target 150°')).toBeInTheDocument()
+    expect(within(chart).getByText('Limit 160°')).toBeInTheDocument()
+  })
+
+  it('is left out when there is only one sample', () => {
+    renderApp(<SessionReport s={makeSession({ metrics: makeMetrics({ raw: { angle_series: [128] } }) })} />)
+    expect(screen.queryByRole('heading', { name: 'Shoulder angle through the recording' })).not.toBeInTheDocument()
+  })
+
+  it('is left out for a recording that needs a retake', () => {
+    renderApp(<SessionReport s={makeSession({ status: 'needs_retake', metrics: traced, recommendation: null })} />)
+    expect(screen.queryByRole('heading', { name: 'Shoulder angle through the recording' })).not.toBeInTheDocument()
+  })
+})
+
+describe('movement checks', () => {
+  const withChecks = (checks: MovementCheck[], status: 'complete' | 'needs_retake' = 'complete') =>
+    makeSession({ status, metrics: makeMetrics({ raw: { movement: { checks } } }) })
+  const rows = () => within(card('How the movement looked')).getAllByRole('listitem')
+
+  it('names each check and says how it went', async () => {
+    renderApp(
+      <SessionReport
+        s={withChecks([
+          { check: 'shoulder_hike', status: 'flagged' },
+          { check: 'elbow_bend', status: 'ok' },
+          { check: 'trunk_lean', status: 'not_assessed', reason: 'the hips were out of the picture' },
+        ])}
+      />,
+    )
+    // The titles come from the exercise guide once it has loaded.
+    await screen.findByText('Shoulder stays down')
+    const [hike, elbow, lean] = rows()
+    expect(hike).toHaveTextContent('Shoulder stays down')
+    expect(hike).toHaveTextContent('Needs attention')
+    expect(elbow).toHaveTextContent('Elbow stays straight')
+    expect(elbow).toHaveTextContent('Looks good')
+    expect(lean).toHaveTextContent('Body stays upright')
+    expect(lean).toHaveTextContent('Not assessed')
+  })
+
+  it('gives the cue for a flagged check, with what was seen and in which repetitions', async () => {
+    renderApp(
+      <SessionReport
+        s={withChecks([{ check: 'shoulder_hike', status: 'flagged', detail: 'the shoulder rose 3 cm', reps: [2, 4] }])}
+      />,
+    )
+    await screen.findByText('Shoulder stays down')
+    expect(rows()[0]).toHaveTextContent(
+      'Keep the shoulder away from the ear. Seen: the shoulder rose 3 cm. Seen in repetitions 2, 4.',
+    )
+  })
+
+  it('writes a single repetition in the singular', async () => {
+    renderApp(<SessionReport s={withChecks([{ check: 'shoulder_hike', status: 'flagged', reps: [3] }])} />)
+    await screen.findByText('Shoulder stays down')
+    expect(rows()[0]).toHaveTextContent('Seen in repetition 3.')
+    expect(rows()[0]).not.toHaveTextContent('Seen:')
+  })
+
+  it('gives no cue for a check that went well', async () => {
+    renderApp(<SessionReport s={withChecks([{ check: 'elbow_bend', status: 'ok', detail: 'fine' }])} />)
+    await screen.findByText('Elbow stays straight')
+    expect(rows()[0]).not.toHaveTextContent('Keep the arm long.')
+    expect(rows()[0]).not.toHaveTextContent('Seen')
+  })
+
+  it('says why a check could not be assessed', () => {
+    renderApp(
+      <SessionReport s={withChecks([{ check: 'trunk_lean', status: 'not_assessed', reason: 'the hips were out of the picture' }])} />,
+    )
+    expect(rows()[0]).toHaveTextContent('The hips were out of the picture.')
+  })
+
+  it('names a check the guide does not know by its key', async () => {
+    renderApp(<SessionReport s={withChecks([{ check: 'wrist_drop', status: 'ok' }])} />)
+    expect(await screen.findByText('Wrist drop')).toBeInTheDocument()
+  })
+
+  it('is left out when nothing was checked', () => {
+    renderApp(<SessionReport s={makeSession()} />)
+    expect(screen.queryByRole('heading', { name: 'How the movement looked' })).not.toBeInTheDocument()
+  })
+
+  it('is left out for a recording that needs a retake', () => {
+    renderApp(<SessionReport s={withChecks([{ check: 'elbow_bend', status: 'ok' }], 'needs_retake')} />)
+    expect(screen.queryByRole('heading', { name: 'How the movement looked' })).not.toBeInTheDocument()
+  })
+})
+
+describe('recommendation', () => {
+  it('shows the summary and the advice', () => {
+    renderApp(<SessionReport s={makeSession()} />)
+    const advice = card('Recommendation')
+    expect(within(advice).getByText('Good progress this week.')).toBeInTheDocument()
+    expect(advice).toHaveTextContent('Keep to your current repetitions.')
+    expect(advice).toHaveTextContent('Add a rest day if the shoulder is sore.')
+    expect(within(advice).queryByText('Sources')).not.toBeInTheDocument()
+  })
+
+  it('lists the sources it cites', () => {
+    const recommendation = makeRecommendation({
+      citations: [
+        { id: 1, source_id: 'aaos-2019', title: 'AAOS rotator cuff guideline', section: 'Phase 2' },
+        { id: 2, source_id: 'moon-2015', title: 'MOON shoulder protocol', section: null },
+      ],
+    })
+    renderApp(<SessionReport s={makeSession({ recommendation })} />)
+    const advice = card('Recommendation')
+    expect(within(advice).getByText('Sources')).toBeInTheDocument()
+    expect(within(advice).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
+      '[1] AAOS rotator cuff guideline, Phase 2',
+      '[2] MOON shoulder protocol',
+    ])
+  })
+
+  it('asks for clinician review, with the reason, when the session was escalated', () => {
+    const recommendation = makeRecommendation({
+      summary: 'Stop and contact your physical therapist.',
+      escalate: true,
+      escalation_reason: 'The recording went past the limit of 160°',
+    })
+    renderApp(<SessionReport s={makeSession({ recommendation })} />)
+    const review = card('Clinician review required')
+    expect(within(review).getByText('Stop and contact your physical therapist.')).toBeInTheDocument()
+    expect(within(review).getByText('Reason: The recording went past the limit of 160°')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Recommendation' })).not.toBeInTheDocument()
+  })
+
+  it('gives no reason line for a recommendation that was not escalated', () => {
+    renderApp(<SessionReport s={makeSession({ recommendation: makeRecommendation({ escalation_reason: 'left over' }) })} />)
+    expect(screen.queryByText(/^Reason:/)).not.toBeInTheDocument()
+  })
+
+  it('puts the banner above the text and the children under it', () => {
+    renderApp(
+      <SessionReport s={makeSession()} banner={<p>Made with limited services</p>}>
+        <button>Send report to my PT</button>
+      </SessionReport>,
+    )
+    const advice = card('Recommendation')
+    const banner = within(advice).getByText('Made with limited services')
+    const summary = within(advice).getByText('Good progress this week.')
+    const send = within(advice).getByRole('button', { name: 'Send report to my PT' })
+    expect(banner.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(summary.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('shows neither card when there is no recommendation', () => {
+    renderApp(<SessionReport s={makeSession({ recommendation: null })}><button>Send report to my PT</button></SessionReport>)
+    expect(screen.queryByRole('heading', { name: 'Recommendation' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send report to my PT' })).not.toBeInTheDocument()
+  })
+})

@@ -1,0 +1,193 @@
+name: CI
+
+# Runs on every commit pushed to any branch and on every pull request.
+#   python    lint, tests and coverage for the four Python services
+#   frontend  lint, type-check, unit tests with coverage, production build
+#   e2e       builds every image, starts the stack with one docker compose
+#             command and drives it with a real browser (Playwright)
+# No secret is needed: the tests use SQLite or the compose Postgres, and the
+# agent runs its offline path (no Vertex AI) when no GCP project is set.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# A newer commit on the same branch replaces the run of the older one.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: "3.12" # the version the service images use
+  NODE_VERSION: "22" # the version frontend/Dockerfile builds with
+
+jobs:
+  python:
+    name: ${{ matrix.service }} · lint, tests, coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: backend
+            dir: backend
+            install: uv sync --locked --extra dev
+            lint: ruff check app tests
+          - service: agent
+            dir: services/agent
+            install: uv sync --locked --extra dev
+            lint: ruff check .
+          - service: gateway
+            dir: frontend/gateway
+            install: uv sync --locked
+            lint: ruff check .
+          # The eval extra brings the evaluation and training code's own
+          # dependencies (CPU-only PyTorch on Linux), which its tests import.
+          # pytest-cov and ruff are added on top with pinned versions: they are
+          # not in this project's lock file.
+          - service: cv-pipeline
+            dir: services/cv-pipeline
+            system: libgl1 libegl1 libgles2 libglib2.0-0 libxcb1
+            install: uv sync --locked --extra dev --extra eval && uv pip install pytest-cov==7.1.0 ruff==0.17.6
+            lint: ruff check .
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+          cache-dependency-glob: ${{ matrix.dir }}/uv.lock
+
+      - name: System libraries (MediaPipe and OpenCV load them)
+        if: matrix.system
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ${{ matrix.system }}
+
+      - name: Install dependencies from the lock file
+        run: ${{ matrix.install }}
+
+      - name: Lint (ruff)
+        run: uv run --no-sync ${{ matrix.lint }}
+
+      # The coverage floor is fail_under in each pyproject.toml: a run below it fails.
+      - name: Tests with coverage
+        run: uv run --no-sync pytest --cov --cov-report=term-missing --cov-report=xml
+
+      - name: Coverage table in the run summary
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.service }} coverage"
+            echo
+            uv run --no-sync coverage report --format=markdown || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-${{ matrix.service }}
+          path: ${{ matrix.dir }}/coverage.xml
+          if-no-files-found: ignore
+
+  frontend:
+    name: frontend · lint, type-check, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+
+      - name: Lint (oxlint)
+        run: npm run lint
+
+      - name: Type-check
+        run: npx tsc -b
+
+      # Vitest with Testing Library; the coverage floor is in vitest.config.ts.
+      - name: Unit tests with coverage
+        run: npm run coverage
+
+      - name: Production build
+        run: npm run build
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-frontend
+          path: frontend/coverage
+          if-no-files-found: ignore
+
+  e2e:
+    name: build images · start the stack · end-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Keep the run self-contained: no calls to Europe PMC for the news page.
+      ARCTRAC_NEWS_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v7
+
+      # The single command from the README. It builds the four images, starts
+      # the six containers and returns when every health check passes. There is
+      # no .env file here, so this also checks that none is needed.
+      - name: Build and start everything
+        run: docker compose up --build --wait --wait-timeout 420
+
+      - name: Stack status
+        if: always()
+        run: docker compose ps
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Type-check the tests
+        working-directory: e2e
+        run: npm run typecheck
+
+      - name: End-to-end tests (Playwright, real browser against http://localhost:3000)
+        working-directory: e2e
+        run: npx playwright test
+
+      - name: Container logs
+        if: always()
+        run: docker compose logs --no-color > compose-logs.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+            compose-logs.txt
+          if-no-files-found: ignore
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down -v

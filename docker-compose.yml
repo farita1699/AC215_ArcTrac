@@ -1,9 +1,12 @@
 name: arctrac
 
-# One command: `docker compose up --build`  (or `make up`)
+# One command: `docker compose up --build`  (or `make up`). No .env file is needed:
+# every setting below has a default, and the backend creates its tables and the demo
+# patient while starting. Every container has a health check, so
+# `docker compose up --build --wait` returns once the whole stack answers.
 #   frontend  http://localhost:3000   React SPA via the gateway, proxies /api -> backend
 #   backend   http://localhost:8000   FastAPI (docs at /docs)
-#   cv        http://localhost:8001   pose estimation + quality gate (stub)
+#   cv        http://localhost:8001   pose estimation (MediaPipe) + quality gate
 #   agent     http://localhost:8002   RAG + recommendation
 #   mailpit   http://localhost:8025   local inbox for "Send report to my PT" emails
 #   db        localhost:5432          Postgres 16 + pgvector
@@ -35,6 +38,14 @@ services:
       ARCTRAC_CORS_ORIGINS: '["http://localhost:3000","http://localhost:5173"]'
       # Days within which a past session still counts as "recent" for progression.
       ARCTRAC_RECENCY_WINDOW_DAYS: ${ARCTRAC_RECENCY_WINDOW_DAYS:-14}
+      # Accounts. With a password set, `make seed` also creates the demo sign-ins
+      # `demo` (patient) and `demo-pt` (therapist); empty = no demo sign-ins.
+      ARCTRAC_DEMO_PASSWORD: ${ARCTRAC_DEMO_PASSWORD:-}
+      ARCTRAC_REGISTRATION_OPEN: ${ARCTRAC_REGISTRATION_OPEN:-true}
+      # Run the seed while starting (same as `make seed`), so no second command is needed.
+      ARCTRAC_SEED_ON_START: ${ARCTRAC_SEED_ON_START:-true}
+      # Recovery technology page: recent articles fetched from Europe PMC.
+      ARCTRAC_NEWS_ENABLED: ${ARCTRAC_NEWS_ENABLED:-true}
 
 
       # "Send report to my PT" email. Defaults go to the local mailpit inbox
@@ -50,6 +61,12 @@ services:
       - videos:/data/videos
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
     depends_on:
       db:
         condition: service_healthy
@@ -71,7 +88,13 @@ services:
     build: ./services/cv-pipeline
     ports:
       - "8001:8001"
-    # When the real model lands, uncomment for GPU access (requires nvidia-container-toolkit):
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+    # MediaPipe runs on the CPU here. For a GPU model, uncomment (requires nvidia-container-toolkit):
     # deploy:
     #   resources:
     #     reservations:
@@ -101,6 +124,12 @@ services:
       - ./secrets:/secrets:ro   # git-ignored; holds gcp-service-account.json
     ports:
       - "8002:8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy
@@ -114,8 +143,16 @@ services:
       ACCESS_CODE: ${ARCTRAC_ACCESS_CODE:-}
     ports:
       - "3000:80"
+    # Answers once the gateway is up and can reach the backend.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:80/gateway/health?deep=1', timeout=5)"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
 volumes:
   pgdata:

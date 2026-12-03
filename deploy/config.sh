@@ -12,6 +12,9 @@ DB_NAME=${DB_NAME:-arctrac}
 DB_USER=${DB_USER:-arctrac}
 DB_SECRET=${DB_SECRET:-arctrac-database-url}  # Secret Manager: the backend's and agent's ARCTRAC_DATABASE_URL
 ACCESS_SECRET=${ACCESS_SECRET:-arctrac-access-code}  # Secret Manager: the code that unlocks the app
+# Optional. Secret Manager: the password for the demo sign-ins `demo` and `demo-pt`.
+# Empty = the seed job creates no demo sign-in (people create their own accounts).
+DEMO_SECRET=${DEMO_SECRET:-}
 GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.5-flash}
 GCLOUD=${GCLOUD:-gcloud}
 

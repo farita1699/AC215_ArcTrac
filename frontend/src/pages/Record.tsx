@@ -1,74 +1,172 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import { EXERCISES, type Exercise } from '../api/types'
-import { Button, Card, exerciseLabel } from '../components/ui'
+import CameraRecorder from '../components/CameraRecorder'
+import ExerciseFigure from '../components/ExerciseFigure'
+import Icon from '../components/Icon'
+import { exerciseLabel, phaseLabel } from '../components/format'
+import { Button, Card, ErrorText, Loading, Notice, PageHeader } from '../components/ui'
 
-/** Milestone 2: file upload. Milestone 3+: in-browser capture via
- *  navigator.mediaDevices.getUserMedia + MediaRecorder, posting the Blob. */
+type Source = 'camera' | 'file'
+
 export default function Record() {
-  const [exercise, setExercise] = useState<Exercise>('flexion')
-  const [file, setFile] = useState<File | null>(null)
   const plan = useQuery({ queryKey: ['plan'], queryFn: api.plan })
+  const guide = useQuery({ queryKey: ['guide'], queryFn: api.exerciseGuide, staleTime: Infinity })
+  const me = useQuery({ queryKey: ['me'], queryFn: api.me })
+  const [picked, setPicked] = useState<Exercise | null>(null)
+  const [source, setSource] = useState<Source>('camera')
+  const [clip, setClip] = useState<File | null>(null)
   const qc = useQueryClient()
   const nav = useNavigate()
 
+  const planned = new Map((plan.data ?? []).map((p) => [p.exercise, p]))
+  const exercise = picked ?? plan.data?.[0]?.exercise ?? null
+  const target = exercise ? planned.get(exercise) : undefined
+  const how = guide.data?.exercises.find((e) => e.exercise === exercise)
+  const cameraTip = how?.camera ?? 'Face the camera.'
+
   const upload = useMutation({
-    mutationFn: () => api.uploadSession(exercise, file!),
+    mutationFn: () => api.uploadSession(exercise!, clip!),
     onSuccess: (s) => {
-      qc.invalidateQueries({ queryKey: ['sessions'] })
+      for (const key of ['sessions', 'adherence']) qc.invalidateQueries({ queryKey: [key] })
       nav(`/sessions/${s.id}`)
     },
   })
 
-  const target = plan.data?.find((p) => p.exercise === exercise)
+  const choose = (e: Exercise) => {
+    if (e !== exercise && source === 'camera') setClip(null) // the recorder starts over for another exercise
+    setPicked(e)
+    upload.reset()
+  }
+  const switchSource = (s: Source) => {
+    setSource(s)
+    setClip(null) // a clip from the other source is not carried over
+    upload.reset()
+  }
+  const onClip = useCallback((file: File | null) => setClip(file), [])
+
+  if (plan.isLoading) return <Loading />
 
   return (
-    <div className="space-y-4 max-w-xl">
-      <h1 className="text-xl font-semibold">Record an exercise</h1>
-      <Card title="1. Choose the prescribed exercise">
-        <div className="grid grid-cols-2 gap-2">
-          {EXERCISES.map((e) => (
-            <button
-              key={e}
-              type="button"
-              onClick={() => setExercise(e)}
-              className={`rounded-md border px-3 py-2 text-sm text-left ${
-                e === exercise ? 'border-[var(--series-1)] bg-blue-50' : 'border-neutral-200 hover:bg-neutral-50'
-              }`}
-            >
-              {exerciseLabel(e)}
-            </button>
-          ))}
+    <div className="max-w-3xl space-y-5">
+      <PageHeader title="Record an exercise" subtitle="Choose the exercise, record it or upload a video, and ArcTrac measures your range of motion." />
+
+      {plan.data?.length === 0 && (
+        <Notice tone="warn">
+          No exercise has targets yet, and a recording is scored against its targets.{' '}
+          {me.data?.therapist_name
+            ? `${me.data.therapist_name} sets them for you in ArcTrac.`
+            : <>Enter the targets your physical therapist gave you on your <Link to="/profile" className="font-medium underline">profile</Link>.</>}
+        </Notice>
+      )}
+
+      <Card title="1. Choose the exercise">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {EXERCISES.map((e) => {
+            const p = planned.get(e)
+            const name = guide.data?.exercises.find((g) => g.exercise === e)?.name
+            return (
+              <button
+                key={e}
+                type="button"
+                disabled={!p}
+                aria-pressed={e === exercise}
+                onClick={() => choose(e)}
+                className={`flex items-center gap-3 rounded-xl border p-2.5 text-left font-sans transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
+                  e === exercise ? 'border-brand bg-brand-soft ring-1 ring-brand' : 'border-neutral-200 bg-white hover:border-neutral-300 hover:bg-neutral-50'
+                }`}
+              >
+                <span className="w-16 shrink-0 rounded-lg bg-white ring-1 ring-line">
+                  <ExerciseFigure exercise={e} className="h-auto w-full" />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[1.05rem] font-semibold text-ink">{name ?? exerciseLabel(e)}</span>
+                  <span className="block text-[0.85rem] italic text-neutral-500">{exerciseLabel(e)}</span>
+                  <span className="mt-1 block font-ui text-[0.75rem] leading-snug text-neutral-600">
+                    {p
+                      ? `${phaseLabel(p.phase)} · target ${p.target_rom_deg}° × ${p.target_reps} reps${p.max_rom_deg ? ` · do not exceed ${p.max_rom_deg}°` : ''}`
+                      : 'No targets set'}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
         </div>
-        {target && (
-          <p className="text-xs text-neutral-600 mt-3">
-            Plan: {target.phase.replace('_', ' ')} · target {target.target_rom_deg}° × {target.target_reps} reps
-            {target.max_rom_deg && ` · do not exceed ${target.max_rom_deg}°`}
-          </p>
-        )}
       </Card>
 
-      <Card title="2. Upload your recording">
-        <p className="text-xs text-neutral-600 mb-2">
-          {exercise === 'flexion' ? 'Stand side-on to the camera' : 'Face the camera'}, head to hips in frame,
-          8–12 repetitions. Short clips or recordings where your arm is hidden will be rejected by the quality check.
-        </p>
-        <input
-          type="file"
-          accept="video/*"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="block text-sm"
-        />
-      </Card>
+      {exercise && (
+        <>
+          <Card
+            title="2. Set up"
+            action={
+              <Link to="/guide" className="font-ui text-[0.8rem] font-semibold text-brand-strong no-underline hover:underline">
+                How to do this exercise
+              </Link>
+            }
+          >
+            <ul className="list-disc space-y-1.5 pl-5 leading-relaxed text-neutral-800 marker:text-brand">
+              <li>{cameraTip}</li>
+              <li>Head to hips in the picture for the whole recording, in good light.</li>
+              <li>
+                Do {target ? `your ${target.target_reps} repetitions` : '8 to 12 repetitions'} at your usual pace.
+                {target?.max_rom_deg ? ` Stay below ${target.max_rom_deg}°.` : ''}
+              </li>
+              <li>Stop if you feel sharp pain. A recording is never worth pushing through it.</li>
+            </ul>
+          </Card>
 
-      <div className="flex items-center gap-3">
-        <Button onClick={() => upload.mutate()} disabled={!file || upload.isPending}>
-          {upload.isPending ? 'Uploading…' : 'Analyse session'}
-        </Button>
-        {upload.isError && <span className="text-sm text-red-700">{(upload.error as Error).message}</span>}
-      </div>
+          <Card title="3. Record or upload">
+            <div role="tablist" aria-label="Where the video comes from" className="mb-4 inline-flex gap-1 rounded-xl bg-neutral-100 p-1">
+              {([['camera', 'Use the camera'], ['file', 'Upload a video file']] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={source === value}
+                  onClick={() => switchSource(value)}
+                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[0.8rem] font-semibold transition-colors ${
+                    source === value ? 'bg-white text-ink shadow-sm ring-1 ring-line' : 'text-neutral-600 hover:text-ink'
+                  }`}
+                >
+                  <Icon name={value === 'camera' ? 'camera' : 'upload'} size={16} />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {source === 'camera' ? (
+              <CameraRecorder key={exercise} tip={cameraTip} onChange={onClip} />
+            ) : (
+              <div>
+                <input
+                  type="file"
+                  accept="video/*"
+                  aria-label="Video file"
+                  onChange={(e) => { setClip(e.target.files?.[0] ?? null); upload.reset() }}
+                  className="block w-full rounded-xl border border-dashed border-neutral-300 bg-neutral-50 p-4 text-[0.85rem] file:mr-3 file:rounded-lg file:border file:border-solid file:border-neutral-300 file:bg-white file:px-3 file:py-1.5 file:font-ui file:text-[0.8rem] file:font-semibold file:text-neutral-800"
+                />
+                <p className="mt-2 text-[0.85rem] text-neutral-500">
+                  A clip from your phone's camera app works well. Very short clips, or ones where your arm is hidden, are
+                  turned back by the quality check.
+                </p>
+              </div>
+            )}
+          </Card>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Button onClick={() => upload.mutate()} disabled={!clip || upload.isPending}>
+              {upload.isPending ? 'Sending…' : 'Analyse this recording'}
+              {!upload.isPending && <Icon name="arrowRight" size={16} />}
+            </Button>
+            {clip && !upload.isPending && (
+              <span className="font-ui text-xs text-neutral-500">{(clip.size / 1_048_576).toFixed(1)} MB ready to send</span>
+            )}
+            <ErrorText error={upload.error} />
+          </div>
+        </>
+      )}
     </div>
   )
 }

@@ -1,5 +1,7 @@
 """PDF chunking helpers (no PDF files or database needed)."""
 
+from itertools import pairwise
+
 from app.ingest import (
     MAX_CHARS,
     MIN_CHARS,
@@ -36,7 +38,7 @@ def test_chunks_overlap_within_a_page():
     sents = [f"Sentence {i} about passive flexion progression in phase two." for i in range(60)]
     chunks = chunk_pdf("s", "T", [" ".join(sents)])
     assert len(chunks) > 1
-    for a, b in zip(chunks, chunks[1:]):
+    for a, b in pairwise(chunks):
         shared = max(i for i in range(len(b.text) + 1) if a.text.endswith(b.text[:i]))
         assert 50 <= shared <= OVERLAP_CHARS  # b starts with a's tail
         assert len(b.text) <= MAX_CHARS

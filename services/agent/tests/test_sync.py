@@ -9,9 +9,9 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from app.sync import State
 
 from app import ingest, sync
+from app.sync import State
 
 BODY = (
     "# Results\n\nRetear rates were higher in older patients across thirty-one studies.\n\n"

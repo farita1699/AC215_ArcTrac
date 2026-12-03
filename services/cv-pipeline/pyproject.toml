@@ -53,5 +53,25 @@ target-version = "py312"
 [tool.ruff.lint]
 extend-ignore = ["B008"]  # FastAPI Depends()/File() in defaults is idiomatic
 
+[tool.ruff.lint.per-file-ignores]
+# The evaluation and training scripts were written against an earlier default rule
+# set: report text is built from adjacent string literals, a failed model or clip is
+# recorded and the run goes on, and imports follow the sys.path set-up at the top.
+# The service code (app/) takes every default rule.
+"eval/*" = ["BLE001", "I001", "ISC004", "PLC0206", "PLW1510", "RUF012", "RUF100"]
+"vertex/*" = ["BLE001", "RUF100"]
+"tests/*" = ["ISC004"]  # long expected messages split over two lines
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+# Coverage: `pytest --cov` measures the service (app/) and the evaluation code (eval/)
+# and fails below the floor. Needs the eval extra: without it some eval tests cannot run.
+[tool.coverage.run]
+source = ["app", "eval"]
+
+[tool.coverage.report]
+fail_under = 78
+show_missing = true
+skip_empty = true
+exclude_also = ["if __name__ == .__main__.:", "if TYPE_CHECKING:", "raise NotImplementedError"]

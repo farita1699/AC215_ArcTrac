@@ -1,41 +1,22 @@
 """API smoke tests. Uses a throwaway SQLite file so no Postgres is needed in CI;
-the literature table (pgvector) is excluded from create_all here."""
-
-import os
-import tempfile
+the literature table (pgvector) is excluded from create_all (tests/conftest.py).
+Every request here is made as the account that owns patient 1."""
 
 import pytest
-
-os.environ["ARCTRAC_DATABASE_URL"] = "sqlite:///" + os.path.join(tempfile.mkdtemp(), "t.db")
-os.environ["ARCTRAC_VIDEO_DIR"] = tempfile.mkdtemp()
-
 from fastapi.testclient import TestClient
 
 from app.core import db as dbmod
 from app.main import app
-from app.models import ExercisePlan, LiteratureChunk, Patient, Session
-
-
-def _init_sqlite():
-    from app import models  # noqa: F401
-
-    tables = [t for t in dbmod.Base.metadata.sorted_tables if t.name != LiteratureChunk.__tablename__]
-    dbmod.Base.metadata.create_all(dbmod.engine, tables=tables)
-    with dbmod.SessionLocal() as s:
-        if s.get(Patient, 1) is None:
-            s.add(Patient(id=1, display_name="Test"))
-            s.add(ExercisePlan(patient_id=1, exercise="flexion", phase="p2",
-                               target_rom_deg=120, target_reps=10, max_rom_deg=140))
-            s.commit()
+from app.models import Patient, Session
+from tests.conftest import API_TEST_USER, TEST_PASSWORD
 
 
 @pytest.fixture(scope="module")
-def client(monkeypatch_module):
-    monkeypatch_module.setattr(dbmod, "init_db", _init_sqlite)
-    import app.main as m
-
-    monkeypatch_module.setattr(m, "init_db", _init_sqlite)
+def client():
     with TestClient(app) as c:
+        r = c.post("/api/v1/auth/login",
+                   json={"username": API_TEST_USER, "password": TEST_PASSWORD})
+        assert r.status_code == 200, r.text
         yield c
 
 

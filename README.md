@@ -10,6 +10,167 @@ Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
+[![CI](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml/badge.svg)](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml)
+
+## Milestone 4 deliverables
+
+| Requirement | Where |
+|---|---|
+| A user-facing application that integrates every component | [The application](#1-the-application) |
+| All services start with a single command, with no manual configuration | [One command](#2-start-everything-with-one-command) |
+| Automated tests: unit, integration and system (end-to-end), with measured coverage | [Tests and coverage](#3-automated-tests-and-coverage) |
+| Continuous integration with GitHub Actions: build, lint and tests on every commit | [Continuous integration](#4-continuous-integration) |
+| Architecture document for the components hosted in GCP, frontend included, and how they connect | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) |
+
+### 1. The application
+
+The React frontend ([`frontend/src`](frontend/src)) talks to the FastAPI backend
+([`backend/app/api`](backend/app/api)) under `/api/v1`. The backend calls the CV service for
+each recording and the agent service for recommendations and chat. A patient and a
+physical therapist each get their own set of pages after signing in:
+
+| Who | Pages |
+|---|---|
+| Patient | Dashboard (recovery roadmap, movement against the target, adherence), Record an exercise (camera or file upload), Sessions and the report of each one, Health check-in, Ask the assistant, Exercise guide, Recovery technology, Official handbooks, Profile and targets |
+| Physical therapist | Patients (everyone linked with the therapist's code), one patient's sessions, check-ins and targets, the same reference pages, Profile with the link code |
+
+What was added since Milestone 3 is listed in
+[Application features added after Milestone 3](#application-features-added-after-milestone-3).
+
+The screenshots below are from a local run with made-up demo data (a fictional patient
+and therapist). The assistant's reply is the offline one: quoted passages with their
+sources, as it answers without Gemini.
+
+| Patient dashboard | Session report |
+|---|---|
+| ![Patient dashboard: recovery roadmap, movement against the target, practice days](docs/m4/screenshots/dashboard.png) | ![Session report: measurements, angle through the recording, movement checks, recommendation](docs/m4/screenshots/session-report.png) |
+
+| Record an exercise | Ask the assistant |
+|---|---|
+| ![Record an exercise: choose the exercise, set up, record or upload](docs/m4/screenshots/record.png) | ![Ask the assistant: an answer with its sources](docs/m4/screenshots/assistant.png) |
+
+| Therapist: one patient | Phone width |
+|---|---|
+| ![Therapist view of one patient: targets, practice days, score, sessions, check-ins](docs/m4/screenshots/therapist-patient.png) | ![Dashboard at phone width](docs/m4/screenshots/dashboard-phone.png) |
+
+More in [`docs/m4/screenshots`](docs/m4/screenshots): sign-in, exercise guide, health
+check-in and the therapist's patient list.
+
+### 2. Start everything with one command
+
+```bash
+docker compose up --build --wait      # or: make up
+```
+
+Nothing has to be prepared first. Every setting in [`docker-compose.yml`](docker-compose.yml)
+has a default, so no `.env` file is needed. The backend creates its tables and the demo
+patient while it starts, the agent loads the literature into the database in the
+background, and each service has a health check, so the command returns once the whole
+stack answers. Then open http://localhost:3000 and create an account on the sign-in page.
+
+Without a Google Cloud project the agent answers from its offline path (retrieved
+passages and templates instead of Gemini), so the full flow works on a laptop with no
+credentials. [Getting started](#getting-started-read-this-first) has the optional
+settings: demo sign-ins and Gemini.
+
+### 3. Automated tests and coverage
+
+| Kind | What is tested | Where | Tests |
+|---|---|---|---|
+| Unit | Scoring, video metadata, mail formatting, the clients for the CV and agent services, the recovery roadmap | [`backend/tests`](backend/tests) | 142 with the integration tests below |
+| Unit | Chunking of the sources, retrieval and ranking, the recommendation rules and its escalation check, chat rules, literature sync, the retrieval and feedback evaluators | [`services/agent/tests`](services/agent/tests) | 209 |
+| Unit | Joint angles, repetition counting, quality gate, movement checks, evaluation metrics and reports | [`services/cv-pipeline/tests`](services/cv-pipeline/tests) | 234 |
+| Unit | React components, formatting helpers, the API client and the sign-in state (Vitest, Testing Library) | `*.test.ts(x)` next to the code in [`frontend/src`](frontend/src) | 505 |
+| Integration | Every backend route through FastAPI's test client on SQLite, with the CV and agent services replaced by stubs: accounts and sessions, the recording pipeline, chat, news, the therapist's access rules, the seed | [`backend/tests`](backend/tests) | see above |
+| Integration | The gateway: access code, cookie, proxying to the backend, static files | [`frontend/gateway/tests`](frontend/gateway/tests) | 20 |
+| Integration | The CV service's endpoints with the pose step replaced by synthetic landmarks | [`services/cv-pipeline/tests/test_service.py`](services/cv-pipeline/tests/test_service.py) | 6 of the 234 |
+| System (end-to-end) | A real browser against the whole docker compose stack (gateway, backend, CV, agent, Postgres): registering, signing in and out, setting targets, uploading a clip that goes through the CV service, a health check-in, a chat question, a therapist linking a patient and setting targets, access rules, and each service's health | [`e2e/tests`](e2e/tests) | 20 (18 desktop, 2 at phone width) |
+
+Run them:
+
+```bash
+make test        # unit and integration tests of every service and the frontend
+make coverage    # the same, with coverage tables and the floors below
+make lint        # ruff on the four Python services, oxlint and tsc on the frontend
+make up && make e2e   # end-to-end: start the stack, then drive it with Playwright
+```
+
+Without `make`, the commands are in the [`Makefile`](Makefile); for one service, for
+example `cd backend && uv run --extra dev pytest --cov`.
+
+Coverage, measured by `pytest-cov` and Vitest's V8 coverage. A run below the floor fails,
+locally and in CI. The floors are in each `pyproject.toml` (`fail_under`) and in
+[`frontend/vitest.config.ts`](frontend/vitest.config.ts).
+
+| Code | Line coverage | Floor |
+|---|---|---|
+| Backend (`backend/app`) | 96% | 90% |
+| Agent (`services/agent/app`) | 85% | 80% |
+| Gateway (`frontend/gateway/app.py`) | 96% | 90% |
+| CV service and evaluation code (`services/cv-pipeline/app`, `eval`) | 83% | 78% |
+| Frontend (`frontend/src`) | 99% | 96% |
+
+What the unit and integration tests do not reach, and why:
+
+- `backend/app/core/db.py` (42%): the Postgres-only migrations. Those tests run on
+  SQLite; the end-to-end job runs this code on the real Postgres container.
+- `services/agent/app/rag.py` and `sync.py` (about 70%): the pgvector queries and the
+  Vertex AI embedding and ranking calls. The end-to-end job runs the database side with
+  the offline embedder; nothing in CI calls Vertex AI or Gemini, because CI has no
+  credentials.
+- `services/cv-pipeline/eval/rehab24_poses.py` (0%) and the training loop in
+  `eval/uco_finetune.py` (56%): they need the datasets, the model files and a GPU. They
+  run through `make eval-rehab24` and `make finetune-yolo` instead.
+- The end-to-end clip has no person in it, so it checks the path up to the quality gate
+  (`needs_retake`). A recording of a real person, and recording with the camera, are
+  checked by hand.
+- The end-to-end tests found a fault the unit tests had missed: the gateway's shared
+  HTTP client remembered the session cookie from one sign-in and sent it for the next
+  visitor. It is fixed in `frontend/gateway/app.py` and has its own gateway test now.
+- On Windows a few of the CV evaluation tests fail (path separators, video codecs, text
+  encoding). CI and the service images run on Linux, where all of them pass.
+
+### 4. Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to any branch and
+on every pull request. It needs no secret. Three jobs run in parallel:
+
+| Job | Steps |
+|---|---|
+| `python` (once per service: backend, agent, gateway, cv-pipeline) | Install from the lock file with `uv`, lint with `ruff`, run `pytest` with coverage, fail below the floor, put the coverage table in the run summary and upload `coverage.xml` |
+| `frontend` | `npm ci`, lint with `oxlint`, type-check with `tsc`, unit tests with coverage, production build |
+| `e2e` | Build the four images and start the stack with `docker compose up --build --wait` (no `.env` file), run the Playwright tests against it, upload the HTML report and the container logs |
+
+The `e2e` job is also the automated build: a `Dockerfile` that no longer builds, or a
+service that does not become healthy, fails it. Runs and their reports are under the
+repository's [Actions tab](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml).
+
+## Application features added after Milestone 3
+
+These are in the code and run locally ([Getting started](#getting-started-read-this-first)).
+The Milestone 3 sections below describe the deployment as it was submitted; the deployed
+service stays on that version until the next `bash deploy/deploy.sh`.
+
+| Feature | Code |
+|---|---|
+| Accounts: every patient and physical therapist signs in with their own username and password (scrypt hashes, HttpOnly session cookie) | [`backend/app/api/auth.py`](backend/app/api/auth.py), [`frontend/src/auth/`](frontend/src/auth) |
+| Ask the assistant: a chat that answers from the rehabilitation sources and the patient's own numbers, lists its sources, and tells the patient to contact the care team on red flags | [`services/agent/app/chat.py`](services/agent/app/chat.py), [`backend/app/api/chat.py`](backend/app/api/chat.py) |
+| Recovery technology: recent research articles from Europe PMC by topic, refreshed in the background | [`backend/app/services/news.py`](backend/app/services/news.py) |
+| Handbooks: links to official patient handbooks and protocols, plus the sources the assistant reads | [`backend/app/content.py`](backend/app/content.py) |
+| Exercise guide and recovery roadmap, with the patient's current stage from the surgery date | [`backend/app/api/guide.py`](backend/app/api/guide.py) |
+| Adherence: weekly goal, streak and a calendar of practice days | [`backend/app/services/patients.py`](backend/app/services/patients.py) |
+| Recording in the browser with the device camera, next to file upload | [`frontend/src/components/CameraRecorder.tsx`](frontend/src/components/CameraRecorder.tsx) |
+| PT portal: a therapist sees the patients linked with their code, reads their sessions and sets their targets | [`backend/app/api/therapist.py`](backend/app/api/therapist.py), [`frontend/src/pages/pt/`](frontend/src/pages/pt) |
+
+With accounts, every API call except the health checks and `/api/v1/auth/*` needs a
+signed-in session. From a script, sign in once and keep the cookie:
+
+```bash
+curl -s -c cookies.txt -H 'Content-Type: application/json' \
+     -d '{"username": "<username>", "password": "<password>"}' http://localhost:8000/api/v1/auth/login
+curl -s -b cookies.txt http://localhost:8000/api/v1/patients/me
+```
+
 ## Milestone 3 deliverables
 
 | Requirement | Where |
@@ -206,8 +367,10 @@ deployed API below.
 ### 4. Access the API
 
 Base URL: the deployed app's URL, with every call under `/api/v1` and the access code in
-an `X-Access-Code` header (without it the API answers 401). Every request acts as the
-demo patient.
+an `X-Access-Code` header (without it the API answers 401). In the Milestone 3
+deployment every request acts as the demo patient; after a redeploy from this branch
+the calls below also need a signed-in session
+([above](#application-features-added-after-milestone-3)).
 
 | Method and path | What it does |
 |---|---|
@@ -373,37 +536,42 @@ WSL. On plain Windows PowerShell it is **not** — either run the commands from 
 WSL terminal (recommended), or copy the equivalent `docker compose` command
 shown next to each `make` target below.
 
-### 1. Clone and configure
+### 1. Clone
 
 ```bash
-git clone https://github.com/farita1699/ArcTrac.git
-cd ArcTrac
-cp .env.example .env        # PowerShell: Copy-Item .env.example .env
+git clone https://github.com/farita1699/AC215_ArcTrac.git
+cd AC215_ArcTrac
 ```
 
-`.env` is git-ignored and holds your local settings. The defaults in
-`.env.example` are all you need for local development — no API keys are
-required at this milestone. **Never commit `.env`.**
+That is all the stack needs: every setting has a default in `docker-compose.yml`, and
+no API key is required.
+
+Optional: to change a setting, copy the example file and edit it
+(`cp .env.example .env`; PowerShell: `Copy-Item .env.example .env`). `.env` is
+git-ignored. **Never commit it.** For example, to get the two demo sign-ins (step 3),
+choose a password of at least 8 characters and put it in `.env` as
+`ARCTRAC_DEMO_PASSWORD` before starting the stack. Without it you create your own
+account on the sign-in page.
 
 ### 2. Build and start the stack
 
 ```bash
-make up                     # = docker compose up --build -d
+make up                     # = docker compose up --build -d --wait
 ```
 
 The first run downloads base images and builds four containers; expect
-**3–6 minutes**. Later runs take seconds. Wait until `docker compose ps` shows
-every service as `running` (the `db` service should be `healthy`).
+**3–6 minutes**. Later runs take seconds. The command returns when every service
+passes its health check (`docker compose ps` then shows each one as `healthy`).
 
-### 3. Load demo data
+### 3. Demo data
 
-Run this once, after the stack is up:
+Nothing to run: the backend runs the seed each time it starts (set
+`ARCTRAC_SEED_ON_START=false` in `.env` to turn that off; `make seed` runs it by hand).
 
-```bash
-make seed                   # = docker compose exec backend uv run --no-sync python -m app.seed
-```
-
-`seed` creates the demo patient and exercise plan (idempotent).
+The seed creates the demo patient and exercise plan (idempotent). With
+`ARCTRAC_DEMO_PASSWORD` set it also creates two sign-ins with that password: `demo`
+(the demo patient) and `demo-pt` (a physical therapist the demo patient is linked to).
+A password set later is applied on the next start; an existing one is never changed.
 
 The literature knowledge base needs no command: on every start the agent
 **syncs** `literature_chunks` with `data/literature/` in the background (see
@@ -415,18 +583,23 @@ your last sync, usually nothing.
 
 | Service | URL | Expected |
 |---|---|---|
-| Frontend | http://localhost:3000 | Dashboard greets you with "Hi, Demo Patient" |
+| Frontend | http://localhost:3000 | The sign-in page. Sign in as `demo` (or create an account) and the dashboard greets you by name |
 | Backend API docs | http://localhost:8000/docs | Swagger UI loads; `/api/v1/health` returns `{"status":"ok", ...}` |
 | CV pipeline | http://localhost:8001/health | `{"status":"ok","service":"cv-pipeline", ...}` |
 | Agent | http://localhost:8002/health | `{"status":"ok","service":"agent", ...}` |
 | Postgres | `localhost:5432` | user/password/db: `arctrac` / `arctrac` / `arctrac` |
 
-Then try the full flow: open the frontend → **Record** → pick flexion,
+Then try the full flow: sign in → **Record** → pick flexion,
 abduction or scaption → upload a short video of yourself doing a few reps
-(whole upper body in frame) → watch the session go
+(whole upper body in frame), or record one with the camera → watch the session go
 `queued → processing → complete` and the recommendation appear. A video with
 no person in it, or a very short one, goes to `needs_retake` with the reason.
 Add a health check-in with pain ≥ 7 first to see the escalation path.
+
+A new patient account starts with no exercise targets, and a recording needs them:
+add them under **Profile**, or link a therapist with their code and let the therapist
+set them (sign in as `demo-pt` to see the PT portal). The demo patient already has
+targets for all four exercises.
 
 ### CV pipeline (pose estimation)
 
@@ -685,7 +858,7 @@ trend contradiction, no new load. Reports and every answer:
 | `make up` | Build (if needed) and start everything in the background |
 | `make logs` | Tail logs from all containers (`Ctrl+C` to stop tailing; containers keep running) |
 | `make down` | Stop the stack. Data in Postgres is kept. |
-| `make clean` | Stop the stack **and delete the database volume** — full reset. Re-run `make seed` afterwards; the agent re-embeds the literature on its next start. |
+| `make clean` | Stop the stack **and delete the database volume** — full reset. The next start seeds the demo patient again and the agent re-embeds the literature. |
 | `make sync-literature` | Sync the literature knowledge base now (`ARGS=--dry-run` / `--force`); also runs on agent start |
 | `make eval` | Score retrieval on the labelled questions |
 | `make eval-feedback` | Score the agent's answers against the pose input on labelled cases (`RUNS=3`) |
@@ -693,8 +866,10 @@ trend contradiction, no new load. Reports and every answer:
 | `make eval-rehab24` | Score the same eight models through the CV pipeline on REHAB24-6 arm abduction: peak angle and reps against the skeleton, movement checks against the physiotherapist's labels (`dvc repro --pull`; needs `make data-pull`) |
 | `make finetune-yolo-smoke` | Check the Vertex AI training image, GPU, W&B key and output path on random images (a few minutes, no UCO data) |
 | `make finetune-yolo` | Fine-tune YOLO26n-pose on UCO in a Vertex AI GPU job, tracked in W&B, and record the run with DVC ([Training](#1-reproduce-the-training-run-wb--vertex-ai)) |
-| `make test` | Backend, agent and gateway tests (no Docker or GCP needed; requires `uv`) |
-| `make lint` | Ruff (backend) + oxlint (frontend) |
+| `make test` | Unit and integration tests of the backend, agent, gateway, CV code and frontend (no Docker or GCP needed; requires `uv` and Node) |
+| `make coverage` | The same tests with coverage tables; fails below each project's floor |
+| `make e2e` | End-to-end browser tests (Playwright) against the running stack; run `make up` first |
+| `make lint` | Ruff on the four Python services, oxlint and the type-check on the frontend |
 
 After pulling changes that touch a `Dockerfile`, `pyproject.toml`, `uv.lock` or
 `package.json`, run `make up` again — it rebuilds only what changed.

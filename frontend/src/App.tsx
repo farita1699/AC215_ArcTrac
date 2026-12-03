@@ -1,51 +1,141 @@
-import { NavLink, Route, Routes } from 'react-router-dom'
-import Dashboard from './pages/Dashboard'
-import Record from './pages/Record'
-import Sessions from './pages/Sessions'
-import SessionDetail from './pages/SessionDetail'
-import Health from './pages/Health'
+import { Suspense, lazy, type ReactNode } from 'react'
+import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth/context'
+import Layout, { type NavGroup } from './components/Layout'
+import { Button, Loading } from './components/ui'
+import Login from './pages/Login'
+import Register from './pages/Register'
 
-const nav = [
-  { to: '/', label: 'Dashboard' },
-  { to: '/record', label: 'Record' },
-  { to: '/sessions', label: 'Sessions' },
-  { to: '/health', label: 'Health' },
+// Signed-in pages load on demand, so the sign-in page stays small (no charts).
+const Chat = lazy(() => import('./pages/Chat'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Guide = lazy(() => import('./pages/Guide'))
+const Handbook = lazy(() => import('./pages/Handbook'))
+const Health = lazy(() => import('./pages/Health'))
+const News = lazy(() => import('./pages/News'))
+const PatientDetail = lazy(() => import('./pages/pt/PatientDetail'))
+const PatientSession = lazy(() => import('./pages/pt/PatientSession'))
+const Patients = lazy(() => import('./pages/pt/Patients'))
+const Profile = lazy(() => import('./pages/Profile'))
+const Record = lazy(() => import('./pages/Record'))
+const SessionDetail = lazy(() => import('./pages/SessionDetail'))
+const Sessions = lazy(() => import('./pages/Sessions'))
+
+const PATIENT_NAV: NavGroup[] = [
+  {
+    items: [
+      { to: '/', label: 'Dashboard', icon: 'home', end: true },
+      { to: '/record', label: 'Record an exercise', icon: 'record' },
+      { to: '/sessions', label: 'Sessions', icon: 'sessions' },
+      { to: '/health', label: 'Health check-in', icon: 'health' },
+    ],
+  },
+  {
+    title: 'Learn',
+    items: [
+      { to: '/chat', label: 'Ask the assistant', icon: 'chat' },
+      { to: '/guide', label: 'Exercise guide', icon: 'guide' },
+      { to: '/news', label: 'Recovery technology', icon: 'news' },
+      { to: '/handbook', label: 'Official handbooks', icon: 'handbook' },
+    ],
+  },
+  { title: 'Account', items: [{ to: '/profile', label: 'Profile and targets', icon: 'profile' }] },
 ]
 
-export default function App() {
+const THERAPIST_NAV: NavGroup[] = [
+  { items: [{ to: '/pt', label: 'Patients', icon: 'patients' }] },
+  {
+    title: 'Reference',
+    items: [
+      { to: '/guide', label: 'Exercise guide', icon: 'guide' },
+      { to: '/news', label: 'Recovery technology', icon: 'news' },
+      { to: '/handbook', label: 'Official handbooks', icon: 'handbook' },
+    ],
+  },
+  { title: 'Account', items: [{ to: '/profile', label: 'Profile', icon: 'profile' }] },
+]
+
+function Centered({ children }: { children: ReactNode }) {
+  return <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-4 text-center">{children}</div>
+}
+
+function NotFound({ home }: { home: string }) {
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="border-b border-neutral-200 bg-white">
-        <div className="mx-auto max-w-4xl px-4 py-3 flex items-center gap-6">
-          <span className="font-semibold tracking-tight text-lg">ArcTrac</span>
-          <nav className="flex gap-4 text-sm">
-            {nav.map((n) => (
-              <NavLink
-                key={n.to}
-                to={n.to}
-                end={n.to === '/'}
-                className={({ isActive }) =>
-                  isActive ? 'font-medium text-[var(--series-1)]' : 'text-neutral-600 hover:text-black'
-                }
-              >
-                {n.label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-4xl px-4 py-6 flex-1">
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/record" element={<Record />} />
-          <Route path="/sessions" element={<Sessions />} />
-          <Route path="/sessions/:id" element={<SessionDetail />} />
-          <Route path="/health" element={<Health />} />
-        </Routes>
-      </main>
-      <footer className="text-xs text-neutral-500 text-center py-4">
-        ArcTrac is a research prototype and not a substitute for clinical advice.
-      </footer>
+    <div className="space-y-2">
+      <h1 className="text-[2rem] font-semibold">Page not found</h1>
+      <p className="text-sm text-neutral-600">
+        There is nothing at this address. <Link to={home} className="text-brand-strong">Back to the start page</Link>
+      </p>
     </div>
+  )
+}
+
+export default function App() {
+  const { account, loading, error, retry } = useAuth()
+
+  if (loading) return <Centered><p className="text-sm text-neutral-500">Loading ArcTrac…</p></Centered>
+  if (error) {
+    return (
+      <Centered>
+        <h1 className="text-lg font-semibold">ArcTrac is not reachable</h1>
+        <p className="max-w-sm text-sm text-neutral-600">{error.message}</p>
+        <Button onClick={retry}>Try again</Button>
+      </Centered>
+    )
+  }
+
+  if (!account) {
+    return (
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      </Routes>
+    )
+  }
+
+  if (account.role === 'therapist') {
+    return (
+      <Layout nav={THERAPIST_NAV} home="/pt">
+        <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="/pt" element={<Patients />} />
+          <Route path="/pt/patients/:id" element={<PatientDetail />} />
+          <Route path="/pt/patients/:id/sessions/:sid" element={<PatientSession />} />
+          <Route path="/guide" element={<Guide />} />
+          <Route path="/news" element={<News />} />
+          <Route path="/handbook" element={<Handbook />} />
+          <Route path="/profile" element={<Profile />} />
+          {['/', '/login', '/register'].map((p) => (
+            <Route key={p} path={p} element={<Navigate to="/pt" replace />} />
+          ))}
+          <Route path="*" element={<NotFound home="/pt" />} />
+        </Routes>
+        </Suspense>
+      </Layout>
+    )
+  }
+
+  return (
+    <Layout nav={PATIENT_NAV} home="/">
+      <Suspense fallback={<Loading />}>
+      <Routes>
+        <Route path="/" element={<Dashboard />} />
+        <Route path="/record" element={<Record />} />
+        <Route path="/sessions" element={<Sessions />} />
+        <Route path="/sessions/:id" element={<SessionDetail />} />
+        <Route path="/health" element={<Health />} />
+        <Route path="/chat" element={<Chat />} />
+        <Route path="/guide" element={<Guide />} />
+        <Route path="/news" element={<News />} />
+        <Route path="/handbook" element={<Handbook />} />
+        <Route path="/profile" element={<Profile />} />
+        {['/login', '/register'].map((p) => (
+          <Route key={p} path={p} element={<Navigate to="/" replace />} />
+        ))}
+        <Route path="*" element={<NotFound home="/" />} />
+      </Routes>
+      </Suspense>
+    </Layout>
   )
 }

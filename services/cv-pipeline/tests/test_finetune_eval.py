@@ -431,7 +431,7 @@ def test_log_wandb_gives_the_finetuned_model_its_own_namespaced_run(monkeypatch)
     assert tuned.logged["unseen/base/pck_0_2"] == 0.5
     assert tuned.logged["unseen/finetuned/pck_0_2"] == 0.7
     assert all(k.startswith(("unseen/", "test_set/")) for k in tuned.logged)
-    assert set(k for k in tuned.logged if "/" in k and k.count("/") == 1) == {
+    assert {k for k in tuned.logged if "/" in k and k.count("/") == 1} == {
         "unseen/aggregate", "unseen/per_clip", "test_set/pck_0_2"}  # empty tables are not logged
     # The same test_set/ keys in every run, so one W&B chart compares all models on them.
     assert (base.logged["test_set/pck_0_2"], tuned.logged["test_set/pck_0_2"]) == (0.5, 0.7)

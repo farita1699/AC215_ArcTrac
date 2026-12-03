@@ -1,4 +1,4 @@
-.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv eval-rehab24 finetune-yolo finetune-yolo-smoke test lint dev-backend dev-frontend dev-cv dev-agent clean
+.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv eval-rehab24 finetune-yolo finetune-yolo-smoke test coverage e2e lint dev-backend dev-frontend dev-cv dev-agent clean
 
 DVC = uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc
 .PHONY: data-version data-check data-status data-add data-push data-pull
@@ -23,8 +23,8 @@ data-pull:  ## datasets and model files (the .dvc pointers); pipeline outputs co
 	$(DVC) pull -R data/raw models
 
 # ---- one-command run ----------------------------------------------------------
-up:            ## build + start the whole stack
-	docker compose up --build -d
+up:            ## build + start the whole stack; returns once every service passes its health check
+	docker compose up --build -d --wait
 	@echo "frontend: http://localhost:3000   api docs: http://localhost:8000/docs"
 
 down:
@@ -33,7 +33,7 @@ down:
 logs:
 	docker compose logs -f --tail=100
 
-seed:          ## create the demo patient + plan (idempotent)
+seed:          ## create the demo patient + plan, and the demo sign-ins if ARCTRAC_DEMO_PASSWORD is set (idempotent; the backend also runs it on start)
 	docker compose exec backend uv run --no-sync python -m app.seed
 
 sync-literature:  ## make the chunk table match data/literature (ARGS=--dry-run / --force)
@@ -87,15 +87,34 @@ finetune-yolo-smoke: ## check the Vertex AI image, GPU, W&B key and outputs on r
 	uv run --locked --project services/cv-pipeline --extra eval python services/cv-pipeline/eval/vertex_finetune.py --smoke
 
 # ---- tests --------------------------------------------------------------------
-test:          ## backend + agent + gateway tests (no docker or GCP needed)
-	cd backend && uv run pytest -q
+# The same commands .github/workflows/ci.yml runs on every commit.
+# The CV lock file has no pytest-cov or ruff, so they are added for the run; its eval
+# extra brings what the evaluation code's tests import (PyTorch, ultralytics, W&B).
+CV_RUN = uv run --locked --extra dev --extra eval --with pytest-cov --with ruff
+
+test:          ## unit and integration tests of every service and the frontend (no docker or GCP needed)
+	cd backend && uv run --extra dev pytest -q
 	cd services/agent && uv run --extra dev pytest -q
 	cd frontend/gateway && uv run pytest -q
+	cd services/cv-pipeline && $(CV_RUN) pytest -q
+	cd frontend && npm test
 
-lint:
-	cd backend && uv run ruff check app tests
+coverage:      ## the same tests with coverage; each fails below the floor in its pyproject.toml / vitest.config.ts
+	cd backend && uv run --extra dev pytest -q --cov
+	cd services/agent && uv run --extra dev pytest -q --cov
+	cd frontend/gateway && uv run pytest -q --cov
+	cd services/cv-pipeline && $(CV_RUN) pytest -q --cov
+	cd frontend && npm run coverage
+
+e2e:           ## browser tests (Playwright) against the running stack: run make up first
+	cd e2e && npm ci && npx playwright install chromium && npx playwright test
+
+lint:          ## ruff on the four Python services, oxlint and the type-check on the frontend
+	cd backend && uv run --extra dev ruff check app tests
+	cd services/agent && uv run --extra dev ruff check .
 	cd frontend/gateway && uv run ruff check .
-	cd frontend && npm run lint
+	cd services/cv-pipeline && $(CV_RUN) ruff check .
+	cd frontend && npm run lint && npx tsc -b
 
 # ---- local dev (hot reload; run db via docker) --------------------------------
 dev-db:

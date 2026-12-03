@@ -69,7 +69,7 @@ which adds some seconds (cv loads MediaPipe).
 ## First deployment
 
 ```bash
-bash deploy/setup.sh    # APIs, bucket, Cloud SQL (~10 min), database user + secret; idempotent
+bash deploy/setup.sh    # APIs, Artifact Registry repository, bucket, Cloud SQL (~10 min), database user + secret; idempotent
 # create the access code (below), get the two owner grants, then:
 bash deploy/deploy.sh   # Cloud Build -> 4 images, deploy 4 services, run the 2 jobs
 ```
@@ -103,6 +103,31 @@ URL.
   `Authorization` header with its own ID token for the backend.
 - Locally (`docker compose`), the gate is off unless `ARCTRAC_ACCESS_CODE` is set in `.env`.
 
+## Accounts and the demo sign-ins
+
+Behind the access code, everyone signs in with their own account, created on the
+sign-in page as a patient or a physical therapist. Passwords are stored as scrypt hashes
+in Cloud SQL. A sign-in is an HttpOnly cookie (`arctrac_session`); the gateway passes on
+that one cookie and nothing else. `ARCTRAC_REGISTRATION_OPEN=false` on the backend
+closes sign-up.
+
+The seed job always creates the demo patient. To also get the sign-ins `demo` (that
+patient) and `demo-pt` (a therapist linked to it), keep a password of at least 8
+characters in Secret Manager and name the secret when deploying:
+
+```bash
+printf '%s' '<password>' | gcloud secrets create arctrac-demo-password --project arctrac-team \
+    --replication-policy user-managed --locations us-central1 --data-file -
+DEMO_SECRET=arctrac-demo-password bash deploy/deploy.sh
+```
+
+Without `DEMO_SECRET` no demo sign-in exists. An existing password is never changed by
+the seed.
+
+The "Recovery technology" page reads recent articles from Europe PMC
+(`www.ebi.ac.uk`); the backend fetches them at most once a day and keeps them in the
+database. `ARCTRAC_NEWS_ENABLED=false` on the backend stops those calls.
+
 ## Redeploying
 
 `bash deploy/deploy.sh` again: it builds the images at the current commit (tag = short
@@ -126,16 +151,20 @@ off, for its public IPv4 address, which costs about as much as the tiny instance
 
 Base URL: the frontend's Cloud Run URL (`gcloud run services describe arctrac-frontend
 --region us-central1 --format 'value(status.url)'`), with every API call under `/api/v1`
-and the access code in an `X-Access-Code` header. Every request acts as the demo patient
-(user accounts are not built yet).
+and the access code in an `X-Access-Code` header. Apart from the health checks and
+`/api/v1/auth/*`, a call also needs a signed-in session: sign in once and send the cookie
+back (`-c` and `-b` in the example). The table lists the patient's calls from Milestone 3;
+the routes added since (chat, guide, news, handbooks, adherence, the therapist's
+`/api/v1/therapist/...`) are in the Swagger page.
 
 | Method and path | What it does |
 |---|---|
 | `GET /gateway/health` | no code needed: the gateway is up (`{"gateway": "ok"}`); it does not touch the backend, so the uptime check lets the backend scale to zero. `?deep=1` also checks the backend (`{"status": "ok", "gateway": "ok"}`, else 503). Not `/healthz`: Cloud Run reserves paths ending in "z" |
 | `GET /api/v1/health` | the backend's liveness: `{"status": "ok", "service": "backend"}` |
-| `GET /api/v1/patients/me` | the demo patient |
+| `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me` | sign in with JSON `username` and `password` (sets the cookie); sign out; the signed-in account |
+| `GET /api/v1/patients/me` | the signed-in patient |
 | `GET /api/v1/patients/me/plan` | the prescribed exercises and target angles |
-| `POST /api/v1/sessions` | multipart `exercise` (`flexion`, `abduction`, `scaption`, `external_rotation`) + `video`; answers 202 with the session, analysis runs in the background |
+| `POST /api/v1/sessions` | multipart `exercise` (`flexion`, `abduction`, `scaption`; `external_rotation` is accepted but not measured yet and comes back as `needs_retake`) + `video`; answers 202 with the session, analysis runs in the background |
 | `GET /api/v1/sessions/{id}` | one session: status (`queued`, `processing`, then `complete`, `needs_retake` or `failed`), CV metrics, movement checks, recovery score, the agent's recommendation with citations |
 | `GET /api/v1/sessions` | the patient's sessions |
 | `DELETE /api/v1/sessions/{id}` | delete a session |
@@ -152,9 +181,11 @@ CODE='<access code>'
 curl -s $APP/gateway/health                 # gateway only
 curl -s "$APP/gateway/health?deep=1"        # and the backend (wakes it up)
 curl -s -H "X-Access-Code: $CODE" $APP/api/v1/health
-curl -s -H "X-Access-Code: $CODE" -F exercise=flexion \
-     -F video=@data/self_data/flexion_170_1.mp4 $APP/api/v1/sessions
-curl -s -H "X-Access-Code: $CODE" $APP/api/v1/sessions/<id>   # until "status" is no longer queued/processing
+curl -s -c cookies.txt -H "X-Access-Code: $CODE" -H 'Content-Type: application/json' \
+     -d '{"username": "<username>", "password": "<password>"}' $APP/api/v1/auth/login
+curl -s -b cookies.txt -H "X-Access-Code: $CODE" -F exercise=flexion \
+     -F video=@<your video>.mp4 $APP/api/v1/sessions
+curl -s -b cookies.txt -H "X-Access-Code: $CODE" $APP/api/v1/sessions/<id>   # until "status" is no longer queued/processing
 ```
 
 The FastAPI schema of the same API is at `http://localhost:8000/docs` when the stack runs
@@ -177,7 +208,7 @@ log entry per request (method, URL, status, latency, size). What each service lo
 | Service | Log lines |
 |---|---|
 | frontend | uvicorn's access log: every request with its status, including 401s for a missing or wrong code |
-| backend | each session's pipeline steps and failures (`app.services.pipeline`), SMTP errors |
+| backend | a session whose analysis failed, with the traceback (`app.services.pipeline`), SMTP errors |
 | cv | one line per analysis: file, exercise, seconds, side, camera view, peak, reps, quality, issues, flagged movement checks |
 | agent | retrieval, Gemini calls and their retries, verifier corrections, template fallbacks, `service_issues` (Vertex unavailable) |
 | jobs | the literature sync's plan and report; the seed |
@@ -202,8 +233,9 @@ Where to look:
 
 ## Known limits
 
-- One shared access code, no user accounts: everyone with the code acts as the demo
-  patient. Do not upload real patient videos.
+- Accounts are for a class demo: no e-mail verification, no password reset and no limit
+  on sign-in attempts, with the shared access code in front of everything. Do not upload
+  real patient videos.
 - Requests over 32 MiB are rejected by Cloud Run (see API).
 - "Send report to my PT" answers 503 until an SMTP server is configured (set the
   backend's `ARCTRAC_SMTP_*` variables; keep the password in Secret Manager). The local

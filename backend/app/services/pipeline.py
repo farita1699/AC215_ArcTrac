@@ -2,9 +2,8 @@
 
     upload -> CV analyze -> quality gate -> recovery score -> agent -> store
 
-At Milestone 2 this runs in a FastAPI BackgroundTask (in-process, fire-and-
-forget). The function signature takes only a session id so it can be moved to a
-Celery/Cloud Tasks worker later without changing the API layer."""
+It runs in a FastAPI BackgroundTask (in-process, no retry). The function takes
+only a session id, so it can move to a task queue without changing the API layer."""
 
 import logging
 from datetime import UTC, datetime

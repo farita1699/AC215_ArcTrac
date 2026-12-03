@@ -15,15 +15,16 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
 
 from app.api.deps import current_patient
 from app.core.config import settings
 from app.core.db import get_db
-from app.models import Patient, Session, SessionMetrics, SessionStatus
-from app.schemas import Exercise, ProgressOut, ProgressPoint, SessionOut, SessionSummary
+from app.models import ExercisePlan, Patient, Session, SessionStatus
+from app.schemas import Exercise, ProgressOut, SessionOut, SessionSummary
 from app.services import mailer
+from app.services import patients as svc
 from app.services.pipeline import process_session
 from app.services.video_meta import resolve_recorded_at
 
@@ -45,6 +46,13 @@ async def create_session(
     until status is `complete`, `needs_retake`, or `failed`."""
     if exercise not in VALID_EXERCISES:
         raise HTTPException(400, f"exercise must be one of {sorted(VALID_EXERCISES)}")
+    # The score and the safety limit both come from the prescribed targets, so a
+    # recording of an exercise without targets cannot be judged.
+    has_plan = db.scalar(select(ExercisePlan.id).where(ExercisePlan.patient_id == patient.id,
+                                                       ExercisePlan.exercise == exercise))
+    if not has_plan:
+        raise HTTPException(409, "No targets are set for this exercise yet. Add the targets "
+                                 "your PT gave you on the Profile page, or link your therapist.")
 
     video_dir = Path(settings.video_dir) / str(patient.id)
     video_dir.mkdir(parents=True, exist_ok=True)
@@ -72,24 +80,7 @@ async def create_session(
 
 @router.get("/sessions", response_model=list[SessionSummary])
 def list_sessions(patient: Patient = Depends(current_patient), db: DBSession = Depends(get_db)):
-    rows = db.execute(
-        select(Session, SessionMetrics)
-        .outerjoin(SessionMetrics, SessionMetrics.session_id == Session.id)
-        .where(Session.patient_id == patient.id)
-        .order_by(func.coalesce(Session.recorded_at, Session.created_at).desc())
-    ).all()
-    return [
-        SessionSummary(
-            id=s.id,
-            exercise=s.exercise,
-            status=s.status.value,
-            created_at=s.created_at,
-            recorded_at=s.recorded_at,
-            recorded_at_source=s.recorded_at_source,
-            recovery_score=m.recovery_score if m else None,
-        )
-        for s, m in rows
-    ]
+    return svc.session_summaries(db, patient.id)
 
 
 @router.get("/sessions/{session_id}", response_model=SessionOut)
@@ -171,24 +162,4 @@ def progress(
     patient: Patient = Depends(current_patient),
     db: DBSession = Depends(get_db),
 ):
-    q = (
-        select(Session, SessionMetrics)
-        .join(SessionMetrics, SessionMetrics.session_id == Session.id)
-        .where(Session.patient_id == patient.id, SessionMetrics.quality_passed.is_(True))
-        .order_by(func.coalesce(Session.recorded_at, Session.created_at))
-    )
-    if exercise:
-        q = q.where(Session.exercise == exercise)
-    rows = db.execute(q).all()
-    return ProgressOut(
-        points=[
-            ProgressPoint(
-                session_id=s.id,
-                exercise=s.exercise,
-                recorded_at=s.recorded_at or s.created_at,
-                peak_angle_deg=m.peak_angle_deg,
-                recovery_score=m.recovery_score,
-            )
-            for s, m in rows
-        ]
-    )
+    return ProgressOut(points=svc.progress_points(db, patient.id, exercise))

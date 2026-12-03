@@ -16,6 +16,8 @@ from mediapipe.tasks.python import BaseOptions, vision
 MODEL_PATH = os.getenv("ARCTRAC_POSE_MODEL", "/models/pose_landmarker_full.task")
 TARGET_FPS = 15.0
 MAX_SECONDS = 180  # longer uploads are cut here
+DEFAULT_FPS = 30.0
+PLAUSIBLE_FPS = (5.0, 120.0)
 
 
 @dataclass
@@ -37,6 +39,15 @@ class VideoPose:
         return self.frames[-1].t_ms / 1000 if self.frames else 0.0
 
 
+def frame_rate(reported: float) -> float:
+    """The frame rate to trust for a video. Recordings made in the browser (WebM
+    from MediaRecorder) often carry none, and OpenCV then reports 0, NaN or the
+    container's time base (1000). Outside what a camera records, assume 30: the
+    sampling step and every timestamp are derived from this number."""
+    low, high = PLAUSIBLE_FPS
+    return reported if low <= reported <= high else DEFAULT_FPS  # NaN fails both comparisons
+
+
 def model_name(path: str = MODEL_PATH) -> str:
     return Path(path).stem  # e.g. "pose_landmarker_full"
 
@@ -45,7 +56,7 @@ def extract(video_path: Path, model_path: str = MODEL_PATH, target_fps: float = 
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise ValueError("could not open the video file")
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    fps = frame_rate(cap.get(cv2.CAP_PROP_FPS))
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     step = max(1, round(fps / target_fps))

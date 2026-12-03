@@ -1,19 +1,132 @@
+@import "@fontsource-variable/stix-two-text";
+@import "@fontsource-variable/stix-two-text/wght-italic.css";
+@import "@fontsource-variable/figtree";
 @import "tailwindcss";
 
+/* The look in one place: typefaces, colours, shadows. Tailwind turns these into
+   utilities (font-ui, bg-navy, text-teal-strong, border-line, shadow-card ...). */
+@theme {
+  /* Reading face: STIX Two Text, a Times-style serif made for scientific
+     publishing, with Times New Roman behind it. Used for headings, text and numbers. */
+  --font-sans: "STIX Two Text Variable", "Times New Roman", Times, serif;
+  --font-serif: "STIX Two Text Variable", "Times New Roman", Times, serif;
+  /* Controls face: small things that are clicked or typed in (buttons, fields,
+     badges, chart axes) stay in a plain sans so they read at small sizes. */
+  --font-ui: "Figtree Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Blue, from the logo: links, primary actions, the measured angle. */
+  --color-brand: #2671cf;
+  --color-brand-strong: #1e5fb3;
+  --color-brand-soft: #eaf2fc;
+
+  /* Navy: the frame of the app (sidebar, sign-in panel). */
+  --color-navy: #0f2a4a;
+  --color-navy-soft: #1b3d68;
+  --color-navy-line: #2a4a74;
+
+  /* Teal: things going well (goal met, stage done) and the artwork's second colour. */
+  --color-teal: #0c7d72;
+  --color-teal-strong: #095f57;
+  --color-teal-soft: #e3f3f0;
+
+  /* Sand: a warm paper tint for panels that carry reading material. */
+  --color-sand: #f8f2e6;
+  --color-sand-line: #eadfc8;
+  --color-sand-strong: #7a5a1e;
+
+  /* Surfaces and text. */
+  --color-page: #f4f6f9;
+  --color-line: #e2e7ee;
+  --color-ink: #131a26;
+
+  /* Greys with a little of the navy in them, so text, borders and the blues sit
+     together. Replaces Tailwind's neutral scale everywhere it is used. */
+  --color-neutral-50: #f8fafc;
+  --color-neutral-100: #f0f3f7;
+  --color-neutral-200: #e2e7ee;
+  --color-neutral-300: #cbd3de;
+  --color-neutral-400: #97a2b3;
+  --color-neutral-500: #647082;
+  --color-neutral-600: #4b5768;
+  --color-neutral-700: #374151;
+  --color-neutral-800: #232c3a;
+  --color-neutral-900: #151c28;
+  --color-neutral-950: #0b111b;
+
+  --shadow-card: 0 1px 2px rgb(15 42 74 / 0.05), 0 6px 18px rgb(15 42 74 / 0.05);
+  --shadow-raised: 0 2px 6px rgb(15 42 74 / 0.08), 0 16px 40px rgb(15 42 74 / 0.12);
+}
+
 :root {
-  --surface: #fcfcfb;
-  --surface-2: #f3f2ef;
-  --text-primary: #0b0b0b;
-  --text-secondary: #52514e;
+  --surface: #f4f6f9;
+  --text-primary: #131a26;
+  --text-secondary: #4b5768;
+  /* Charts */
   --series-1: #2a78d6;
+  --chart-grid: #e2e7ee;
+  --chart-ink: #4b5768;
   --good: #0ca30c;
   --warning: #eda100;
   --critical: #e34948;
+}
+
+/* A serif reads smaller than a sans at the same size, so everything is one step up. */
+html {
+  font-size: 106.25%;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   background: var(--surface);
   color: var(--text-primary);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
+  font-variant-numeric: lining-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Controls and chart labels use the controls face (in the base layer, so a
+   font-serif class on one of them still wins). */
+@layer base {
+  button,
+  input,
+  select,
+  textarea,
+  .recharts-wrapper {
+    font-family: var(--font-ui);
+  }
+}
+
+/* One visible focus style for keyboard users, on every control. */
+:focus-visible {
+  outline: 2px solid var(--series-1);
+  outline-offset: 2px;
+}
+
+/* Text fields and selects show focus as a blue border with a soft ring instead. */
+input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"]),
+select,
+textarea {
+  transition: border-color 120ms, box-shadow 120ms;
+}
+input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"]):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px rgb(42 120 214 / 0.16);
+  outline: none;
+}
+input[type="range"],
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--color-brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

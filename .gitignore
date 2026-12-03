@@ -7,6 +7,7 @@ venv/
 .ruff_cache/
 .mypy_cache/
 .coverage
+coverage.xml
 htmlcov/
 build/
 *.egg-info/
@@ -16,6 +17,11 @@ build/
 node_modules/
 dist/
 *.log
+
+# test output (frontend unit tests, end-to-end tests)
+frontend/coverage/
+e2e/test-results/
+e2e/playwright-report/
 
 # env / secrets
 .env

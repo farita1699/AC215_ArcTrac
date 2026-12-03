@@ -5,6 +5,7 @@ Contract (mirrors backend/app/schemas.py::AgentRecommendRequest/Response):
     POST /recommend {patient, plan, current, history, health_updates} -> {
         summary, body, citations[], escalate, escalation_reason, model_version
     }
+    POST /chat: the patient's chat assistant, see app/chat.py.
 
 Flow for one request:
     1. Clinical-threshold check (pain >= 7, backend red flags). If hit, withhold
@@ -34,6 +35,7 @@ from typing import Any, Literal
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from app import chat as chat_assistant
 from app import llm, rag, sync
 from app.verify import inline_citations, verify
 
@@ -598,3 +600,9 @@ def health():
 @app.post("/recommend", response_model=RecommendResponse)
 def recommend(req: RecommendRequest):
     return draft(req)
+
+
+@app.post("/chat", response_model=chat_assistant.ChatResponse)
+def chat(req: chat_assistant.ChatRequest):
+    """Answer one question from the patient (app/chat.py)."""
+    return chat_assistant.answer(req)

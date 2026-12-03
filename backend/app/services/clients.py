@@ -13,7 +13,13 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.core.config import settings
-from app.schemas import AgentRecommendRequest, AgentRecommendResponse, CVAnalyzeResponse
+from app.schemas import (
+    AgentChatRequest,
+    AgentChatResponse,
+    AgentRecommendRequest,
+    AgentRecommendResponse,
+    CVAnalyzeResponse,
+)
 
 METADATA_IDENTITY_URL = ("http://metadata.google.internal/computeMetadata/v1/instance/"
                          "service-accounts/default/identity")
@@ -67,3 +73,15 @@ def recommend(payload: AgentRecommendRequest) -> AgentRecommendResponse:
     )
     resp.raise_for_status()
     return AgentRecommendResponse.model_validate(resp.json())
+
+
+def chat(payload: AgentChatRequest) -> AgentChatResponse:
+    url = f"{settings.agent_service_url}/chat"
+    resp = httpx.post(
+        url,
+        json=payload.model_dump(mode="json"),
+        headers=auth_headers(url),
+        timeout=settings.service_timeout_s,
+    )
+    resp.raise_for_status()
+    return AgentChatResponse.model_validate(resp.json())

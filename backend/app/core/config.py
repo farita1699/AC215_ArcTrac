@@ -23,12 +23,27 @@ class Settings(BaseSettings):
     # (app/services/clients.py). Off locally, where docker compose has no such server.
     service_auth: bool = False
 
-    # Where uploaded exercise videos are stored. Local volume for M2; swap for a
-    # GCS bucket path + signed URLs in M4/M5.
+    # Where uploaded exercise videos are stored: a docker volume locally, a Cloud
+    # Storage bucket folder mounted at the same path on Cloud Run.
     video_dir: str = "./data/videos"
 
-    # Auth is stubbed at Milestone 2: every request acts as this patient.
-    demo_patient_id: int = 1
+    # Accounts (api/auth.py). Signing in sets an HttpOnly cookie valid this long.
+    session_days: int = 14
+    # False = no new accounts can be created through the API.
+    registration_open: bool = True
+    # Password for the seeded demo accounts (`demo`, a patient, and `demo-pt`, a
+    # therapist). Empty = the seed creates no demo sign-in. See .env.example.
+    demo_password: str = ""
+    # True = the API runs the seed (app/seed.py) while starting, so the demo patient,
+    # and the demo sign-ins when a password is set, come with the stack. docker
+    # compose turns it on; on Cloud Run the seed is its own job (deploy/deploy.sh).
+    seed_on_start: bool = False
+
+    # Recovery technology news (services/news.py): recent articles from Europe PMC,
+    # refreshed in the background when the stored ones are older than this.
+    news_enabled: bool = True
+    news_refresh_hours: int = 24
+    news_timeout_s: float = 20.0
 
     # Quality gate: CV service returns quality_score in [0, 1].
     quality_threshold: float = 0.6

@@ -4,10 +4,10 @@ Gemini call are monkeypatched."""
 from pathlib import Path
 
 import pytest
-from app.verify import verify
 
 from app import ingest, llm, main, rag, sync
 from app.main import Draft, RecommendRequest
+from app.verify import verify
 
 CHUNK = {
     "id": 7,

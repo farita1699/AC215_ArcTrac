@@ -53,6 +53,11 @@ class FakeUpstream:
             raise httpx.ConnectError("refused", request=request)
         if request.url.path == "/api/v1/health":
             return streamed(200, {"status": "ok", "service": "backend"})
+        if request.url.path == "/api/v1/auth/login":
+            return httpx.Response(200, stream=Chunks(b"{}"), headers=[
+                ("content-type", "application/json"), ("content-length", "2"),
+                ("set-cookie", "arctrac_session=tok-1; HttpOnly; Path=/; SameSite=lax"),
+                ("set-cookie", "other=1; Path=/")])
         if request.method == "POST" and request.url.path == "/api/v1/sessions":
             return streamed(202, {"id": 7, "status": "queued", "bytes": len(body)},
                             headers={"x-backend": "yes"})
@@ -122,6 +127,43 @@ def test_right_code_sets_a_cookie_that_unlocks_everything(static):
     assert client.get("/api/v1/progress").status_code == 200
     forwarded = upstream.backend_calls()[0]
     assert "cookie" not in forwarded.headers  # the gateway's cookie stays here
+
+
+def test_only_the_backends_session_cookie_is_passed_on(static):
+    client, upstream = make(static)
+    client.post("/access", data={"code": CODE})
+    client.cookies.set(gateway.SESSION_COOKIE, "tok-1")
+    client.cookies.set("tracker", "abc")
+    assert client.get("/api/v1/patients/me").status_code == 200
+    assert upstream.backend_calls()[0].headers["cookie"] == "arctrac_session=tok-1"
+
+
+def test_sign_in_cookies_from_the_backend_reach_the_browser(static):
+    client, _ = make(static, code="")
+    r = client.post("/api/v1/auth/login", json={"username": "u", "password": "p"})
+    assert r.headers.get_list("set-cookie") == [
+        "arctrac_session=tok-1; HttpOnly; Path=/; SameSite=lax", "other=1; Path=/"]
+    assert r.headers["content-type"] == "application/json" and r.json() == {}
+
+
+def test_one_browsers_sign_in_is_never_sent_for_another_browser(static):
+    """The gateway serves every browser through one HTTP client. That client must not
+    remember the session cookie the backend sets at sign-in: it would then send it
+    with the next request that has no cookie of its own, signing a stranger in."""
+    upstream = FakeUpstream()
+    application = gateway.create_app(backend_url=BACKEND, access_code="", static_dir=static,
+                                     transport=httpx.MockTransport(upstream))
+    first = TestClient(application, follow_redirects=False)
+    stranger = TestClient(application, follow_redirects=False)
+
+    first.post("/api/v1/auth/login", json={"username": "u", "password": "p"})
+    assert stranger.get("/api/v1/patients/me").status_code == 200
+    assert "cookie" not in upstream.backend_calls()[-1].headers
+
+    # A browser with its own session sends that one and nothing from anyone else.
+    stranger.cookies.set(gateway.SESSION_COOKIE, "tok-2")
+    stranger.get("/api/v1/patients/me")
+    assert upstream.backend_calls()[-1].headers["cookie"] == "arctrac_session=tok-2"
 
 
 def test_cookie_is_secure_behind_https(static):

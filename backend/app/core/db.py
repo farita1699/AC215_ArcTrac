@@ -1,8 +1,8 @@
 """SQLAlchemy engine/session wiring.
 
-Milestone 2 creates tables with `Base.metadata.create_all` on startup, which is
-enough while the schema is churning. Add Alembic migrations before the schema is
-shared with real data (Milestone 3)."""
+Tables are created with `Base.metadata.create_all` on startup. There is no migration
+tool: columns and indexes added since the first release are applied by the idempotent
+`migrate_*` functions below, which are safe to run on every start."""
 
 from collections.abc import Generator
 
@@ -29,6 +29,7 @@ def init_db() -> None:
     Base.metadata.create_all(engine)
     migrate_literature_chunks()
     migrate_session_recorded_at()
+    migrate_accounts()
 
 
 def migrate_literature_chunks() -> None:
@@ -69,6 +70,46 @@ def migrate_session_recorded_at() -> None:
         )
         conn.execute(
             text("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS recorded_at_source VARCHAR(10)")
+        )
+
+
+def migrate_accounts() -> None:
+    """Databases created before accounts existed: add the account, profile and
+    plan-source columns (create_all never alters existing tables; it has already
+    created the new `users` table these columns point at). Also moves the id
+    sequence past the demo patient, which the seed inserts with an explicit id 1:
+    without that, the first registered patient would collide with it. Idempotent."""
+    with engine.begin() as conn:
+        for ddl in (
+            "ALTER TABLE patients ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id)",
+            "ALTER TABLE patients ADD COLUMN IF NOT EXISTS therapist_id INTEGER REFERENCES users(id)",
+            "ALTER TABLE patients ADD COLUMN IF NOT EXISTS surgery_date DATE",
+            "ALTER TABLE patients ADD COLUMN IF NOT EXISTS affected_side VARCHAR(10)",
+            "ALTER TABLE patients ADD COLUMN IF NOT EXISTS weekly_goal INTEGER",
+            "ALTER TABLE exercise_plans ADD COLUMN IF NOT EXISTS source VARCHAR(20)",
+            "CREATE INDEX IF NOT EXISTS ix_patients_therapist_id ON patients (therapist_id)",
+        ):
+            conn.execute(text(ddl))
+        # One account per patient. A new database already has this from create_all
+        # (under the constraint's own name), so only add it where it is missing.
+        unique = conn.execute(
+            text(
+                "SELECT 1 FROM pg_indexes WHERE tablename = 'patients' "
+                "AND indexdef LIKE '%UNIQUE%(user_id)%'"
+            )
+        ).first()
+        if not unique:
+            conn.execute(text("CREATE UNIQUE INDEX uq_patients_user_id ON patients (user_id)"))
+    sync_patient_sequence()
+
+
+def sync_patient_sequence() -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "SELECT setval(pg_get_serial_sequence('patients', 'id'), "
+                "GREATEST((SELECT COALESCE(MAX(id), 0) FROM patients), 1))"
+            )
         )
 
 

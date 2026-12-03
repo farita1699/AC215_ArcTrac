@@ -4,16 +4,20 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import patients, sessions
+from app.api import auth, chat, guide, news, patients, sessions, therapist
 from app.core.config import settings
 from app.core.db import init_db
+from app.seed import seed
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    init_db()
+    if settings.seed_on_start:
+        seed()  # creates the tables first, then the demo data; safe to repeat
+    else:
+        init_db()
     yield
 
 
@@ -33,6 +37,11 @@ def health():
     return {"status": "ok", "service": "backend"}
 
 
+api.include_router(auth.router)
 api.include_router(patients.router)
 api.include_router(sessions.router)
+api.include_router(guide.router)
+api.include_router(chat.router)
+api.include_router(news.router)
+api.include_router(therapist.router)
 app.include_router(api)

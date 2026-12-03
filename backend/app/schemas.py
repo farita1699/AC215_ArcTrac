@@ -1,7 +1,7 @@
 """Pydantic request/response schemas. These are the API contract the frontend
 types (frontend/src/api/types.ts) mirror — keep them in sync."""
 
-from datetime import datetime
+from datetime import date, datetime
 from email.headerregistry import Address
 from typing import Any, Literal
 
@@ -64,6 +64,91 @@ class ExercisePlanOut(ORMModel):
     max_rom_deg: int | None
 
 
+# --- Accounts ----------------------------------------------------------------
+
+Role = Literal["patient", "therapist"]
+Side = Literal["left", "right"]
+
+
+class RegisterIn(BaseModel):
+    username: str = Field(max_length=40)
+    password: str = Field(max_length=128)
+    display_name: str = Field(min_length=1, max_length=120)
+    role: Role = "patient"
+    # Patients only; all optional and editable later on the profile page.
+    surgery_date: date | None = None
+    affected_side: Side | None = None
+    medical_history: str | None = Field(default=None, max_length=2000)
+    therapist_code: str | None = Field(default=None, max_length=12)
+
+
+class LoginIn(BaseModel):
+    username: str = Field(max_length=40)
+    password: str = Field(max_length=128)
+
+
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(max_length=128)
+    new_password: str = Field(max_length=128)
+
+
+class AccountOut(ORMModel):
+    id: int
+    username: str
+    display_name: str
+    role: str
+    link_code: str | None = None  # therapists: the code patients link with
+
+
+# --- Patient profile, plan, therapist link ------------------------------------
+
+
+class PatientProfileOut(PatientOut):
+    """PatientOut plus what only the app shows (PatientOut itself is the agent
+    contract and stays as it is)."""
+
+    surgery_date: date | None = None
+    affected_side: str | None = None
+    weekly_goal: int
+    therapist_name: str | None = None
+
+
+class PatientProfileIn(BaseModel):
+    """Only the fields sent are changed."""
+
+    display_name: str | None = Field(default=None, min_length=1, max_length=120)
+    medical_history: str | None = Field(default=None, max_length=2000)
+    surgery_date: date | None = None
+    affected_side: Side | None = None
+    weekly_goal: int | None = Field(default=None, ge=1, le=7)
+
+
+class TherapistLinkIn(BaseModel):
+    code: str = Field(min_length=4, max_length=12)
+
+
+PlanPhase = Literal["phase_1", "phase_2", "phase_3", "phase_4"]
+
+
+class ExercisePlanIn(BaseModel):
+    phase: PlanPhase
+    target_rom_deg: int = Field(ge=5, le=180)
+    target_reps: int = Field(ge=1, le=30)
+    max_rom_deg: int | None = Field(default=None, ge=5, le=200)
+
+    @field_validator("max_rom_deg")
+    @classmethod
+    def ceiling_not_below_target(cls, value: int | None, info) -> int | None:
+        target = info.data.get("target_rom_deg")
+        if value is not None and target is not None and value < target:
+            raise ValueError("The limit cannot be below the target")
+        return value
+
+
+class PlanOut(ExercisePlanOut):
+    source: str | None = None  # therapist | patient | None (seeded demo data)
+
+
 # --- Sessions ----------------------------------------------------------------
 
 
@@ -116,6 +201,7 @@ class SessionSummary(ORMModel):
     recorded_at: datetime | None = None
     recorded_at_source: str | None = None
     recovery_score: float | None = None
+    escalated: bool = False  # the recommendation told the patient to contact their PT
 
 
 class ProgressPoint(BaseModel):
@@ -133,6 +219,90 @@ class ProgressPoint(BaseModel):
 
 class ProgressOut(BaseModel):
     points: list[ProgressPoint]
+
+
+# --- Guide, roadmap, adherence ------------------------------------------------
+
+
+class AdherenceDay(BaseModel):
+    date: date
+    sessions: int
+
+
+class AdherenceOut(BaseModel):
+    weekly_goal: int  # practice days per week
+    days_this_week: int
+    streak_days: int  # consecutive practice days ending today or yesterday
+    week_start: date
+    days: list[AdherenceDay]  # every day of the last 12 weeks, oldest first
+
+
+# --- Therapist portal ---------------------------------------------------------
+
+
+class TherapistPatientSummary(BaseModel):
+    id: int
+    display_name: str
+    surgery_date: date | None
+    affected_side: str | None
+    last_session_at: datetime | None
+    latest_score: float | None
+    sessions_7d: int
+    open_flags: int  # recommendations in the last 14 days that said "contact your PT"
+    latest_pain: int | None
+    latest_pain_at: datetime | None
+
+
+class TherapistPatientDetail(BaseModel):
+    patient: PatientProfileOut
+    plan: list[PlanOut]
+    health_updates: list[HealthUpdateOut]
+    sessions: list[SessionSummary]
+    adherence: AdherenceOut
+
+
+# --- Chat ---------------------------------------------------------------------
+
+
+class ChatMessageIn(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class ChatMessageOut(ORMModel):
+    id: int
+    role: str
+    content: str
+    citations: list[dict[str, Any]]
+    escalate: bool
+    created_at: datetime
+    meta: dict[str, Any] = Field(default_factory=dict)
+
+
+class ChatReplyOut(BaseModel):
+    user: ChatMessageOut
+    assistant: ChatMessageOut
+
+
+# --- News ---------------------------------------------------------------------
+
+
+class NewsItemOut(ORMModel):
+    id: int
+    topic: str
+    title: str
+    journal: str | None
+    authors: str | None
+    published_on: date | None
+    abstract: str | None
+    url: str
+    open_access: bool
+
+
+class NewsOut(BaseModel):
+    items: list[NewsItemOut]
+    topics: list[dict[str, str]]  # {key, label}
+    refreshed_at: datetime | None
+    refreshing: bool  # a background refresh was started by this request
 
 
 # --- Contracts with downstream services ---------------------------------------
@@ -185,4 +355,23 @@ class AgentRecommendResponse(BaseModel):
     provenance: dict[str, Any] = Field(default_factory=dict)
     # Cloud services (Gemini, literature search, reranking) that failed while the
     # agent made this answer; it degraded instead. Empty in offline mode.
+    service_issues: list[dict[str, str]] = Field(default_factory=list)
+
+
+class AgentChatRequest(BaseModel):
+    """POST /chat on the agent: one question, with what the answer may draw on."""
+
+    patient: PatientOut
+    plan: list[ExercisePlanOut]
+    latest_sessions: list[dict[str, Any]]  # newest first: exercise, peak, reps, score, days_ago
+    health_updates: list[HealthUpdateOut]
+    history: list[dict[str, str]]  # earlier turns, oldest first: {role, content}
+    message: str
+
+
+class AgentChatResponse(BaseModel):
+    answer: str
+    citations: list[dict[str, Any]]
+    escalate: bool = False
+    model_version: str
     service_issues: list[dict[str, str]] = Field(default_factory=list)

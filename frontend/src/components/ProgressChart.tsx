@@ -1,11 +1,12 @@
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { ProgressPoint } from '../api/types'
+import { LOCALE } from './format'
 
 /** Single-series line: recovery score per session for one exercise.
  *  One series -> no legend; the card title names it. */
 export default function ProgressChart({ points }: { points: ProgressPoint[] }) {
   const data = points.map((p) => ({
-    date: new Date(p.recorded_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+    date: new Date(p.recorded_at).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' }),
     score: p.recovery_score,
     peak: p.peak_angle_deg,
   }))
@@ -15,12 +16,12 @@ export default function ProgressChart({ points }: { points: ProgressPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height={220}>
       <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -16 }}>
-        <CartesianGrid vertical={false} stroke="#e8e7e3" />
-        <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#52514e' }} axisLine={false} tickLine={false} />
-        <YAxis domain={[0, 100]} tick={{ fontSize: 12, fill: '#52514e' }} axisLine={false} tickLine={false} />
+        <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
+        <XAxis dataKey="date" tick={{ fontSize: 12, fill: 'var(--chart-ink)' }} axisLine={false} tickLine={false} />
+        <YAxis domain={[0, 100]} tick={{ fontSize: 12, fill: 'var(--chart-ink)' }} axisLine={false} tickLine={false} />
         <Tooltip
           formatter={(v, name) => [typeof v === 'number' ? v.toFixed(0) : String(v), name === 'score' ? 'Recovery score' : 'Peak ROM (°)']}
-          contentStyle={{ fontSize: 12, borderRadius: 6 }}
+          contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid var(--chart-grid)', boxShadow: '0 4px 14px rgb(15 35 65 / 0.08)' }}
         />
         <Line
           type="monotone"

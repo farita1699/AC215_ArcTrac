@@ -19,7 +19,11 @@ the code in an X-Access-Code header instead. GET /gateway/health needs no code: 
 reports that the gateway is up, for the uptime check, without touching the backend, so
 the backend can still scale to zero (it is billed while an instance runs). Add ?deep=1 to
 also check that the backend answers. (Not /healthz: Cloud Run reserves paths ending in
-"z". Not /health: that is a page of the React app.)"""
+"z". Not /health: that is a page of the React app.)
+
+The access code only opens the door. Who is signed in is the backend's business: its
+session cookie (arctrac_session) is the one cookie passed on to it, and its Set-Cookie
+headers go back to the browser untouched."""
 
 import contextlib
 import hashlib
@@ -27,6 +31,7 @@ import hmac
 import html
 import os
 import time
+from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -45,16 +50,31 @@ from starlette.responses import (
 from starlette.routing import Route
 
 COOKIE = "arctrac_access"
+SESSION_COOKIE = "arctrac_session"  # set by the backend at sign-in (backend/app/api/deps.py)
 COOKIE_MAX_AGE = 30 * 24 * 3600
 HEADER = "x-access-code"
 METADATA_IDENTITY_URL = ("http://metadata.google.internal/computeMetadata/v1/instance/"
                          "service-accounts/default/identity")
 TOKEN_REUSE_S = 50 * 60
 # Not forwarded either way: per-hop headers, and the gateway's own credentials (the
-# access cookie and header must not reach the backend; Authorization is replaced).
+# access cookie and header must not reach the backend; Authorization is replaced). Of
+# the browser's cookies only the backend's own session cookie is passed on.
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te",
               "trailer", "trailers", "transfer-encoding", "upgrade", "host"}
 DROP_REQUEST = HOP_BY_HOP | {"cookie", HEADER, "authorization"}
+
+
+class NoCookies(CookieJar):
+    """A cookie jar that keeps nothing. One HTTP client serves every browser, and by
+    default it would remember the session cookie the backend sets at sign-in and send
+    it with the next request that has none: a stranger would be signed in as the last
+    person who signed in. Cookies travel only in the headers the gateway copies."""
+
+    def extract_cookies(self, response, request) -> None:
+        pass
+
+    def set_cookie(self, cookie) -> None:
+        pass
 
 
 def truthy(value: str | None) -> bool:
@@ -109,7 +129,8 @@ def create_app(backend_url: str | None = None, access_code: str | None = None,
     auth = truthy(os.getenv("SERVICE_AUTH")) if service_auth is None else service_auth
     static = Path(static_dir or os.getenv("STATIC_DIR", Path(__file__).parent / "dist")).resolve()
     expected_cookie = cookie_value(code) if code else ""
-    client = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(300, connect=10))
+    client = httpx.AsyncClient(transport=transport, timeout=httpx.Timeout(300, connect=10),
+                               cookies=NoCookies())
     tokens: dict[str, tuple[str, float]] = {}
 
     def allowed(request: Request) -> bool:
@@ -181,6 +202,9 @@ def create_app(backend_url: str | None = None, access_code: str | None = None,
         if request.url.query:
             url += f"?{request.url.query}"
         headers = {k: v for k, v in request.headers.items() if k.lower() not in DROP_REQUEST}
+        session = request.cookies.get(SESSION_COOKIE)
+        if session:
+            headers["cookie"] = f"{SESSION_COOKIE}={session}"
         # Stream a body through (video uploads) only when there is one; a GET goes bodiless.
         has_body = "content-length" in request.headers or "transfer-encoding" in request.headers
         try:
@@ -192,9 +216,13 @@ def create_app(backend_url: str | None = None, access_code: str | None = None,
         except httpx.HTTPError as exc:
             return JSONResponse({"detail": f"backend unreachable: {type(exc).__name__}"},
                                 status_code=502)
-        out = {k: v for k, v in upstream.headers.items() if k.lower() not in HOP_BY_HOP}
-        return StreamingResponse(upstream.aiter_raw(), status_code=upstream.status_code,
-                                 headers=out, background=BackgroundTask(upstream.aclose))
+        resp = StreamingResponse(upstream.aiter_raw(), status_code=upstream.status_code,
+                                 background=BackgroundTask(upstream.aclose))
+        # Header by header, not as a dict: a response may carry several Set-Cookie lines.
+        resp.raw_headers = [(k.lower().encode("latin-1"), v.encode("latin-1"))
+                            for k, v in upstream.headers.multi_items()
+                            if k.lower() not in HOP_BY_HOP]
+        return resp
 
     async def spa(request: Request) -> Response:
         if not allowed(request):

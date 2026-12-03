@@ -71,7 +71,11 @@ has_volume services arctrac-backend videos || VOLUME=(
   --set-env-vars "ARCTRAC_CV_SERVICE_URL=$(url arctrac-cv),ARCTRAC_AGENT_SERVICE_URL=$(url arctrac-agent),ARCTRAC_SERVICE_AUTH=true,ARCTRAC_VIDEO_DIR=/data/videos"
 
 echo "== jobs: demo patient (idempotent), RAG index (re-embeds only changed sources)"
-"$GCLOUD" run jobs deploy arctrac-seed "${RUN[@]}" "${DB_JOB[@]}" --image "$REGISTRY/backend:$TAG" \
+# With DEMO_SECRET set (deploy/config.sh), the seed also creates the demo sign-ins.
+SEED_SECRETS="ARCTRAC_DATABASE_URL=$DB_SECRET:latest"
+[ -z "${DEMO_SECRET:-}" ] || SEED_SECRETS="$SEED_SECRETS,ARCTRAC_DEMO_PASSWORD=$DEMO_SECRET:latest"
+"$GCLOUD" run jobs deploy arctrac-seed "${RUN[@]}" --set-cloudsql-instances "$SQL_CONNECTION" \
+  --set-secrets "$SEED_SECRETS" --image "$REGISTRY/backend:$TAG" \
   --command uv --args run,--no-sync,python,-m,app.seed --max-retries 0 --task-timeout 300
 VOLUME=()
 has_volume jobs arctrac-literature-sync literature || VOLUME=(
