@@ -145,6 +145,10 @@ The `e2e` job is also the automated build: a `Dockerfile` that no longer builds,
 service that does not become healthy, fails it. Runs and their reports are under the
 repository's [Actions tab](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml).
 
+A run on the `milestone4` branch with all six jobs passing:
+
+![CI run on GitHub Actions: backend, agent, gateway, cv-pipeline, frontend and end-to-end jobs all passed](docs/m4/screenshots/ci-run.webp)
+
 ## Application features added after Milestone 3
 
 These are in the code and run locally ([Getting started](#getting-started-read-this-first)).
