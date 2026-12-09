@@ -64,17 +64,20 @@ def _process(db: DBSession, session_id: int) -> None:
 
     # 1. Computer vision
     video = video_identity(Path(sess.video_path))
-    cv = clients.analyze_video(Path(sess.video_path), sess.exercise)
-
-    # 2. Quality gate
-    passed = cv.quality_score >= settings.quality_threshold
-
-    # 3. Deterministic score + red flags
     plan = db.scalar(
         select(ExercisePlan).where(
             ExercisePlan.patient_id == sess.patient_id, ExercisePlan.exercise == sess.exercise
         )
     )
+    # The plan's target sizes the swing of the arm that counts as a repetition.
+    cv = clients.analyze_video(
+        Path(sess.video_path), sess.exercise, plan.target_rom_deg if plan else None
+    )
+
+    # 2. Quality gate
+    passed = cv.quality_score >= settings.quality_threshold
+
+    # 3. Deterministic score + red flags
     history = _history(db, sess)
     # Recency is judged against when THIS session was recorded (video metadata
     # when plausible, else upload time), so an old video uploaded today doesn't

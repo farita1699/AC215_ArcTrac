@@ -167,6 +167,7 @@ export function Button({
   variant = 'primary',
   type = 'button',
   className = '',
+  pressed,
 }: {
   children: ReactNode
   onClick?: () => void
@@ -174,9 +175,11 @@ export function Button({
   variant?: Variant
   type?: 'button' | 'submit'
   className?: string
+  /** For a button that switches something on and off: whether it is on. */
+  pressed?: boolean
 }) {
   return (
-    <button type={type} onClick={onClick} disabled={disabled} className={`${buttonBase} ${buttonVariant[variant]} ${className}`}>
+    <button type={type} onClick={onClick} disabled={disabled} aria-pressed={pressed} className={`${buttonBase} ${buttonVariant[variant]} ${className}`}>
       {children}
     </button>
   )

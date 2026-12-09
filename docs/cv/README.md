@@ -41,12 +41,85 @@ pixels before measuring, otherwise a 16:9 frame distorts angles.
 | Angle coordinates | `image` (2-D pixels); `world` (3-D metres) via `ARCTRAC_ANGLE_SOURCE` | `app/analysis.py` |
 | Joint visibility threshold | 0.5 | `MIN_VISIBILITY` |
 | Smoothing | 5-frame moving average (~0.33 s) that skips lost frames | `angles.smooth` |
-| Rep counting | hysteresis at 35% / 65% of the session's angle range | `angles.count_reps` |
+| Rep counting | a swing of the arm up and down again of 30% of the plan's target angle, at least 20° and at most 40° (30° without a plan); [below](#counting-repetitions) | `angles.segment_reps`, `angles.swing_for` |
 
 `model_version` in every response (stored by the backend in
 `session_metrics.raw.cv_model_version`) records model, release, angle source,
-code version and movement-check version, e.g.
-`pose_landmarker_full-v1+image-angles-0.2+checks-0.2`.
+code version, repetition rule and movement-check version, e.g.
+`pose_landmarker_full-v1+image-angles-0.2+reps-0.2+checks-0.2`.
+
+## Counting repetitions
+
+A repetition is a swing of the arm (`angles.segment_reps`, `reps-0.2`): the
+smoothed angle rises by at least the *swing* from its last low point, then comes
+down again, either by the swing from its top or below the repetition's low line
+(35% of the way from the low point to the top), whichever happens first. The
+second condition lets a small repetition count when the arm then rests a little
+above where it started.
+
+- **The swing follows the plan.** `POST /analyze` takes the plan's target angle
+  (`target_rom_deg`, sent by the backend when the patient has a plan for the
+  exercise) and the swing is 30% of it, never under 20° and never over 40°; 30°
+  when no target is given (`angles.swing_for`). A patient with a target of 60°
+  needs 20° of movement for a repetition, one with a target of 150° needs 40°.
+- **Every attempt counts.** The count is how often the arm went up and down, not
+  how often it reached the target: the report gives the peak of each repetition,
+  and live coaching says how many reached the target.
+- **Nothing depends on what comes later.** A repetition counts the same whatever
+  follows it, which is what lets live coaching show the same count while the
+  person moves (below). A rise the recording ends in is counted too.
+- **Each repetition has its own band.** Its low and high lines are 35% and 65% of
+  the way from the low point it started at to its top. The movement checks use
+  them: the elbow is judged above the high line, and raising and lowering are
+  timed through the band between the two.
+
+The rule before it (`reps-0.1`) put the two lines at 35% and 65% of the whole
+recording's angle range, so a repetition well below the highest ones was not
+counted, and the count of an early repetition could change with what came after
+it. Both rules on the labelled arm of REHAB24-6's 17 front and half-profile
+abduction videos (217 labelled repetitions, MediaPipe full, cached landmarks;
+a one-off comparison, not a pipeline stage):
+
+| Rule | Labelled repetitions found | Counted twice | Raises counted outside every label | Videos with exactly the labelled count |
+|---|---|---|---|---|
+| `reps-0.1` (range of the recording) | 198 of 217 (misses 6 correct, 13 incorrect) | 0 | 1 | 12 of 17 |
+| `reps-0.2`, swing 20° (target 60°) | 217 of 217 | 7 | 6 | 11 of 17 |
+| `reps-0.2`, swing 27–30° (target 90–100°, or no plan) | 217 of 217 | 3 | 6 | 11 of 17 |
+| `reps-0.2`, swing 36–40° (target 120° and above) | 217 of 217 | 0 | 6 | 11 of 17 |
+
+The new rule misses no labelled repetition. It does not match the labelled count
+on more videos, because it also counts six raises that carry no label; the
+motion capture shows the arm going up in them too. What this does not show:
+
+- **Small movements.** The lowest labelled top in these videos is 87°, and the
+  volunteers are healthy. Whether a 20° swing separates an early-stage patient's
+  repetition from fidgeting is untested until there are recordings of that.
+- **A dip at the top.** A dip deeper than the swing splits one repetition in two
+  (the 7 and 3 above). The larger swing of a higher target avoids it here.
+- **The two evaluation reports.** [eval_uco.md](eval_uco.md) and
+  [eval_rehab24.md](eval_rehab24.md) were made with `reps-0.1`; their *reps
+  exact* columns change when `make eval-cv` and `make eval-rehab24` are run
+  again. That now re-extracts every landmark first (hours), because `app/pose.py`
+  changed after they were made; on six videos the fresh landmarks were identical
+  to the cached ones. They are scored without a plan (swing 30°).
+
+Scored the report's way instead (the arm ArcTrac picks, the count of a whole
+video against the number of labels; MediaPipe landmarks re-extracted, a one-off
+run of `eval/rehab24_eval.py --models lite,full,heavy` that is not in the
+report), the new rule is right within one repetition more often and exactly
+right less often, because one unlabelled raise per long video makes its count
+one too high:
+
+| Landmarks, front and half-profile (17 videos, 217 labels) | Exact count, `reps-0.1` → `0.2` | Within 1 | Repetitions miscounted in total |
+|---|---|---|---|
+| MediaPipe lite | 11 → 8 | 13 → 14 | 21 → 18 |
+| MediaPipe full (the service) | 12 → 11 | 14 → 16 | 20 → 9 |
+| MediaPipe heavy | 13 → 11 | 15 → 17 | 17 → 6 |
+| Perfect keypoints (motion capture, projected) | 14 → 11 | 16 → 16 | 12 → 7 |
+
+Over all 26 videos *reps exact* for MediaPipe full goes from 13 to 11. On the
+nine side views, which the app does not accept for abduction, both rules are
+far off (67 to 90 repetitions miscounted with MediaPipe full).
 
 ## Movement checks
 
@@ -60,9 +133,9 @@ repeats. They are coaching points, never red flags.
 |---|---|---|---|---|
 | `trunk_lean` | Tilt of the non-exercising side's hip → shoulder line vs the resting posture | ≥ 12° | ≥ 22° | all (front = sideways, side = forward/backward) |
 | `shoulder_hiking` | Ear–shoulder gap shrinking vs rest, while the arm is below 90° | ≥ 30% | ≥ 50% | front, oblique |
-| `bent_elbow` | Elbow bend near the top of each rep (median above the high threshold) | ≥ 49° | ≥ 69° | all |
+| `bent_elbow` | Elbow bend near the top of each rep (median above the repetition's high line) | ≥ 49° | ≥ 69° | all |
 | `uneven_reps` | Highest minus lowest repetition peak (3+ reps) | ≥ 25° | ≥ 40° | all |
-| `fast_lowering` | Lowering time as % of raising time through the same angle band (2+ complete reps) | ≤ 50% | ≤ 33% | all |
+| `fast_lowering` | Lowering time as % of raising time through the repetition's middle band (2+ complete reps) | ≤ 50% | ≤ 33% | all |
 
 `camera_view` (front / side / oblique) comes from shoulder width relative to
 torso height while the arm is at rest. Each check returns `flagged` (with
@@ -136,6 +209,82 @@ is shown to the patient:
   forced-arm scoring (no video or model).
 - End-to-end check: a synthetic 5 s test video (a moving circle, no person), uploaded through the
   app, returns `needs_retake` with "no person was detected" in ~1.4 s.
+- `tests/test_live_parity.py`, `tests/test_live_agreement.py`: the fixture and the
+  report that hold live coaching to this code ([below](#live-coaching-against-this-service)).
+
+## Live coaching against this service
+
+Live coaching ([`frontend/src/live`](../../frontend/src/live)) is a second
+implementation of the angle, the repetition count and the movement checks, in
+TypeScript, because feedback during a movement cannot wait for a server. Three
+things keep the two together.
+
+**One rule for the count.** The repetition rule ([above](#counting-repetitions))
+does not depend on what comes later, so the tracker applies it on every frame to
+the frames of the set so far (`frontend/src/live/reps.ts`, a copy of
+`segment_reps` in `app/angles.py`, with the swing from the same plan target).
+The counter on screen, the summary of the set and the report of its recording
+therefore give the same count for the same landmarks. The one difference is a
+repetition the arm is still in when the set is stopped: the counter has not
+counted it yet, the summary and the report do, and the summary says so. The
+tracker smooths with the last five samples, the service with the five around a
+frame, which is the same series two frames later.
+
+**A shared fixture.** `tests/live_parity.py` (`make live-parity`) builds twelve
+synthetic recordings (clean front and side views, each fault, a tracking gap, a
+hidden wrist, low repetitions before full ones, an arm that is not lowered all
+the way), runs them through this service's code with a plan target of 90° and
+writes the landmarks with the results to
+[`frontend/src/test/live-parity.json`](../../frontend/src/test/live-parity.json).
+`tests/test_live_parity.py` fails when this code no longer gives the stored
+results; `frontend/src/live/parity.test.ts` feeds the same landmarks to the live
+tracker frame by frame and fails when it gives another arm, view, repetition
+count (at the end of the set, and on screen during it), repetition peak (to
+0.01°) or flagged repetition of any of the five checks. A changed threshold on
+either side breaks one of the two; the fixture is then regenerated on purpose.
+
+**An agreement report on real movement.**
+[live_agreement.md](live_agreement.md) (`make eval-live`, from
+`eval/live_agreement.py`) replays the cached landmarks of the 26 REHAB24-6
+abduction videos through the live tracker (`frontend/src/live/replay.ts`, run
+by `frontend/scripts/live-replay.mjs`) and compares each set the tracker would
+have recorded with this service's analysis of the same frames. It is not a DVC
+stage: it needs Node as well as the cached poses. What it shows:
+
+- On front and oblique views (19 sets) both sides choose the same arm, count
+  the same repetitions (211 of 211) and give the same peak for each (0.0°
+  difference). With the earlier rule the tracker had to count a set again at
+  its end to get there; now the counter on screen already has that count.
+- Neither count is the dataset's in every set: both give 211 repetitions where
+  the dataset marks 199 as beginning inside those sets, and equal the label in 9
+  of 19 sets. Part of the surplus is raises the physiotherapist did not label,
+  part is repetitions already under way when a set began. Agreeing with the
+  service is not the same as being right.
+- Side views of abduction are outside what the set-up check accepts. 3 of 9
+  never start (the person is told to face the camera). The other 6 start late,
+  when the view estimate drifts to "oblique", and are then unreliable: the same
+  arm in 5 of 10 sets, peaks up to 74.5° apart.
+- The checks agree on flagged or not in 25 to 29 of 29 sets each; on front and
+  oblique views in all but one. That one is a trunk-lean flag that is
+  live-only: the tracker takes the resting posture from the 1.5 s hold before
+  the set, the service from the resting frames of the whole recording. The four
+  *uneven reps* differences are side-view sets in which the two followed
+  different arms.
+
+The report feeds the same landmarks to both sides, so it does not include the
+difference between the pose model in the browser and on the server.
+
+**An end-to-end test.** `e2e/tests/live.spec.ts` opens live coaching in a real
+browser with Chromium's stand-in camera: the model loads from the gateway, the
+set-up checklist appears, and nothing is recorded or uploaded while nobody is in
+the picture. A second test plays a clip of a person as the camera, lets the
+tracker count a set, sends the recording and compares the report with the live
+numbers (repetitions within 1, peak within 5°). It runs only when
+`E2E_LIVE_CLIP` names a video file, because the repository keeps none, and it
+needs a browser with graphics acceleration.
+
+How fast the model runs in the browser is in [live_devices.md](live_devices.md):
+measured on a laptop, with the phone rows still to fill.
 
 ## Train/test splits for fine-tuning
 

@@ -6,7 +6,7 @@ import io
 from pathlib import Path
 
 import pytest
-from fastapi import UploadFile
+from fastapi import HTTPException, UploadFile
 
 from app import main, pose
 from tests.test_analysis import reps, video
@@ -18,8 +18,8 @@ def upload(name: str | None = "clip.mp4") -> UploadFile:
     return UploadFile(file=io.BytesIO(UPLOAD), filename=name)
 
 
-def analyze(file: UploadFile, exercise: str) -> main.AnalyzeResponse:
-    return asyncio.run(main.analyze(video=file, exercise=exercise))
+def analyze(file: UploadFile, exercise: str, target: float | None = None) -> main.AnalyzeResponse:
+    return asyncio.run(main.analyze(video=file, exercise=exercise, target_rom_deg=target))
 
 
 def test_health_names_the_service_and_its_model_version():
@@ -48,6 +48,22 @@ def test_analyze_returns_the_measurements_and_deletes_its_copy_of_the_upload(mon
     assert out.model_version == main.MODEL_VERSION
     assert {c["status"] for c in out.movement_checks} <= {"ok", "flagged", "not_assessed"}
     assert len(seen) == 1 and not seen[0].exists()
+
+
+def test_the_plans_target_sets_what_counts_as_a_repetition(monkeypatch):
+    """Raises of 25 degrees: repetitions for a patient whose target is 60 degrees
+    (a swing of 20 counts), not for one whose target is 150 (40), nor without a plan (30)."""
+    monkeypatch.setattr(pose, "extract", lambda path, *a, **k: video([10 + x for x in reps(4, 25)]))
+    assert analyze(upload(), "abduction", target=60).rep_count == 4
+    assert analyze(upload(), "abduction", target=150).rep_count == 0
+    assert analyze(upload(), "abduction").rep_count == 0
+
+
+@pytest.mark.parametrize("target", [0, -10, 201])
+def test_a_target_that_is_not_an_angle_is_refused(target):
+    with pytest.raises(HTTPException) as refused:
+        analyze(upload(), "abduction", target=target)
+    assert refused.value.status_code == 422
 
 
 def test_an_upload_without_a_name_is_treated_as_mp4(monkeypatch):

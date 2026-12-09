@@ -86,3 +86,25 @@ def test_recommend_sends_the_token(monkeypatch):
     clients.recommend(payload)
     assert sent["url"] == "https://arctrac-agent-1.us-central1.run.app/recommend"
     assert sent["headers"] == {"Authorization": "Bearer tok"}
+
+
+def test_analyze_video_sends_the_plans_target_when_there_is_one(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "service_auth", False)
+    monkeypatch.setattr(settings, "cv_service_url", "http://cv:8001")
+    sent = []
+
+    def fake_post(url, files, data, headers, timeout):
+        sent.append((url, data))
+        return FakeResponse(payload={})
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(clients.CVAnalyzeResponse, "model_validate",
+                        classmethod(lambda cls, data: data))
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"x")
+    clients.analyze_video(clip, "abduction", 90)
+    clients.analyze_video(clip, "abduction")
+    assert sent == [
+        ("http://cv:8001/analyze", {"exercise": "abduction", "target_rom_deg": 90}),
+        ("http://cv:8001/analyze", {"exercise": "abduction"}),  # no plan: the service's default
+    ]

@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import type { MovementCheck } from '../api/types'
+import type { LiveSummary, MovementCheck } from '../api/types'
 import { guide, makeMetrics, makePlan, makeRecommendation, makeSession } from '../test/fixtures'
 import { renderApp } from '../test/render'
 import SessionReport from './SessionReport'
@@ -261,5 +261,84 @@ describe('recommendation', () => {
     renderApp(<SessionReport s={makeSession({ recommendation: null })}><button>Send report to my PT</button></SessionReport>)
     expect(screen.queryByRole('heading', { name: 'Recommendation' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send report to my PT' })).not.toBeInTheDocument()
+  })
+})
+
+describe('a recording made with live coaching', () => {
+  const live: LiveSummary = {
+    version: 'live-1',
+    ended: 'target',
+    reps: 3,
+    target_reps: 3,
+    target_rom_deg: 120,
+    peaks_deg: [118.4, 121, 122.6],
+    target_hits: 2,
+    side: 'left',
+    camera_view: 'front',
+    faults: {},
+  }
+  const title = 'During the recording: live coaching'
+
+  it('has no live coaching card when the recording was made another way', () => {
+    renderApp(<SessionReport s={makeSession()} />)
+    expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument()
+  })
+
+  it('shows what was counted as live estimates, apart from the measurements', () => {
+    renderApp(<SessionReport s={makeSession({ live_summary: live })} />)
+    const notes = card(title)
+    expect(notes).toHaveTextContent(
+      '3 of 3 repetitions counted, best 123°, target of 120° reached in 2 of 3. The set was completed.',
+    )
+    expect(notes).toHaveTextContent('Live estimates from the device that made the recording.')
+    expect(notes).toHaveTextContent('come from the recording itself')
+    expect(within(notes).queryByText('Coaching points given')).not.toBeInTheDocument()
+    // The measured numbers are the session's own, whatever the live count was.
+    expect(stat('Repetitions')).toHaveTextContent(String(makeMetrics().rep_count))
+  })
+
+  it.each([
+    ['pause', 'The set ended after a long pause.'],
+    ['manual', 'The set was ended with the Finish button.'],
+  ] as const)('says how a set that ended by "%s" ended', (ended, words) => {
+    renderApp(<SessionReport s={makeSession({ live_summary: { ...live, ended } })} />)
+    expect(card(title)).toHaveTextContent(words)
+    expect(within(card(title)).queryByText(/I feel pain/)).not.toBeInTheDocument()
+  })
+
+  it('says so when the set was stopped with the pain button', () => {
+    renderApp(<SessionReport s={makeSession({ live_summary: { ...live, ended: 'pain', reps: 1, peaks_deg: [80], target_hits: 0 } })} />)
+    const notes = card(title)
+    expect(notes).toHaveTextContent('This set was stopped with the “Stop, I feel pain” button.')
+    expect(notes).toHaveTextContent('1 of 3 repetitions counted, best 80°, target of 120° reached in 0 of 1.')
+  })
+
+  it('lists the coaching points in the order of the report, in the words of the guide', async () => {
+    const faults = { fast_lowering: [2, 3], wobbling: [1], trunk_lean: [1, 2, 3], bent_elbow: [] }
+    renderApp(<SessionReport s={makeSession({ live_summary: { ...live, faults } })} />)
+    const notes = card(title)
+    // The guide fixture names trunk lean "Body stays upright" and has no word on lowering.
+    expect(await within(notes).findByText(/Body stays upright/)).toBeInTheDocument()
+    expect(within(notes).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
+      'Body stays upright (in repetitions 1, 2 and 3)',
+      'Lowering too fast (in repetitions 2 and 3)',
+      'Wobbling (in repetition 1)',
+    ])
+  })
+
+  it('names the coaching points itself while the guide is loading', () => {
+    vi.spyOn(api, 'exerciseGuide').mockReturnValue(new Promise(() => {}))
+    renderApp(<SessionReport s={makeSession({ live_summary: { ...live, faults: { shoulder_hiking: [2] } } })} />)
+    expect(within(card(title)).getByRole('listitem')).toHaveTextContent('Shrugging the shoulder (in repetition 2)')
+  })
+
+  it('shows a set with no repetitions without a best angle', () => {
+    renderApp(<SessionReport s={makeSession({ live_summary: { ...live, ended: 'manual', reps: 0, peaks_deg: [], target_hits: 0 } })} />)
+    expect(card(title)).toHaveTextContent('0 of 3 repetitions counted. The set was ended with the Finish button.')
+  })
+
+  it('still shows it when the recording needs a retake', () => {
+    renderApp(<SessionReport s={makeSession({ status: 'needs_retake', metrics: null, recommendation: null, live_summary: live })} />)
+    expect(card(title)).toHaveTextContent('3 of 3 repetitions counted')
   })
 })

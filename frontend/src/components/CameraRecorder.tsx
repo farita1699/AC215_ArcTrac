@@ -1,29 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { MAX_RECORDING_S as MAX_S, cameraProblem, cameraRequest, clipFile, pickRecordingType as pickType, startRecorder, type Facing } from './camera'
 import { Button, Notice } from './ui'
 
 type Phase = 'off' | 'starting' | 'live' | 'countdown' | 'recording' | 'review'
-type Facing = 'user' | 'environment'
 
 const COUNTDOWN_S = 5 // time to step back into the frame
-const MAX_S = 120 // a recording stops by itself here
-
-// MP4 where the browser can write it (Safari, recent Chrome): every tool reads it.
-// WebM otherwise (Firefox).
-const TYPES = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
-
-const pickType = () =>
-  typeof MediaRecorder === 'undefined' ? undefined : (TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? '')
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
-
-function cameraProblem(err: unknown): string {
-  const name = err instanceof DOMException ? err.name : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError')
-    return 'The camera is blocked for this site. Allow it in your browser (the camera icon in the address bar), or upload a video file instead.'
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No camera was found on this device. You can upload a video file instead.'
-  if (name === 'NotReadableError') return 'The camera is in use by another app. Close that app and try again.'
-  return 'The camera could not be started. You can upload a video file instead.'
-}
 
 /** Record an exercise with this device's camera: live preview with a framing
  *  guide, a countdown, the recording, then a review with retake. Calls
@@ -79,10 +62,7 @@ export default function CameraRecorder({ tip, onChange }: { tip: string; onChang
     setPhase('starting')
     stopCamera()
     try {
-      const media = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: which, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
-      })
+      const media = await navigator.mediaDevices.getUserMedia(cameraRequest(which))
       live.current = media
       setStream(media)
       setFacing(which)
@@ -96,16 +76,13 @@ export default function CameraRecorder({ tip, onChange }: { tip: string; onChang
   const finish = useCallback(
     (chunks: Blob[], type: string) => {
       stopCamera()
-      const kind = (type || chunks[0]?.type || 'video/webm').split(';')[0]
-      const blob = new Blob(chunks, { type: kind })
-      if (blob.size === 0) {
+      const file = clipFile(chunks, type)
+      if (!file) {
         setProblem('Nothing was recorded. Please try again.')
         setPhase('off')
         return
       }
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-      const file = new File([blob], `arctrac-${stamp}.${kind === 'video/mp4' ? 'mp4' : 'webm'}`, { type: kind })
-      url.current = URL.createObjectURL(blob)
+      url.current = URL.createObjectURL(file)
       setClipUrl(url.current)
       setPhase('review')
       onChange(file)
@@ -118,7 +95,7 @@ export default function CameraRecorder({ tip, onChange }: { tip: string; onChang
     const type = pickType() ?? ''
     const chunks: Blob[] = []
     try {
-      const rec = new MediaRecorder(live.current, type ? { mimeType: type, videoBitsPerSecond: 2_500_000 } : undefined)
+      const rec = startRecorder(live.current, type)
       rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data)
       rec.onstop = () => finish(chunks, rec.mimeType || type)
       rec.onerror = () => {

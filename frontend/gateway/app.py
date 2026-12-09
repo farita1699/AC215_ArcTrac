@@ -56,6 +56,15 @@ HEADER = "x-access-code"
 METADATA_IDENTITY_URL = ("http://metadata.google.internal/computeMetadata/v1/instance/"
                          "service-accounts/default/identity")
 TOKEN_REUSE_S = 50 * 60
+# How long a browser may keep a file of the app without asking again.
+# /assets: Vite puts a hash of the content in every name, so a name never changes meaning.
+CACHE_FOREVER = "max-age=31536000, immutable"
+# Everything else keeps its name between releases (index.html, the pose model and its
+# runtime): the browser keeps a copy but asks each time whether it is still current,
+# and a 304 answer saves the download.
+CACHE_CHECK_FIRST = "no-cache"
+# The 24 MB that live coaching loads in the browser (scripts/pose-assets.mjs).
+POSE_ASSETS = ("mediapipe/", "models/")
 # Not forwarded either way: per-hop headers, and the gateway's own credentials (the
 # access cookie and header must not reach the backend; Authorization is replaced). Of
 # the browser's cookies only the backend's own session cookie is passed on.
@@ -224,14 +233,40 @@ def create_app(backend_url: str | None = None, access_code: str | None = None,
                             if k.lower() not in HOP_BY_HOP]
         return resp
 
+    fingerprints: dict[tuple[str, float, int], str] = {}
+
+    def fingerprint(path: Path, stat: os.stat_result) -> str:
+        """An ETag from what is in the file. Starlette's comes from the modification
+        time, which changes with every image build: the same model in a new release
+        would be downloaded again by every phone."""
+        key = (str(path), stat.st_mtime, stat.st_size)
+        if key not in fingerprints:
+            with path.open("rb") as f:
+                fingerprints[key] = f'"{hashlib.file_digest(f, "sha256").hexdigest()[:32]}"'
+        return fingerprints[key]
+
+    def file(request: Request, path: Path, rel: str = "") -> Response:
+        stat = path.stat()
+        if rel.startswith("assets/"):
+            return FileResponse(path, stat_result=stat, headers={"cache-control": CACHE_FOREVER})
+        headers = {"cache-control": CACHE_CHECK_FIRST}
+        if rel.startswith(POSE_ASSETS):
+            headers["etag"] = fingerprint(path, stat)
+        resp = FileResponse(path, stat_result=stat, headers=headers)
+        held = {tag.strip().removeprefix("W/")
+                for tag in request.headers.get("if-none-match", "").split(",")}
+        if resp.headers["etag"] in held:  # the browser's copy is current
+            return Response(status_code=304, headers={"etag": resp.headers["etag"], **headers})
+        return resp
+
     async def spa(request: Request) -> Response:
         if not allowed(request):
             return page(request.url.path)
         rel = request.path_params.get("path", "")
         target = (static / rel).resolve()
         if rel and target.is_file() and target.is_relative_to(static):
-            return FileResponse(target)
-        return FileResponse(static / "index.html")  # SPA routing: the app picks the page
+            return file(request, target, target.relative_to(static).as_posix())
+        return file(request, static / "index.html")  # SPA routing: the app picks the page
 
     @contextlib.asynccontextmanager
     async def lifespan(_: Starlette):

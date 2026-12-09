@@ -56,15 +56,46 @@ def smooth(series: np.ndarray, window: int = 5) -> np.ndarray:
         return np.where(count > 0, total / count, np.nan)
 
 
+# A repetition is a swing of the arm: up by at least this many degrees from its
+# last low point, then down by at least as many from the top. The size of the swing
+# follows the exercise plan's target (30% of it), within these bounds; without a
+# plan it is the default. Chosen on REHAB24-6 abduction (docs/cv/README.md,
+# "Counting repetitions"): a swing of 30-40 degrees found every labelled
+# repetition, and 20 still finds small movements. Live coaching uses the same
+# numbers (frontend/src/live/reps.ts). Bump REPS_VERSION when the rule changes.
+REPS_VERSION = "reps-0.2"
+SWING_TARGET_FRAC = 0.3
+SWING_MIN_DEG = 20.0
+SWING_MAX_DEG = 40.0
+SWING_DEFAULT_DEG = 30.0
+# Each repetition has a middle band, 35% to 65% of the way from the low point it
+# started at to its top. The movement checks use it: frames above the band are
+# "the top", and the times to pass through it compare raising with lowering.
+LOW_FRAC = 0.35
+HIGH_FRAC = 0.65
+
+
+def swing_for(target_deg: float | None) -> float:
+    """How far the arm must travel up and down to count as a repetition, given the
+    target angle of the exercise plan (None: no plan)."""
+    if target_deg is None:
+        return SWING_DEFAULT_DEG
+    return float(min(SWING_MAX_DEG, max(SWING_MIN_DEG, SWING_TARGET_FRAC * target_deg)))
+
+
 @dataclass
 class Rep:
     """One repetition, as indices into the NaN-free angle array.
 
-    start: last sample below the low threshold before the arm rose
-    rise:  first sample above the high threshold
+    start: last sample below the repetition's low line before the arm rose
+    rise:  first sample above its high line
     peak:  highest sample
-    fall:  last sample above the high threshold before the arm came back down
-    end:   first sample back below the low threshold; None if the video ended first
+    fall:  last sample above the high line
+    end:   first sample back below the low line; None if the arm went up again, or
+           the video ended, before it came that far down
+    last:  last sample that belongs to the repetition: `end`, else the low point
+           before the next repetition, else the last sample of the video
+    open:  the video ended before the arm had come down by the swing
 
     start -> rise and fall -> end cover the same band of angles, so their
     durations compare raising and lowering speed without counting holds."""
@@ -73,42 +104,58 @@ class Rep:
     rise: int
     peak: int
     fall: int
-    end: int | None = None
+    end: int | None
+    last: int
+    open: bool = False
 
 
-def segment_reps(series: np.ndarray, low_frac: float = 0.35, high_frac: float = 0.65) -> list[Rep]:
-    """Up-and-down repetitions with hysteresis: a rep starts when the angle rises
-    above `high_frac` of the session's range after having been below `low_frac`,
-    and ends when it drops below `low_frac` again. Two thresholds stop jitter near
-    a single threshold from counting one rep twice. NaN frames are skipped."""
+def segment_reps(series: np.ndarray, swing: float = SWING_DEFAULT_DEG) -> list[Rep]:
+    """Up-and-down repetitions: the angle rises by at least `swing` from its last
+    low point and then comes down again, by at least `swing` from the top or below
+    the repetition's low line (most of the way back to where it started), whichever
+    happens first. Nothing about the rule depends on what comes later in the
+    recording, so a repetition counts the same whatever follows it, and live
+    coaching can apply it frame by frame. A rise the video ends in is counted too
+    (`open`). NaN frames are skipped."""
     a = series[~np.isnan(series)]
-    if a.size == 0 or a.max() - a.min() < 1e-6:
+    if a.size == 0:
         return []
-    lo, hi = a.min(), a.max()
-    low = lo + low_frac * (hi - lo)
-    high = lo + high_frac * (hi - lo)
-    reps: list[Rep] = []
-    last_low: int | None = None
-    rep: Rep | None = None
+    turns: list[tuple[int, int, bool]] = []  # (low point before, top, open)
+    valley, peak = 0, None
     for i, x in enumerate(a):
-        if x < low:
-            if rep is not None:
-                rep.end = i
-                reps.append(rep)
-                rep = None
-            last_low = i
-        elif rep is not None:
-            if x > a[rep.peak]:
-                rep.peak = i
-            if x > high:
-                rep.fall = i
-        elif x > high and last_low is not None:
-            rep = Rep(start=last_low, rise=i, peak=i, fall=i)
-    if rep is not None:
-        reps.append(rep)
+        if peak is None:
+            if x < a[valley]:
+                valley = i
+            elif x - a[valley] >= swing:
+                peak = i
+        else:
+            if x > a[peak]:
+                peak = i
+            elif a[peak] - x >= swing or x < a[valley] + LOW_FRAC * (a[peak] - a[valley]):
+                turns.append((valley, peak, False))
+                valley, peak = i, None
+    # Where the frames of the last repetition stop: the lowest point after it, or
+    # the end of the video when the arm was still up.
+    after = valley
+    if peak is not None:
+        turns.append((valley, peak, True))
+        after = len(a) - 1
+    reps: list[Rep] = []
+    for n, (v, p, is_open) in enumerate(turns):
+        # A repetition's frames stop at the low point the next one starts from.
+        limit = turns[n + 1][0] if n + 1 < len(turns) else after
+        low = a[v] + LOW_FRAC * (a[p] - a[v])
+        high = a[v] + HIGH_FRAC * (a[p] - a[v])
+        start = v + int(np.flatnonzero(a[v : p + 1] < low)[-1])
+        rise = start + 1 + int(np.flatnonzero(a[start + 1 : p + 1] > high)[0])
+        below = np.flatnonzero(a[p : limit + 1] < low)
+        end = p + int(below[0]) if below.size else None
+        last = end if end is not None else limit
+        fall = p + int(np.flatnonzero(a[p : last + 1] > high)[-1])
+        reps.append(Rep(start, rise, p, fall, end, last, is_open))
     return reps
 
 
-def count_reps(series: np.ndarray, low_frac: float = 0.35, high_frac: float = 0.65) -> int:
+def count_reps(series: np.ndarray, swing: float = SWING_DEFAULT_DEG) -> int:
     """Number of repetitions (see segment_reps)."""
-    return len(segment_reps(series, low_frac, high_frac))
+    return len(segment_reps(series, swing))

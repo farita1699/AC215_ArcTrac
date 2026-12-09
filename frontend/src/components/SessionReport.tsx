@@ -1,19 +1,80 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { ExercisePlan, MovementCheck, Session } from '../api/types'
+import type { ExercisePlan, LiveSummary, MovementCheck, Session } from '../api/types'
+import type { FormCheck } from '../live/form'
+import { FORM_ORDER, FORM_TITLES, repsNamed } from '../live/messages'
+import { bestPeak } from '../live/summary'
 import AngleTrace from './AngleTrace'
 import ExerciseFigure, { ScaleKey } from './ExerciseFigure'
-import { Badge, Card, Stat } from './ui'
+import { Badge, Card, Notice, Stat } from './ui'
 
 const sentence = (text: string) => text.replace(/^\w/, (c) => c.toUpperCase())
 const checkName = (key: string) => sentence(key.replace(/_/g, ' '))
 
-function MovementChecks({ checks }: { checks: MovementCheck[] }) {
-  // Titles and cues come from the exercise guide, so the wording is the same everywhere.
+/** Titles and cues of the movement checks, from the exercise guide, so the
+ *  wording is the same everywhere. Empty until the guide has loaded. */
+function useCheckWords() {
   const guide = useQuery({ queryKey: ['guide'], queryFn: api.exerciseGuide, staleTime: Infinity })
   const words = new Map<string, { title: string; cue: string }>()
   for (const exercise of guide.data?.exercises ?? []) for (const c of exercise.checks) words.set(c.check, c)
+  return words
+}
+
+const LIVE_ENDINGS: Record<LiveSummary['ended'], string> = {
+  target: 'The set was completed.',
+  pause: 'The set ended after a long pause.',
+  manual: 'The set was ended with the Finish button.',
+  pain: '',
+}
+
+/** What live coaching counted while the recording was made. These numbers come
+ *  from the patient's device and are shown beside the report, never in it. */
+function LiveNotes({ live }: { live: LiveSummary }) {
+  const words = useCheckWords()
+  const order = (check: string) => (FORM_ORDER.indexOf(check as FormCheck) + 1) || FORM_ORDER.length + 1
+  const points = Object.keys(live.faults)
+    .filter((check) => live.faults[check].length > 0)
+    .sort((a, b) => order(a) - order(b))
+  const best = bestPeak(live.peaks_deg)
+
+  return (
+    <div className="space-y-3">
+      {live.ended === 'pain' && (
+        <Notice tone="warn">This set was stopped with the “Stop, I feel pain” button.</Notice>
+      )}
+      <p className="text-[0.95rem] leading-relaxed text-neutral-800">
+        {live.reps} of {live.target_reps} repetitions counted
+        {best !== null && (
+          <>
+            , best {best}°, target of {live.target_rom_deg}° reached in {live.target_hits} of {live.reps}
+          </>
+        )}
+        . {LIVE_ENDINGS[live.ended]}
+      </p>
+      {points.length > 0 && (
+        <div>
+          <div className="font-ui text-sm font-semibold text-ink">Coaching points given</div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[0.95rem] text-neutral-700">
+            {points.map((check) => (
+              <li key={check}>
+                {words.get(check)?.title ?? FORM_TITLES[check as FormCheck] ?? checkName(check)} (in{' '}
+                {repsNamed(live.faults[check])})
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="font-ui text-[0.75rem] leading-relaxed text-neutral-500">
+        Live estimates from the device that made the recording. The measurements, the movement checks and the score on
+        this page come from the recording itself.
+      </p>
+    </div>
+  )
+}
+
+function MovementChecks({ checks }: { checks: MovementCheck[] }) {
+  const words = useCheckWords()
 
   return (
     <ul className="divide-y divide-line">
@@ -140,6 +201,12 @@ export default function SessionReport({
       {checks.length > 0 && s.status === 'complete' && (
         <Card title="How the movement looked">
           <MovementChecks checks={checks} />
+        </Card>
+      )}
+
+      {s.live_summary && (
+        <Card title="During the recording: live coaching">
+          <LiveNotes live={s.live_summary} />
         </Card>
       )}
 

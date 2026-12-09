@@ -98,6 +98,7 @@ export const makeSession = (over: Partial<Session> = {}): Session => ({
   created_at: '2026-12-01T15:00:00Z',
   recorded_at: '2026-12-01T14:30:00Z',
   recorded_at_source: 'upload',
+  live_summary: null,
   metrics: makeMetrics(),
   recommendation: makeRecommendation(),
   service_issues: [],

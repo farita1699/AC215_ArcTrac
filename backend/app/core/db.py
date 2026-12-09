@@ -29,6 +29,7 @@ def init_db() -> None:
     Base.metadata.create_all(engine)
     migrate_literature_chunks()
     migrate_session_recorded_at()
+    migrate_session_live_summary()
     migrate_accounts()
 
 
@@ -71,6 +72,14 @@ def migrate_session_recorded_at() -> None:
         conn.execute(
             text("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS recorded_at_source VARCHAR(10)")
         )
+
+
+def migrate_session_live_summary() -> None:
+    """Databases created before live coaching lack the column for what it counted
+    (create_all never alters existing tables). Idempotent; existing rows keep
+    NULL, which means "not recorded with live coaching"."""
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE sessions ADD COLUMN IF NOT EXISTS live_summary JSON"))
 
 
 def migrate_accounts() -> None:

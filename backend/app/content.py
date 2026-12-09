@@ -19,26 +19,31 @@ MOVEMENT_CUES = {
         "title": "Leaning the body",
         "cue": "Stand tall with your weight even on both feet, keep your trunk still, and "
                "lift only as far as the shoulder allows without leaning.",
+        "live_cue": "Stand tall. Keep your body still.",
     },
     "shoulder_hiking": {
         "title": "Shrugging the shoulder",
         "cue": "Keep both shoulders level and relaxed, and lift only as high as you can "
                "without the shoulder rising.",
+        "live_cue": "Relax your shoulder. Keep it down.",
     },
     "bent_elbow": {
         "title": "Changing the elbow position",
         "cue": "Use the arm position your PT showed you and keep it the same on every "
                "repetition.",
+        "live_cue": "Watch your elbow. Keep the arm as your PT showed you.",
     },
     "uneven_reps": {
         "title": "Uneven repetitions",
         "cue": "Move at a steady pace, take a short rest between repetitions, and stop the "
                "set if pain builds instead of pushing through it.",
+        "live_cue": None,  # known only once the set is over
     },
     "fast_lowering": {
         "title": "Lowering too fast",
         "cue": "Lower the arm at the same speed you lifted it, for example counting to "
                "three on the way up and three on the way down.",
+        "live_cue": "Lower your arm more slowly.",
     },
 }
 

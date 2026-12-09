@@ -172,6 +172,49 @@ class RecommendationOut(ORMModel):
     created_at: datetime
 
 
+MovementCheckCode = Literal["trunk_lean", "shoulder_hiking", "bent_elbow", "uneven_reps",
+                            "fast_lowering"]
+
+
+class LiveSummary(BaseModel):
+    """What the app's live coaching counted in the browser while a recording was
+    made (frontend/src/live/summary.ts). It travels with the upload and is stored
+    as it is, to be shown next to the report as "live estimates". It is advisory:
+    the score, the red flags and the recommendation come from the recording
+    alone and never read it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: str = Field(min_length=1, max_length=20)
+    # Why the set ended: the repetitions were done, a long pause, the Finish
+    # button, or the "Stop, I feel pain" button.
+    ended: Literal["target", "pause", "manual", "pain"]
+    reps: int = Field(ge=0, le=200)
+    target_reps: int = Field(ge=1, le=200)
+    target_rom_deg: float = Field(ge=0, le=200)
+    peaks_deg: list[float] = Field(max_length=200)  # the top of each repetition
+    target_hits: int = Field(ge=0, le=200)  # repetitions that reached the target
+    side: Literal["left", "right"] | None = None
+    camera_view: Literal["front", "side", "oblique", "unknown"] = "unknown"
+    # Coaching points: movement check -> the repetitions (from 1) it showed in.
+    faults: dict[MovementCheckCode, list[int]] = Field(default_factory=dict)
+
+    @field_validator("peaks_deg")
+    @classmethod
+    def _angles_in_range(cls, peaks: list[float]) -> list[float]:
+        if any(not 0 <= p <= 200 for p in peaks):
+            raise ValueError("a repetition peak must be between 0 and 200 degrees")
+        return peaks
+
+    @field_validator("faults")
+    @classmethod
+    def _repetition_numbers(cls, faults: dict[str, list[int]]) -> dict[str, list[int]]:
+        for reps in faults.values():
+            if len(reps) > 200 or any(not 1 <= n <= 200 for n in reps):
+                raise ValueError("coaching points list repetition numbers from 1 to 200")
+        return faults
+
+
 class SessionOut(ORMModel):
     id: int
     exercise: str
@@ -182,6 +225,8 @@ class SessionOut(ORMModel):
     # upload time. recorded_at_source says which ("metadata" | "upload").
     recorded_at: datetime | None = None
     recorded_at_source: str | None = None
+    # What live coaching counted while it was recorded; None for any other recording.
+    live_summary: LiveSummary | None = None
     metrics: SessionMetricsOut | None = None
     recommendation: RecommendationOut | None = None
 

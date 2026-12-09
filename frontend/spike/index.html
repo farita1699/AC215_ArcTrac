@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ArcTrac live pose benchmark</title>
+    <link rel="icon" href="/favicon.svg" />
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; color: #1f2933; background: #f5f7fa; }
+      main { max-width: 56rem; margin: 0 auto; }
+      h1 { font-size: 1.3rem; margin: 0 0 0.25rem; }
+      p { margin: 0.25rem 0 0.75rem; color: #52606d; font-size: 0.9rem; }
+      fieldset { border: 1px solid #cbd2d9; border-radius: 8px; margin: 0 0 0.75rem; padding: 0.5rem 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; }
+      label { font-size: 0.9rem; display: inline-flex; gap: 0.35rem; align-items: center; }
+      select, button { font-size: 1rem; padding: 0.4rem 0.7rem; border-radius: 8px; border: 1px solid #9aa5b1; background: #fff; }
+      button.go { background: #2563eb; color: #fff; border-color: #2563eb; }
+      button:disabled { opacity: 0.5; }
+      .stage { position: relative; background: #000; border-radius: 8px; overflow: hidden; min-height: 8rem; }
+      .stage video { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: contain; }
+      .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+      #hud { position: absolute; left: 0.5rem; top: 0.5rem; background: rgb(0 0 0 / 65%); color: #fff; padding: 0.3rem 0.6rem; border-radius: 6px; font: 0.85rem ui-monospace, monospace; white-space: pre; }
+      #status { font-weight: 600; color: #1f2933; min-height: 1.2rem; }
+      .scroll { overflow-x: auto; }
+      table { border-collapse: collapse; font-size: 0.82rem; width: 100%; background: #fff; }
+      th, td { border: 1px solid #cbd2d9; padding: 0.3rem 0.45rem; text-align: right; white-space: nowrap; }
+      th:first-child, td:first-child { text-align: left; }
+      td.bad { background: #fde8e8; }
+      td.good { background: #e3f5e9; }
+      textarea { width: 100%; box-sizing: border-box; height: 7rem; font: 0.75rem ui-monospace, monospace; margin-top: 0.75rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>ArcTrac live pose benchmark</h1>
+      <p>
+        Spike for the live coaching mode. It runs MediaPipe Pose Landmarker in this browser on the camera (or a test
+        clip), with the recorder running as it would in the app, and reports how fast each model and backend is on
+        this device. Stand in view and raise an arm a few times while it runs.
+      </p>
+
+      <fieldset>
+        <label>Source
+          <select id="source">
+            <option value="camera-user">Front camera</option>
+            <option value="camera-environment">Back camera</option>
+            <option value="clip">Test clip</option>
+          </select>
+        </label>
+        <label>Seconds per run
+          <select id="seconds">
+            <option value="8">8</option>
+            <option value="30">30</option>
+            <option value="120">120 (heat test)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="record" checked /> Record while tracking</label>
+        <label><input type="checkbox" id="cap" checked /> Track at 15 per second (as the app would)</label>
+      </fieldset>
+      <fieldset>
+        <button id="run" class="go">Run all four</button>
+        <button id="stop" disabled>Stop</button>
+        <button id="copy">Copy results</button>
+      </fieldset>
+
+      <p id="status" role="status">Ready.</p>
+      <div class="stage">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div id="hud"></div>
+      </div>
+
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Run</th><th>Load ms</th><th>First ms</th><th>Median ms</th><th>p95 ms</th><th>Max ms</th>
+              <th>Tracked /s</th><th>Camera /s</th><th>Stalls</th><th>Timer frames</th><th>Person %</th><th>Arm %</th><th>Peak °</th><th>Clip MB</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <textarea id="json" readonly aria-label="Results as JSON"></textarea>
+    </main>
+    <script type="module" src="./bench.ts"></script>
+  </body>
+</html>

@@ -15,6 +15,7 @@ from fastapi import (
     Response,
     UploadFile,
 )
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DBSession
 
@@ -22,7 +23,7 @@ from app.api.deps import current_patient
 from app.core.config import settings
 from app.core.db import get_db
 from app.models import ExercisePlan, Patient, Session, SessionStatus
-from app.schemas import Exercise, ProgressOut, SessionOut, SessionSummary
+from app.schemas import Exercise, LiveSummary, ProgressOut, SessionOut, SessionSummary
 from app.services import mailer
 from app.services import patients as svc
 from app.services.pipeline import process_session
@@ -32,6 +33,22 @@ log = logging.getLogger(__name__)
 router = APIRouter(tags=["sessions"])
 
 VALID_EXERCISES = set(get_args(Exercise))
+MAX_LIVE_SUMMARY_CHARS = 20_000  # a full one is under 2,000
+
+
+def _live_summary(raw: str | None) -> dict | None:
+    """The optional live-coaching summary of an upload, checked against its
+    schema. A malformed one is refused rather than stored half-understood."""
+    if raw is None or not raw.strip():
+        return None
+    if len(raw) > MAX_LIVE_SUMMARY_CHARS:
+        raise HTTPException(422, "live_summary is too long")
+    try:
+        return LiveSummary.model_validate_json(raw).model_dump(mode="json")
+    except ValidationError as exc:
+        problems = "; ".join(f"{'.'.join(map(str, e['loc'])) or 'live_summary'}: {e['msg']}"
+                             for e in exc.errors()[:3])
+        raise HTTPException(422, f"live_summary is not valid: {problems}") from exc
 
 
 @router.post("/sessions", response_model=SessionOut, status_code=202)
@@ -39,13 +56,19 @@ async def create_session(
     background: BackgroundTasks,
     exercise: str = Form(...),
     video: UploadFile = File(...),
+    live_summary: str | None = Form(None),
     patient: Patient = Depends(current_patient),
     db: DBSession = Depends(get_db),
 ):
     """Upload an exercise recording. Returns 202 immediately; poll GET /sessions/{id}
-    until status is `complete`, `needs_retake`, or `failed`."""
+    until status is `complete`, `needs_retake`, or `failed`.
+
+    `live_summary` (optional, JSON: schemas.LiveSummary) is what the app's live
+    coaching counted while the recording was made. It is stored with the session
+    and shown as "live estimates"; the analysis of the recording does not use it."""
     if exercise not in VALID_EXERCISES:
         raise HTTPException(400, f"exercise must be one of {sorted(VALID_EXERCISES)}")
+    live = _live_summary(live_summary)
     # The score and the safety limit both come from the prescribed targets, so a
     # recording of an exercise without targets cannot be judged.
     has_plan = db.scalar(select(ExercisePlan.id).where(ExercisePlan.patient_id == patient.id,
@@ -69,6 +92,7 @@ async def create_session(
         video_path=str(dest),
         recorded_at=recorded_at,
         recorded_at_source=recorded_at_source,
+        live_summary=live,
     )
     db.add(sess)
     db.commit()

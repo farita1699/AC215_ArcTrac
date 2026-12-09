@@ -34,7 +34,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from app.angles import LANDMARKS, Rep, angle_between, segment_reps, smooth
+from app.angles import (
+    LANDMARKS,
+    SWING_DEFAULT_DEG,
+    Rep,
+    angle_between,
+    segment_reps,
+    smooth,
+)
 from app.pose import Frame, VideoPose
 
 CHECKS_VERSION = "checks-0.2"
@@ -97,11 +104,10 @@ class _Ctx:
     view: str
 
     def rep_frames(self, rep: Rep, top_only: bool = False) -> np.ndarray:
-        """Frame indices of one repetition, or only of its part above the high threshold."""
+        """Frame indices of one repetition, or only of its part above its high line."""
         if top_only:
             return self.tracked[rep.rise : rep.fall + 1]
-        end = rep.end if rep.end is not None else len(self.tracked) - 1
-        return self.tracked[rep.start : end + 1]
+        return self.tracked[rep.start : rep.last + 1]
 
 
 def _result(check: str, value: float, reps: list[int], detail: str = "") -> dict:
@@ -335,10 +341,11 @@ CHECKS = (trunk_lean, shoulder_hiking, bent_elbow, uneven_reps, fast_lowering)
 
 def assess(
     video: VideoPose, side: str, elevation: np.ndarray, source: str = "image",
-    min_visibility: float = 0.5,
+    min_visibility: float = 0.5, swing: float = SWING_DEFAULT_DEG,
 ) -> Movement:
     """Run every check for the exercising `side`, given its smoothed elevation
-    angle per frame (NaN where not tracked; the same series rep_count uses)."""
+    angle per frame (NaN where not tracked; the same series rep_count uses) and
+    the swing that makes a repetition (angles.swing_for)."""
     tracked = np.flatnonzero(~np.isnan(elevation))
     if tracked.size == 0:
         return Movement("unknown", [])
@@ -346,7 +353,7 @@ def assess(
     with np.errstate(invalid="ignore"):
         rest = elevation <= lo + REST_FRAC * (hi - lo)  # NaN -> False
     view = camera_view(video, np.flatnonzero(rest))
-    reps = segment_reps(elevation)
+    reps = segment_reps(elevation, swing)
     if not reps:
         return Movement(view, [_skip(c.__name__, "no complete repetition was detected")
                                for c in CHECKS])

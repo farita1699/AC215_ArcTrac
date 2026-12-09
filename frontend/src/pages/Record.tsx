@@ -2,14 +2,21 @@ import { useCallback, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
-import { EXERCISES, type Exercise } from '../api/types'
+import { EXERCISES, type Exercise, type LiveSummary } from '../api/types'
 import CameraRecorder from '../components/CameraRecorder'
 import ExerciseFigure from '../components/ExerciseFigure'
 import Icon from '../components/Icon'
+import LiveCoach from '../components/LiveCoach'
 import { exerciseLabel, phaseLabel } from '../components/format'
 import { Button, Card, ErrorText, Loading, Notice, PageHeader } from '../components/ui'
 
-type Source = 'camera' | 'file'
+type Source = 'camera' | 'live' | 'file'
+
+const SOURCES: { value: Source; label: string; icon: 'camera' | 'record' | 'upload' }[] = [
+  { value: 'camera', label: 'Use the camera', icon: 'camera' },
+  { value: 'live', label: 'Live coaching', icon: 'record' },
+  { value: 'file', label: 'Upload a video file', icon: 'upload' },
+]
 
 export default function Record() {
   const plan = useQuery({ queryKey: ['plan'], queryFn: api.plan })
@@ -18,6 +25,7 @@ export default function Record() {
   const [picked, setPicked] = useState<Exercise | null>(null)
   const [source, setSource] = useState<Source>('camera')
   const [clip, setClip] = useState<File | null>(null)
+  const [live, setLive] = useState<LiveSummary | null>(null) // what live coaching counted in `clip`
   const qc = useQueryClient()
   const nav = useNavigate()
 
@@ -28,7 +36,7 @@ export default function Record() {
   const cameraTip = how?.camera ?? 'Face the camera.'
 
   const upload = useMutation({
-    mutationFn: () => api.uploadSession(exercise!, clip!),
+    mutationFn: () => api.uploadSession(exercise!, clip!, source === 'live' ? live : null),
     onSuccess: (s) => {
       for (const key of ['sessions', 'adherence']) qc.invalidateQueries({ queryKey: [key] })
       nav(`/sessions/${s.id}`)
@@ -36,22 +44,31 @@ export default function Record() {
   })
 
   const choose = (e: Exercise) => {
-    if (e !== exercise && source === 'camera') setClip(null) // the recorder starts over for another exercise
+    // The recorder, or the live coach, starts over for another exercise.
+    if (e !== exercise && source !== 'file') {
+      setClip(null)
+      setLive(null)
+    }
     setPicked(e)
     upload.reset()
   }
   const switchSource = (s: Source) => {
     setSource(s)
     setClip(null) // a clip from the other source is not carried over
+    setLive(null)
     upload.reset()
   }
   const onClip = useCallback((file: File | null) => setClip(file), [])
+  const onLiveClip = useCallback((file: File | null, summary: LiveSummary | null) => {
+    setClip(file)
+    setLive(summary)
+  }, [])
 
   if (plan.isLoading) return <Loading />
 
   return (
     <div className="max-w-3xl space-y-5">
-      <PageHeader title="Record an exercise" subtitle="Choose the exercise, record it or upload a video, and ArcTrac measures your range of motion." />
+      <PageHeader title="Record an exercise" subtitle="Choose the exercise, record it or upload a video, and ArcTrac measures your range of motion. Live coaching guides you while you move." />
 
       {plan.data?.length === 0 && (
         <Notice tone="warn">
@@ -117,9 +134,9 @@ export default function Record() {
             </ul>
           </Card>
 
-          <Card title="3. Record or upload">
-            <div role="tablist" aria-label="Where the video comes from" className="mb-4 inline-flex gap-1 rounded-xl bg-neutral-100 p-1">
-              {([['camera', 'Use the camera'], ['file', 'Upload a video file']] as const).map(([value, label]) => (
+          <Card title="3. Record, practise live or upload">
+            <div role="tablist" aria-label="Where the video comes from" className="mb-4 inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-neutral-100 p-1">
+              {SOURCES.map(({ value, label, icon }) => (
                 <button
                   key={value}
                   type="button"
@@ -130,7 +147,7 @@ export default function Record() {
                     source === value ? 'bg-white text-ink shadow-sm ring-1 ring-line' : 'text-neutral-600 hover:text-ink'
                   }`}
                 >
-                  <Icon name={value === 'camera' ? 'camera' : 'upload'} size={16} />
+                  <Icon name={icon} size={16} />
                   {label}
                 </button>
               ))}
@@ -138,6 +155,15 @@ export default function Record() {
 
             {source === 'camera' ? (
               <CameraRecorder key={exercise} tip={cameraTip} onChange={onClip} />
+            ) : source === 'live' ? (
+              // Only an exercise with targets can be chosen, so `target` is there; rotation is not an elevation angle.
+              exercise === 'external_rotation' || !target ? (
+                <Notice tone="neutral">
+                  Live coaching cannot follow this exercise yet. Record it with the camera or upload a video.
+                </Notice>
+              ) : (
+                <LiveCoach key={exercise} plan={target} tip={cameraTip} preferredSide={me.data?.affected_side} guidance={how?.checks} onClip={onLiveClip} />
+              )
             ) : (
               <div>
                 <input
@@ -155,16 +181,19 @@ export default function Record() {
             )}
           </Card>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={() => upload.mutate()} disabled={!clip || upload.isPending}>
-              {upload.isPending ? 'Sending…' : 'Analyse this recording'}
-              {!upload.isPending && <Icon name="arrowRight" size={16} />}
-            </Button>
-            {clip && !upload.isPending && (
-              <span className="font-ui text-xs text-neutral-500">{(clip.size / 1_048_576).toFixed(1)} MB ready to send</span>
-            )}
-            <ErrorText error={upload.error} />
-          </div>
+          {/* Live coaching has something to send only once a set has been recorded. */}
+          {(source !== 'live' || clip) && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={() => upload.mutate()} disabled={!clip || upload.isPending}>
+                {upload.isPending ? 'Sending…' : 'Analyse this recording'}
+                {!upload.isPending && <Icon name="arrowRight" size={16} />}
+              </Button>
+              {clip && !upload.isPending && (
+                <span className="font-ui text-xs text-neutral-500">{(clip.size / 1_048_576).toFixed(1)} MB ready to send</span>
+              )}
+              <ErrorText error={upload.error} />
+            </div>
+          )}
         </>
       )}
     </div>

@@ -31,7 +31,7 @@ physical therapist each get their own set of pages after signing in:
 
 | Who | Pages |
 |---|---|
-| Patient | Dashboard (recovery roadmap, movement against the target, adherence), Record an exercise (camera or file upload), Sessions and the report of each one, Health check-in, Ask the assistant, Exercise guide, Recovery technology, Official handbooks, Profile and targets |
+| Patient | Dashboard (recovery roadmap, movement against the target, adherence), Record an exercise (camera, live coaching or file upload), Sessions and the report of each one, Health check-in, Ask the assistant, Exercise guide, Recovery technology, Official handbooks, Profile and targets |
 | Physical therapist | Patients (everyone linked with the therapist's code), one patient's sessions, check-ins and targets, the same reference pages, Profile with the link code |
 
 What was added since Milestone 3 is listed in
@@ -77,14 +77,14 @@ settings: demo sign-ins and Gemini.
 
 | Kind | What is tested | Where | Tests |
 |---|---|---|---|
-| Unit | Scoring, video metadata, mail formatting, the clients for the CV and agent services, the recovery roadmap | [`backend/tests`](backend/tests) | 142 with the integration tests below |
+| Unit | Scoring, video metadata, mail formatting, the clients for the CV and agent services, the recovery roadmap | [`backend/tests`](backend/tests) | 157 with the integration tests below |
 | Unit | Chunking of the sources, retrieval and ranking, the recommendation rules and its escalation check, chat rules, literature sync, the retrieval and feedback evaluators | [`services/agent/tests`](services/agent/tests) | 209 |
-| Unit | Joint angles, repetition counting, quality gate, movement checks, evaluation metrics and reports | [`services/cv-pipeline/tests`](services/cv-pipeline/tests) | 234 |
-| Unit | React components, formatting helpers, the API client and the sign-in state (Vitest, Testing Library) | `*.test.ts(x)` next to the code in [`frontend/src`](frontend/src) | 505 |
+| Unit | Joint angles, repetition counting, quality gate, movement checks, evaluation metrics and reports, the fixture and the agreement report that hold live coaching to the service | [`services/cv-pipeline/tests`](services/cv-pipeline/tests) | 292 |
+| Unit | React components, formatting helpers, the API client, the sign-in state and live coaching (pose geometry, repetition and form tracking, cues, voice, recording, and its agreement with the CV service on a shared fixture) (Vitest, Testing Library) | `*.test.ts(x)` next to the code in [`frontend/src`](frontend/src) | 918 |
 | Integration | Every backend route through FastAPI's test client on SQLite, with the CV and agent services replaced by stubs: accounts and sessions, the recording pipeline, chat, news, the therapist's access rules, the seed | [`backend/tests`](backend/tests) | see above |
-| Integration | The gateway: access code, cookie, proxying to the backend, static files | [`frontend/gateway/tests`](frontend/gateway/tests) | 20 |
-| Integration | The CV service's endpoints with the pose step replaced by synthetic landmarks | [`services/cv-pipeline/tests/test_service.py`](services/cv-pipeline/tests/test_service.py) | 6 of the 234 |
-| System (end-to-end) | A real browser against the whole docker compose stack (gateway, backend, CV, agent, Postgres): registering, signing in and out, setting targets, uploading a clip that goes through the CV service, a health check-in, a chat question, a therapist linking a patient and setting targets, access rules, and each service's health | [`e2e/tests`](e2e/tests) | 20 (18 desktop, 2 at phone width) |
+| Integration | The gateway: access code, cookie, proxying to the backend, static files and their caching | [`frontend/gateway/tests`](frontend/gateway/tests) | 23 |
+| Integration | The CV service's endpoints with the pose step replaced by synthetic landmarks | [`services/cv-pipeline/tests/test_service.py`](services/cv-pipeline/tests/test_service.py) | 10 of the 292 |
+| System (end-to-end) | A real browser against the whole docker compose stack (gateway, backend, CV, agent, Postgres): registering, signing in and out, setting targets, uploading a clip that goes through the CV service, a health check-in, a chat question, a therapist linking a patient and setting targets, access rules, each service's health, and live coaching with a stand-in camera | [`e2e/tests`](e2e/tests) | 22 (18 desktop, 2 at phone width, 2 for live coaching, one of which needs a clip of a person and is skipped without it) |
 
 Run them:
 
@@ -124,6 +124,11 @@ What the unit and integration tests do not reach, and why:
 - The end-to-end clip has no person in it, so it checks the path up to the quality gate
   (`needs_retake`). A recording of a real person, and recording with the camera, are
   checked by hand.
+- The stand-in camera of the live coaching test shows a test pattern, so that test
+  stops at the set-up check. The whole path (a set counted, recorded, sent and
+  reported) runs when `E2E_LIVE_CLIP` names a video of a person:
+  `E2E_LIVE_CLIP=/path/to/clip.mp4 npx playwright test live` in `e2e/`. The repository
+  keeps no video, so CI skips it.
 - The end-to-end tests found a fault the unit tests had missed: the gateway's shared
   HTTP client remembered the session cookie from one sign-in and sent it for the next
   visitor. It is fixed in `frontend/gateway/app.py` and has its own gateway test now.
@@ -164,6 +169,7 @@ service stays on that version until the next `bash deploy/deploy.sh`.
 | Exercise guide and recovery roadmap, with the patient's current stage from the surgery date | [`backend/app/api/guide.py`](backend/app/api/guide.py) |
 | Adherence: weekly goal, streak and a calendar of practice days | [`backend/app/services/patients.py`](backend/app/services/patients.py) |
 | Recording in the browser with the device camera, next to file upload | [`frontend/src/components/CameraRecorder.tsx`](frontend/src/components/CameraRecorder.tsx) |
+| Live coaching: the patient sees themselves with the target and limit lines of their plan, the live shoulder angle, a repetition counter and short cues on screen and by voice (set-up, limit, form, progress). Pose tracking runs in the browser, so no video leaves the device while practising. Repetitions are counted with the CV service's rule while the person moves, so the counter, the summary and the later report count alike. The set is recorded on the device and the patient chooses afterwards whether to send it for the scored report; the live numbers are stored with it as estimates and never used for the score | [`frontend/src/components/LiveCoach.tsx`](frontend/src/components/LiveCoach.tsx), [`frontend/src/live/`](frontend/src/live), [`backend/app/api/sessions.py`](backend/app/api/sessions.py) |
 | PT portal: a therapist sees the patients linked with their code, reads their sessions and sets their targets | [`backend/app/api/therapist.py`](backend/app/api/therapist.py), [`frontend/src/pages/pt/`](frontend/src/pages/pt) |
 
 With accounts, every API call except the health checks and `/api/v1/auth/*` needs a
@@ -873,6 +879,8 @@ trend contradiction, no new load. Reports and every answer:
 | `make test` | Unit and integration tests of the backend, agent, gateway, CV code and frontend (no Docker or GCP needed; requires `uv` and Node) |
 | `make coverage` | The same tests with coverage tables; fails below each project's floor |
 | `make e2e` | End-to-end browser tests (Playwright) against the running stack; run `make up` first |
+| `make live-parity` | Rewrite the fixture that the CV tests and the frontend tests both read, after a deliberate change to the angle, repetition or movement-check rules |
+| `make eval-live` | Replay the REHAB24-6 abduction landmarks through the live tracker and compare with the CV service ([report](docs/cv/live_agreement.md)); needs the cached poses of `make eval-rehab24` and Node |
 | `make lint` | Ruff on the four Python services, oxlint and the type-check on the frontend |
 
 After pulling changes that touch a `Dockerfile`, `pyproject.toml`, `uv.lock` or

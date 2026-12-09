@@ -147,6 +147,26 @@ export interface ServiceIssue {
 // When the exercise was recorded: 'metadata' = from the video file, 'upload' = upload time.
 export type RecordedAtSource = 'metadata' | 'upload'
 
+/** What live coaching counted while a recording was made (frontend src/live).
+ *  Sent along with the recording and shown next to its report as "live
+ *  estimates"; the score and the recommendation never use it. */
+export interface LiveSummary {
+  version: string
+  /** Why the set ended: repetitions done, a long pause, the Finish button, the pain button. */
+  ended: 'target' | 'pause' | 'manual' | 'pain'
+  reps: number
+  target_reps: number
+  target_rom_deg: number
+  /** The top of each repetition, in degrees. */
+  peaks_deg: number[]
+  /** How many repetitions reached the target. */
+  target_hits: number
+  side: Side | null
+  camera_view: 'front' | 'side' | 'oblique' | 'unknown'
+  /** Coaching points by movement check code, each with the repetitions it showed in. */
+  faults: Record<string, number[]>
+}
+
 export interface Session {
   id: number
   exercise: Exercise
@@ -155,6 +175,7 @@ export interface Session {
   created_at: string
   recorded_at: string | null
   recorded_at_source: RecordedAtSource | null
+  live_summary: LiveSummary | null
   metrics: SessionMetrics | null
   recommendation: Recommendation | null
   service_issues: ServiceIssue[]
@@ -188,7 +209,8 @@ export interface GuideExercise {
   summary: string
   camera: string
   steps: string[]
-  checks: { check: string; title: string; cue: string }[]
+  /** `live_cue` is the short form shown and spoken during live coaching, where a check has one. */
+  checks: { check: string; title: string; cue: string; live_cue?: string | null }[]
 }
 
 export interface ExerciseGuide {

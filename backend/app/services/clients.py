@@ -49,13 +49,19 @@ def auth_headers(url: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def analyze_video(video_path: Path, exercise: str) -> CVAnalyzeResponse:
+def analyze_video(video_path: Path, exercise: str,
+                  target_rom_deg: float | None = None) -> CVAnalyzeResponse:
+    """`target_rom_deg` is the target angle of the patient's plan for this exercise,
+    when there is one: the CV service sizes its repetition rule by it."""
     url = f"{settings.cv_service_url}/analyze"
+    data: dict[str, str | float] = {"exercise": exercise}
+    if target_rom_deg is not None:
+        data["target_rom_deg"] = target_rom_deg
     with video_path.open("rb") as f:
         resp = httpx.post(
             url,
             files={"video": (video_path.name, f, "video/mp4")},
-            data={"exercise": exercise},
+            data=data,
             headers=auth_headers(url),
             timeout=settings.service_timeout_s,
         )

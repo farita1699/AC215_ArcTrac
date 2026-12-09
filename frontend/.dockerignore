@@ -5,3 +5,6 @@ gateway/.venv
 gateway/.pytest_cache
 gateway/.ruff_cache
 **/__pycache__
+spike
+public/mediapipe
+public/models

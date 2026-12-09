@@ -25,3 +25,10 @@ coverage
 *.njsproj
 *.sln
 *.sw?
+
+# live coaching spike: files copied by spike/setup.mjs (WASM runtime, pose models, a test clip)
+spike/public
+
+# live coaching: the pose runtime and model, put here by scripts/pose-assets.mjs
+public/mediapipe
+public/models

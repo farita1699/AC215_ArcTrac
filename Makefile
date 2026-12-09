@@ -1,4 +1,4 @@
-.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv eval-rehab24 finetune-yolo finetune-yolo-smoke test coverage e2e lint dev-backend dev-frontend dev-cv dev-agent clean
+.PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv eval-rehab24 eval-live live-parity finetune-yolo finetune-yolo-smoke test coverage e2e lint dev-backend dev-frontend dev-cv dev-agent clean
 
 DVC = uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc
 .PHONY: data-version data-check data-status data-add data-push data-pull
@@ -78,6 +78,12 @@ eval-rehab24:  ## score MediaPipe lite/full/heavy (and YOLO26-pose, MoveNet for 
 	@$(DVC) status --quiet $(REHAB24_INPUTS) || { echo "REHAB24-6 data or model files differ from their committed pointers (partial pull or edited file): run make data-pull first. dvc repro would otherwise re-version them."; exit 1; }
 	$(DVC) repro --pull rehab24-eval  # --pull: landmarks already pushed are downloaded, not re-extracted
 	@sed -n '1,/^## What is compared/p' docs/cv/eval_rehab24.md && echo "full report: docs/cv/eval_rehab24.md"
+
+eval-live:     ## live coaching (the browser's tracker) against the CV service on the cached REHAB24-6 landmarks -> docs/cv/live_agreement.md (needs make eval-rehab24 once, and npm ci in frontend)
+	uv run --locked --project services/cv-pipeline --extra eval python services/cv-pipeline/eval/live_agreement.py
+
+live-parity:   ## write the fixture both the CV tests and the live-coaching tests check (frontend/src/test/live-parity.json) again, after a deliberate change to the CV rules
+	cd services/cv-pipeline && uv run --locked python -m tests.live_parity
 
 finetune-yolo: ## fine-tune YOLO26n-pose on UCO in a Vertex AI GPU job (team split's train folder; live in W&B ArcTrac) -> models/finetuned/, metrics/uco_finetune.json, recorded with dvc commit (frozen stage uco-finetune; needs gcloud auth login; then make data-push)
 	uv run --locked --project services/cv-pipeline --extra eval python services/cv-pipeline/eval/vertex_finetune.py

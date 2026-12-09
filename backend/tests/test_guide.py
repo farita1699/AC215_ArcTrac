@@ -21,6 +21,11 @@ def test_exercise_guide_covers_every_exercise_with_cues(patient):
     for entry in guide["exercises"]:
         assert entry["steps"] and entry["camera"]
         assert all(c["cue"] and c["title"] for c in entry["checks"])
+        # Short wording for live coaching: every check that can be judged while the
+        # patient moves has one; uneven repetitions are known only after the set.
+        for c in entry["checks"]:
+            assert bool(c["live_cue"]) == (c["check"] != "uneven_reps")
+            assert c["live_cue"] is None or len(c["live_cue"]) <= 60
     assert "physical therapist" in guide["note"]
 
 

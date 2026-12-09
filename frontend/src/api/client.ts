@@ -9,6 +9,7 @@ import type {
   Handbook,
   HealthUpdate,
   LibrarySource,
+  LiveSummary,
   News,
   Patient,
   PatientProfileInput,
@@ -113,10 +114,11 @@ export const api = {
   // ---- sessions
   sessions: () => request<SessionSummary[]>('/sessions'),
   session: (id: number) => request<Session>(`/sessions/${id}`),
-  uploadSession: (exercise: Exercise, video: File) => {
+  uploadSession: (exercise: Exercise, video: File, live?: LiveSummary | null) => {
     const form = new FormData()
     form.append('exercise', exercise)
     form.append('video', video)
+    if (live) form.append('live_summary', JSON.stringify(live)) // what live coaching counted, for the record
     return request<Session>('/sessions', { method: 'POST', body: form })
   },
   forward: (id: number) => request<Session>(`/sessions/${id}/forward`, send('POST')),

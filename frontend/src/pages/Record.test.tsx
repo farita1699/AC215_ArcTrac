@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from '../api/client'
-import type { ExercisePlan, Patient } from '../api/types'
+import type { ExercisePlan, LiveSummary, Patient } from '../api/types'
 import { guide, makePatient, makePlan, makeSession } from '../test/fixtures'
 import { renderApp } from '../test/render'
 import Record from './Record'
@@ -19,6 +19,52 @@ vi.mock('../components/CameraRecorder', () => ({
     </div>
   ),
 }))
+
+// So has live coaching (LiveCoach.test.tsx). Its stand-in shows what it was given.
+vi.mock('../components/LiveCoach', () => ({
+  default: ({
+    plan,
+    tip,
+    preferredSide,
+    guidance,
+    onClip,
+  }: {
+    plan: ExercisePlan
+    tip: string
+    preferredSide?: string | null
+    guidance?: { check: string }[]
+    onClip: (clip: File | null, live: LiveSummary | null) => void
+  }) => (
+    <>
+      <p>
+        Live coach: {plan.exercise} to {plan.target_rom_deg}°, {preferredSide ?? 'either'} arm. {tip}
+      </p>
+      <p>Coaching points: {guidance?.map((g) => g.check).join(', ') ?? 'none'}</p>
+      <button type="button" onClick={() => onClip(new File(['frames'], 'live.webm', { type: 'video/webm' }), liveSet)}>
+        Finish a live set
+      </button>
+      <button type="button" onClick={() => onClip(null, null)}>
+        Discard the live set
+      </button>
+    </>
+  ),
+}))
+
+// vi.mock is hoisted above the imports, so what its stand-in hands over is made in the same way.
+const liveSet = vi.hoisted(
+  (): LiveSummary => ({
+    version: 'live-1',
+    ended: 'target',
+    reps: 10,
+    target_reps: 10,
+    target_rom_deg: 150,
+    peaks_deg: [148.2, 151, 150.4],
+    target_hits: 2,
+    side: 'right',
+    camera_view: 'side',
+    faults: { trunk_lean: [2] },
+  }),
+)
 
 const plans = [
   makePlan({ id: 1, exercise: 'flexion', phase: 'phase_2', target_rom_deg: 150, target_reps: 10, max_rom_deg: 160 }),
@@ -217,7 +263,7 @@ describe('uploading a video file', () => {
     await user.upload(screen.getByLabelText('Video file'), file)
     await user.click(analyse())
 
-    expect(upload).toHaveBeenCalledWith('abduction', file)
+    expect(upload).toHaveBeenCalledWith('abduction', file, null) // no live summary: it was not a live set
     expect(await screen.findByText('The page of the new session')).toBeInTheDocument()
   })
 
@@ -263,5 +309,122 @@ describe('uploading a video file', () => {
     // Going back to the camera starts afresh: the error belongs to the file.
     await user.click(screen.getByRole('tab', { name: 'Use the camera' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+})
+
+describe('live coaching', () => {
+  const liveTab = () => screen.getByRole('tab', { name: 'Live coaching' })
+
+  it('is offered between recording and uploading', async () => {
+    show()
+    await loaded()
+    expect(within(screen.getByRole('tablist')).getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'Use the camera',
+      'Live coaching',
+      'Upload a video file',
+    ])
+    expect(liveTab()).toHaveAttribute('aria-selected', 'false')
+    expect(screen.queryByText(/^Live coach:/)).not.toBeInTheDocument()
+  })
+
+  it("coaches the chosen exercise to its targets, watching the patient's affected arm", async () => {
+    const { user } = show({ me: makePatient({ affected_side: 'left' }) })
+    await loaded()
+    await user.click(liveTab())
+    expect(liveTab()).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByText('Live coach: flexion to 150°, left arm. Stand side-on to the camera.')).toBeInTheDocument()
+    expect(screen.queryByText(/^Camera says/)).not.toBeInTheDocument()
+
+    await user.click(exercise(/Side raise/))
+    expect(screen.getByText('Live coach: abduction to 90°, left arm. Face the camera squarely.')).toBeInTheDocument()
+  })
+
+  it("hands it the guide's advice for the exercise, for the summary of a set", async () => {
+    const { user } = show()
+    await loaded()
+    await user.click(liveTab())
+    expect(await screen.findByText('Coaching points: shoulder_hike, elbow_bend')).toBeInTheDocument()
+    await user.click(exercise(/Scaption/)) // not in the guide
+    expect(screen.getByText('Coaching points: none')).toBeInTheDocument()
+  })
+
+  it('watches either arm when no affected side is on record', async () => {
+    const { user } = show({ me: makePatient({ affected_side: null }) })
+    await loaded()
+    await user.click(liveTab())
+    expect(await screen.findByText(/^Live coach: flexion to 150°, either arm\./)).toBeInTheDocument()
+  })
+
+  it('has nothing to analyse until a set has been recorded', async () => {
+    const { user } = show()
+    await loaded()
+    await user.click(screen.getByRole('button', { name: 'Finish a camera recording' }))
+    await user.click(liveTab())
+    expect(screen.queryByRole('button', { name: 'Analyse this recording' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/ready to send/)).not.toBeInTheDocument()
+
+    // Back at the camera the button returns, without the clip from before.
+    await user.click(screen.getByRole('tab', { name: 'Use the camera' }))
+    expect(analyse()).toBeDisabled()
+  })
+
+  it('sends the recording of a live set with what was counted live', async () => {
+    const upload = vi.spyOn(api, 'uploadSession').mockResolvedValue(makeSession({ id: 42 }))
+    const { user } = show()
+    await loaded()
+    await user.click(liveTab())
+    await user.click(await screen.findByRole('button', { name: 'Finish a live set' }))
+    expect(analyse()).toBeEnabled()
+    expect(screen.getByText(/ready to send/)).toBeInTheDocument()
+
+    await user.click(analyse())
+    expect(upload).toHaveBeenCalledTimes(1)
+    expect(upload.mock.calls[0][0]).toBe('flexion')
+    expect(upload.mock.calls[0][1].name).toBe('live.webm')
+    expect(upload.mock.calls[0][2]).toEqual(liveSet)
+    expect(await screen.findByText('The page of the new session')).toBeInTheDocument()
+  })
+
+  it('takes the Analyse button away again when the recording is discarded', async () => {
+    const { user } = show()
+    await loaded()
+    await user.click(liveTab())
+    await user.click(await screen.findByRole('button', { name: 'Finish a live set' }))
+    await user.click(screen.getByRole('button', { name: 'Discard the live set' }))
+    expect(screen.queryByRole('button', { name: 'Analyse this recording' })).not.toBeInTheDocument()
+  })
+
+  it('drops the recording when another exercise is chosen', async () => {
+    const { user } = show()
+    await loaded()
+    await user.click(liveTab())
+    await user.click(await screen.findByRole('button', { name: 'Finish a live set' }))
+    await user.click(exercise(/Side raise/))
+    expect(screen.queryByRole('button', { name: 'Analyse this recording' })).not.toBeInTheDocument()
+  })
+
+  it('does not send the live numbers with a clip from somewhere else', async () => {
+    const upload = vi.spyOn(api, 'uploadSession').mockResolvedValue(makeSession({ id: 42 }))
+    const { user } = show()
+    await loaded()
+    await user.click(liveTab())
+    await user.click(await screen.findByRole('button', { name: 'Finish a live set' }))
+    await user.click(screen.getByRole('tab', { name: 'Use the camera' }))
+    await user.click(screen.getByRole('button', { name: 'Finish a camera recording' }))
+    await user.click(analyse())
+    expect(upload.mock.calls[0][1].name).toBe('camera.webm')
+    expect(upload.mock.calls[0][2]).toBeNull()
+  })
+
+  it('says so for the exercise it cannot follow', async () => {
+    const rotation = makePlan({ id: 4, exercise: 'external_rotation', phase: 'phase_1', target_rom_deg: 40, target_reps: 10, max_rom_deg: null })
+    const { user } = show({ plan: [...plans, rotation] })
+    await loaded()
+    await user.click(liveTab())
+    await user.click(exercise(/External rotation/))
+    expect(screen.getByText(/Live coaching cannot follow this exercise yet\./)).toHaveTextContent(
+      'Record it with the camera or upload a video.',
+    )
+    expect(screen.queryByText(/^Live coach:/)).not.toBeInTheDocument()
   })
 })

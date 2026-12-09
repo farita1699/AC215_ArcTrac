@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from app import movement
-from app.angles import LANDMARKS, active_side, count_reps, elevation_angle, smooth
+from app.angles import LANDMARKS, active_side, count_reps, elevation_angle, smooth, swing_for
 from app.pose import VideoPose
 
 ANGLE_SOURCE = os.getenv("ARCTRAC_ANGLE_SOURCE", "image")
@@ -55,7 +55,10 @@ def side_series(video: VideoPose, side: str, source: str = ANGLE_SOURCE) -> np.n
     return out
 
 
-def analyze(video: VideoPose, exercise: str, source: str = ANGLE_SOURCE) -> Analysis:
+def analyze(video: VideoPose, exercise: str, source: str = ANGLE_SOURCE,
+            target_deg: float | None = None) -> Analysis:
+    """`target_deg` is the target angle of the patient's exercise plan, when there
+    is one: it sets how large a swing of the arm counts as a repetition."""
     if exercise not in ELEVATION_EXERCISES:
         return Analysis(quality_issues=[f"{exercise.replace('_', ' ')} analysis is not available yet"])
     if not video.frames:
@@ -95,11 +98,12 @@ def analyze(video: VideoPose, exercise: str, source: str = ANGLE_SOURCE) -> Anal
     score = round(person_share * tracked_share, 2)
     if issues:
         score = min(score, 0.5)
-    form = movement.assess(video, side, series, source, MIN_VISIBILITY)
+    swing = swing_for(target_deg)
+    form = movement.assess(video, side, series, source, MIN_VISIBILITY, swing)
     return Analysis(
         peak_angle_deg=round(float(valid.max()), 1),
         mean_angle_deg=round(float(valid.mean()), 1),
-        rep_count=count_reps(series),
+        rep_count=count_reps(series, swing),
         quality_score=score,
         quality_issues=issues,
         angle_series=[round(float(x), 1) for x in valid],

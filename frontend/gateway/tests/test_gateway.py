@@ -238,6 +238,53 @@ def test_static_files_and_spa_routes(static):
     assert "outside" not in r.text  # never a file above the static folder
 
 
+def test_hashed_assets_are_kept_for_good_and_the_page_is_checked_each_time(static):
+    client, _ = make(static, code="")
+    assert client.get("/assets/app.js").headers["cache-control"] == "max-age=31536000, immutable"
+    # index.html names the current assets, so a stale copy would miss a release.
+    for path in ("/", "/record", "/index.html"):
+        assert client.get(path).headers["cache-control"] == "no-cache"
+
+
+def test_the_page_is_not_sent_again_to_a_browser_that_has_it(static):
+    client, _ = make(static, code="")
+    first = client.get("/record")
+    again = client.get("/record", headers={"if-none-match": first.headers["etag"]})
+    assert again.status_code == 304 and again.content == b""
+    assert again.headers["etag"] == first.headers["etag"]
+    assert again.headers["cache-control"] == "no-cache"
+    (static / "index.html").write_text("<html>ArcTrac app, next release</html>")
+    changed = client.get("/record", headers={"if-none-match": first.headers["etag"]})
+    assert changed.status_code == 200 and "next release" in changed.text
+
+
+def test_pose_model_is_downloaded_once_even_across_releases(static):
+    import os
+
+    (static / "models").mkdir()
+    (static / "mediapipe" / "wasm").mkdir(parents=True)
+    model = static / "models" / "pose_landmarker_full.task"
+    model.write_bytes(b"model-bytes")
+    (static / "mediapipe" / "wasm" / "vision_wasm_internal.wasm").write_bytes(b"\0asm")
+    client, _ = make(static, code="")
+    first = client.get("/models/pose_landmarker_full.task")
+    assert first.content == b"model-bytes" and first.headers["cache-control"] == "no-cache"
+    tag = first.headers["etag"]
+    assert client.get("/mediapipe/wasm/vision_wasm_internal.wasm").headers["etag"] != tag
+
+    # A new image has the same file with a new modification time: still the same
+    # tag, so the phone keeps its copy. Proxies that compress mark the tag weak.
+    os.utime(model, (1_800_000_000, 1_800_000_000))
+    for held in (tag, f"W/{tag}", f'"something-else", {tag}'):
+        again = client.get("/models/pose_landmarker_full.task", headers={"if-none-match": held})
+        assert again.status_code == 304 and again.content == b"" and again.headers["etag"] == tag
+
+    # A different model is a different tag and is sent in full.
+    model.write_bytes(b"other-bytes")
+    new = client.get("/models/pose_landmarker_full.task", headers={"if-none-match": tag})
+    assert new.status_code == 200 and new.content == b"other-bytes" and new.headers["etag"] != tag
+
+
 def test_health_needs_no_code_and_leaves_the_backend_alone(static):
     # The uptime check calls this every few minutes; touching the backend would keep
     # its (instance-billed) container from ever scaling to zero.

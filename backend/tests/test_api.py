@@ -52,11 +52,14 @@ def test_upload_runs_pipeline_with_stubbed_services(client, monkeypatch_module):
     from app.schemas import AgentRecommendResponse, CVAnalyzeResponse
     from app.services import clients
 
-    monkeypatch_module.setattr(
-        clients, "analyze_video",
-        lambda p, e: CVAnalyzeResponse(peak_angle_deg=110, mean_angle_deg=80, rep_count=10,
-                                       quality_score=0.9, model_version="stub"),
-    )
+    asked = []
+
+    def fake_analyze(path, exercise, target_rom_deg=None):
+        asked.append((exercise, target_rom_deg))
+        return CVAnalyzeResponse(peak_angle_deg=110, mean_angle_deg=80, rep_count=10,
+                                 quality_score=0.9, model_version="stub")
+
+    monkeypatch_module.setattr(clients, "analyze_video", fake_analyze)
     monkeypatch_module.setattr(
         clients, "recommend",
         lambda req: AgentRecommendResponse(summary="ok", body="keep going", citations=[],
@@ -82,6 +85,8 @@ def test_upload_runs_pipeline_with_stubbed_services(client, monkeypatch_module):
     assert provenance["video"]["sha256"] == hashlib.sha256(b"x").hexdigest()
     assert provenance["request_sha256"] == request_identity(provenance["request"])
     assert provenance["request"]["plan"]["target_rom_deg"] == 120
+    # The CV service is told the plan's target: it sizes the repetition rule by it.
+    assert asked == [("flexion", 120)]
     assert s["metrics"]["raw"]["agent_model_version"] == "stub"
     assert client.get("/api/v1/progress").json()["points"][0]["session_id"] == sid
 
@@ -92,7 +97,7 @@ def test_movement_checks_are_stored_and_reach_the_agent(client, monkeypatch):
 
     checks = [{"check": "trunk_lean", "status": "flagged", "value": 14, "threshold": 10,
                "unit": "deg", "severity": "mild", "reps": [2, 3], "detail": "backward"}]
-    monkeypatch.setattr(clients, "analyze_video", lambda p, e: CVAnalyzeResponse(
+    monkeypatch.setattr(clients, "analyze_video", lambda p, e, t=None: CVAnalyzeResponse(
         peak_angle_deg=110, mean_angle_deg=80, rep_count=10, quality_score=0.9,
         model_version="stub", side="right", camera_view="side", movement_checks=checks))
     seen = []
@@ -114,7 +119,7 @@ def test_service_issues_are_stored_and_returned(client, monkeypatch):
     from app.schemas import AgentRecommendResponse, CVAnalyzeResponse
     from app.services import clients
 
-    monkeypatch.setattr(clients, "analyze_video", lambda p, e: CVAnalyzeResponse(
+    monkeypatch.setattr(clients, "analyze_video", lambda p, e, t=None: CVAnalyzeResponse(
         peak_angle_deg=110, mean_angle_deg=80, rep_count=10, quality_score=0.9, model_version="stub"))
     issues = [{"service": "llm", "detail": "429 RESOURCE_EXHAUSTED"}]
     monkeypatch.setattr(clients, "recommend", lambda req: AgentRecommendResponse(
@@ -215,8 +220,9 @@ def test_upload_reads_recording_time_from_video_metadata(client, monkeypatch_mod
 
     monkeypatch_module.setattr(
         clients, "analyze_video",
-        lambda p, e: CVAnalyzeResponse(peak_angle_deg=110, mean_angle_deg=80, rep_count=10,
-                                       quality_score=0.9, model_version="stub"),
+        lambda p, e, t=None: CVAnalyzeResponse(peak_angle_deg=110, mean_angle_deg=80,
+                                               rep_count=10, quality_score=0.9,
+                                               model_version="stub"),
     )
     captured = {}
 
@@ -278,8 +284,9 @@ def test_stale_history_does_not_trip_decline_flag_or_count_as_previous(client, m
 
     monkeypatch_module.setattr(
         clients, "analyze_video",
-        lambda p, e: CVAnalyzeResponse(peak_angle_deg=56, mean_angle_deg=40, rep_count=10,
-                                       quality_score=0.9, model_version="stub"),
+        lambda p, e, t=None: CVAnalyzeResponse(peak_angle_deg=56, mean_angle_deg=40,
+                                               rep_count=10, quality_score=0.9,
+                                               model_version="stub"),
     )
     captured = {}
 
@@ -480,3 +487,87 @@ def test_old_video_uses_recording_order_even_if_prior_video_uploaded_later(clien
         assert observed[0].timing.days_since_previous == 2
         assert current.metrics.raw["red_flags"] == []
         assert not current.recommendation.escalate
+
+
+# What the app's live coaching counted during a recording (schemas.LiveSummary).
+LIVE = {
+    "version": "live-1", "ended": "target", "reps": 3, "target_reps": 3, "target_rom_deg": 120,
+    "peaks_deg": [118.4, 121.0, 122.6], "target_hits": 2, "side": "left", "camera_view": "front",
+    "faults": {"trunk_lean": [2], "uneven_reps": [1]},
+}
+
+
+def _upload_live(client, live):
+    import json
+
+    body = live if isinstance(live, str) else json.dumps(live)
+    return client.post("/api/v1/sessions", data={"exercise": "flexion", "live_summary": body},
+                       files={"video": ("a.mp4", b"x")})
+
+
+def test_live_summary_is_stored_with_the_session_and_kept_out_of_the_analysis(client, monkeypatch):
+    from app.schemas import AgentRecommendResponse, CVAnalyzeResponse
+    from app.services import clients
+
+    seen = {}
+    monkeypatch.setattr(
+        clients, "analyze_video",
+        lambda p, e, t=None: CVAnalyzeResponse(peak_angle_deg=110, mean_angle_deg=80, rep_count=10,
+                                       quality_score=0.9, model_version="stub"))
+
+    def recommend(req):
+        seen["req"] = req.model_dump_json()
+        return AgentRecommendResponse(summary="ok", body="keep going", citations=[],
+                                      escalate=False, model_version="stub")
+
+    monkeypatch.setattr(clients, "recommend", recommend)
+    r = _upload_live(client, LIVE)
+    assert r.status_code == 202 and r.json()["live_summary"] == LIVE
+    s = client.get(f"/api/v1/sessions/{r.json()['id']}").json()
+    assert s["status"] == "complete" and s["live_summary"] == LIVE
+    # The report is measured from the recording: the live numbers (3 repetitions,
+    # a 122.6 degree best) change nothing, and neither the stored metrics nor the
+    # agent's request carry them.
+    assert s["metrics"]["rep_count"] == 10 and s["metrics"]["peak_angle_deg"] == 110
+    assert s["metrics"]["recovery_score"] == pytest.approx(100 * (0.7 * 110 / 120 + 0.3), 0.01)
+    assert "live" not in s["metrics"]["raw"]
+    assert "live-1" not in seen["req"] and "122.6" not in seen["req"]
+
+
+def test_uploads_without_live_coaching_have_no_live_summary(client):
+    for extra in ({}, {"live_summary": ""}, {"live_summary": "  "}):
+        r = client.post("/api/v1/sessions", data={"exercise": "flexion", **extra},
+                        files={"video": ("a.mp4", b"x")})
+        assert r.status_code == 202 and r.json()["live_summary"] is None
+
+
+@pytest.mark.parametrize("bad,why", [
+    ("{not json", "live_summary is not valid"),
+    ("[1, 2]", "live_summary is not valid"),
+    ({**LIVE, "ended": "bored"}, "ended"),
+    ({**LIVE, "reps": -1}, "reps"),
+    ({**LIVE, "peaks_deg": [118.4, 900]}, "peaks_deg"),
+    ({**LIVE, "peaks_deg": [1.0] * 201}, "peaks_deg"),
+    ({**LIVE, "faults": {"slouching": [1]}}, "faults"),
+    ({**LIVE, "faults": {"trunk_lean": [0]}}, "faults"),
+    ({**LIVE, "recovery_score": 100}, "recovery_score"),
+    ({k: v for k, v in LIVE.items() if k != "reps"}, "reps"),
+    ("x" * 20_001, "too long"),
+])
+def test_a_malformed_live_summary_is_refused_and_nothing_is_stored(client, bad, why):
+    with dbmod.SessionLocal() as db:
+        before = db.query(Session).count()
+    r = _upload_live(client, bad)
+    assert r.status_code == 422 and why in r.json()["detail"]
+    with dbmod.SessionLocal() as db:
+        assert db.query(Session).count() == before
+
+
+def test_live_summary_defaults_cover_a_set_tracked_without_a_side_or_view(client):
+    minimal = {k: v for k, v in LIVE.items() if k not in ("side", "camera_view", "faults")}
+    r = _upload_live(client, {**minimal, "ended": "pain", "reps": 0, "peaks_deg": [],
+                              "target_hits": 0})
+    assert r.status_code == 202
+    assert r.json()["live_summary"] == {
+        **minimal, "ended": "pain", "reps": 0, "peaks_deg": [], "target_hits": 0,
+        "side": None, "camera_view": "unknown", "faults": {}}

@@ -33,6 +33,12 @@ class Session(Base):
     # created_at stays the untouched audit record. See services/video_meta.py.
     recorded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recorded_at_source: Mapped[str | None] = mapped_column(String(10))
+    # What the app's live coaching counted while this recording was made
+    # (schemas.LiveSummary), or NULL for a recording made any other way. It is
+    # shown next to the report as "live estimates" and nothing else reads it:
+    # it is deliberately not in SessionMetrics.raw, which the scoring and the
+    # agent see.
+    live_summary: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     metrics: Mapped["SessionMetrics | None"] = relationship(
         back_populates="session", uselist=False, cascade="all, delete-orphan"
