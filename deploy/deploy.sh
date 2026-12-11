@@ -34,6 +34,9 @@ url() { "$GCLOUD" run services describe "$1" --project "$PROJECT" --region "$REG
           --format 'value(status.url)'; }
 # Volumes are added on the first deploy only; later deploys keep them (adding one
 # that exists is an error).
+# VOLUME is then empty, and it is expanded as ${VOLUME[@]+"${VOLUME[@]}"}: under
+# `set -u`, bash before 4.4 (the bash that comes with macOS) stops on a plain
+# "${VOLUME[@]}" of an empty array.
 # (No spaces inside gcloud arguments: on Windows gcloud.cmd splits them.)
 has_volume() { "$GCLOUD" run "$1" describe "$2" --project "$PROJECT" --region "$REGION" \
                  --format 'value(spec.template.spec.volumes[].name,spec.template.spec.template.spec.volumes[].name)' \
@@ -65,7 +68,7 @@ VOLUME=()
 has_volume services arctrac-backend videos || VOLUME=(
   --add-volume "name=videos,type=cloud-storage,bucket=$BUCKET,mount-options=only-dir=videos"
   --add-volume-mount "volume=videos,mount-path=/data/videos")
-"$GCLOUD" run deploy arctrac-backend "${RUN[@]}" "${DB[@]}" "${VOLUME[@]}" \
+"$GCLOUD" run deploy arctrac-backend "${RUN[@]}" "${DB[@]}" ${VOLUME[@]+"${VOLUME[@]}"} \
   --image "$REGISTRY/backend:$TAG" --port 8000 --cpu 1 --memory 1Gi --max-instances 3 \
   --timeout 300 --execution-environment gen2 --no-cpu-throttling --no-allow-unauthenticated \
   --set-env-vars "ARCTRAC_CV_SERVICE_URL=$(url arctrac-cv),ARCTRAC_AGENT_SERVICE_URL=$(url arctrac-agent),ARCTRAC_SERVICE_AUTH=true,ARCTRAC_VIDEO_DIR=/data/videos"
@@ -81,7 +84,7 @@ VOLUME=()
 has_volume jobs arctrac-literature-sync literature || VOLUME=(
   --add-volume "name=literature,type=cloud-storage,bucket=$BUCKET,readonly=true,mount-options=only-dir=literature"
   --add-volume-mount "volume=literature,mount-path=/data/literature")
-"$GCLOUD" run jobs deploy arctrac-literature-sync "${RUN[@]}" "${DB_JOB[@]}" "${VOLUME[@]}" \
+"$GCLOUD" run jobs deploy arctrac-literature-sync "${RUN[@]}" "${DB_JOB[@]}" ${VOLUME[@]+"${VOLUME[@]}"} \
   --image "$REGISTRY/agent:$TAG" --set-env-vars "$AGENT_ENV" --memory 1Gi \
   --command uv --args run,--no-sync,python,-m,app.sync,/data/literature \
   --max-retries 0 --task-timeout 1800
