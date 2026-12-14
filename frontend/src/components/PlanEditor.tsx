@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { EXERCISES, PHASES, type Exercise, type ExercisePlan, type PlanInput, type PlanPhase } from '../api/types'
 import ExerciseFigure from './ExerciseFigure'
 import { exerciseLabel, inputClass, phaseLabel } from './format'
-import { Badge, Button, ErrorText, Field } from './ui'
+import { Badge, Button, ConfirmDialog, ErrorText, Field } from './ui'
 
 const describe = (p: ExercisePlan) =>
   `${phaseLabel(p.phase)} · target ${p.target_rom_deg}° × ${p.target_reps} reps` +
@@ -119,6 +119,8 @@ export default function PlanEditor({
   onChanged: () => void
 }) {
   const [editing, setEditing] = useState<Exercise | null>(null)
+  /** The exercise whose targets are about to be removed, until the question is answered. */
+  const [doomed, setDoomed] = useState<Exercise | null>(null)
   const saving = useMutation({
     mutationFn: ({ exercise, body }: { exercise: Exercise; body: PlanInput }) => save(exercise, body),
     onSuccess: () => {
@@ -155,11 +157,7 @@ export default function PlanEditor({
                         <Button
                           variant="quiet"
                           disabled={removing.isPending}
-                          onClick={() => {
-                            if (window.confirm(`Remove the targets for ${exerciseLabel(exercise).toLowerCase()}? Recordings of it can then no longer be scored.`)) {
-                              removing.mutate(exercise)
-                            }
-                          }}
+                          onClick={() => setDoomed(exercise)}
                         >
                           Remove
                         </Button>
@@ -183,6 +181,20 @@ export default function PlanEditor({
         })}
       </ul>
       <ErrorText error={removing.error} />
+      {doomed && (
+        <ConfirmDialog
+          title={`Remove the targets for ${exerciseLabel(doomed).toLowerCase()}?`}
+          confirmLabel="Remove targets"
+          cancelLabel="Keep them"
+          onCancel={() => setDoomed(null)}
+          onConfirm={() => {
+            removing.mutate(doomed)
+            setDoomed(null)
+          }}
+        >
+          Recordings of it can then no longer be scored.
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { api } from '../api/client'
 import type { ChatMessage } from '../api/types'
 import Icon from '../components/Icon'
 import { LogoMark } from '../components/Logo'
-import { Button, ErrorText, Loading } from '../components/ui'
+import { Button, ConfirmDialog, ErrorText, Loading } from '../components/ui'
 
 const MAX_CHARS = 2000
 const SUGGESTIONS = [
@@ -105,6 +105,9 @@ export default function Conversation({ onClose, inputRef }: { onClose?: () => vo
     onSuccess: () => qc.setQueryData<ChatMessage[]>(['chat'], []),
   })
 
+  /** Whether the question "delete the conversation?" is open. */
+  const [asking, setAsking] = useState(false)
+
   const messages = history.data ?? []
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
@@ -142,7 +145,7 @@ export default function Conversation({ onClose, inputRef }: { onClose?: () => vo
               variant="quiet"
               className="px-2.5 py-1.5"
               disabled={clear.isPending || send.isPending}
-              onClick={() => window.confirm('Delete this whole conversation?') && clear.mutate()}
+              onClick={() => setAsking(true)}
             >
               Clear conversation
             </Button>
@@ -229,6 +232,20 @@ export default function Conversation({ onClose, inputRef }: { onClose?: () => vo
           Enter sends, Shift+Enter starts a new line. In an emergency, call your local emergency number.
         </p>
       </form>
+      {asking && (
+        <ConfirmDialog
+          title="Delete this whole conversation?"
+          confirmLabel="Delete conversation"
+          cancelLabel="Keep it"
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false)
+            clear.mutate()
+          }}
+        >
+          Your questions and the assistant's answers are deleted for good.
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

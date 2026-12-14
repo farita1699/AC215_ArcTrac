@@ -60,6 +60,13 @@ describe('navigation', () => {
     expect(scrollTo).toHaveBeenCalledTimes(2)
     expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
   })
+
+  it('leaves the scrolling to a link that names a place on the page', () => {
+    const scrollTo = vi.mocked(window.scrollTo)
+    scrollTo.mockClear()
+    show({ route: '/guide#scaption' })
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
 })
 
 describe('the page frame', () => {

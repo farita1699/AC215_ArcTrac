@@ -80,7 +80,7 @@ const plans = [
   makePlan({ id: 3, exercise: 'scaption', phase: 'phase_1', target_rom_deg: 80, target_reps: 8, max_rom_deg: null }),
 ]
 
-function show({ plan = plans, me = makePatient() }: { plan?: ExercisePlan[]; me?: Patient } = {}) {
+function show({ plan = plans, me = makePatient(), route = '/record' }: { plan?: ExercisePlan[]; me?: Patient; route?: string } = {}) {
   vi.spyOn(api, 'plan').mockResolvedValue(plan)
   vi.spyOn(api, 'exerciseGuide').mockResolvedValue(guide)
   vi.spyOn(api, 'me').mockResolvedValue(me)
@@ -89,7 +89,7 @@ function show({ plan = plans, me = makePatient() }: { plan?: ExercisePlan[]; me?
       <Route path="/record" element={<Record />} />
       <Route path="/sessions/:id" element={<p>The page of the new session</p>} />
     </Routes>,
-    { route: '/record' },
+    { route },
   )
 }
 
@@ -127,6 +127,36 @@ describe('choosing the exercise', () => {
     await loaded()
     expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'true')
     expect(exercise(/Abduction/)).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('starts on the exercise the address names, as the guide links to it', async () => {
+    show({ route: '/record?exercise=scaption' })
+    await loaded()
+    expect(exercise(/Scaption/)).toHaveAttribute('aria-pressed', 'true')
+    expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('link', { name: 'How to do this exercise' })).toHaveAttribute('href', '/guide#scaption')
+  })
+
+  it.each(['external_rotation', 'handstand'])('starts on the first exercise when the address names %s, which has no targets', async (named) => {
+    show({ route: `/record?exercise=${named}` })
+    await loaded()
+    expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('still follows a choice made after the address named one', async () => {
+    const { user } = show({ route: '/record?exercise=scaption' })
+    await loaded()
+    await user.click(exercise(/Abduction/))
+    expect(exercise(/Abduction/)).toHaveAttribute('aria-pressed', 'true')
+    expect(exercise(/Scaption/)).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('numbers its three steps', async () => {
+    show()
+    await loaded()
+    for (const title of ['1. Choose the exercise', '2. Set up', '3. Record, practise live or upload']) {
+      expect(screen.getByRole('heading', { level: 2, name: title })).toBeInTheDocument()
+    }
   })
 
   it('does not offer an exercise without targets', async () => {
@@ -168,7 +198,7 @@ describe('setting up', () => {
       'Do your 10 repetitions at your usual pace. Stay below 160°.',
       'Stop if you feel sharp pain. A recording is never worth pushing through it.',
     ])
-    expect(screen.getByRole('link', { name: 'How to do this exercise' })).toHaveAttribute('href', '/guide')
+    expect(screen.getByRole('link', { name: 'How to do this exercise' })).toHaveAttribute('href', '/guide#flexion')
   })
 
   it('follows the exercise that is chosen', async () => {

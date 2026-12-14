@@ -109,6 +109,125 @@ describe('before anyone is in position', () => {
   })
 })
 
+describe('the arm the profile names', () => {
+  it('says so when the other arm is the one that moves', () => {
+    const { start, move } = session({ preferredSide: 'left' })
+    expect(start()).toMatchObject({ side: 'left', wrongArm: false })
+    expect(move(10, 60, 800)).toMatchObject({ side: 'right', raised: true, wrongArm: true, cue: 'wrong_arm' })
+  })
+
+  it('keeps saying so between repetitions, which are still counted', () => {
+    const { start, rep } = session({ preferredSide: 'left' })
+    start()
+    expect(rep(100)).toMatchObject({ side: 'right', reps: 1, raised: false, wrongArm: true, cue: 'wrong_arm' })
+    expect(rep(100)).toMatchObject({ reps: 2, wrongArm: true })
+  })
+
+  it('says nothing when that arm is the one that moves, or the profile names none', () => {
+    const named = session({ preferredSide: 'right' })
+    named.start()
+    expect(named.rep(100)).toMatchObject({ side: 'right', reps: 1, wrongArm: false, cue: 'keep_going' })
+
+    const unnamed = session()
+    unnamed.start()
+    expect(unnamed.rep(100, 'left')).toMatchObject({ side: 'left', reps: 1, wrongArm: false })
+  })
+
+  it('says nothing while the named arm cannot be seen, because it may be the one moving', () => {
+    const { start, rep } = session({ preferredSide: 'left' }, { hidden: ['left'] })
+    start()
+    expect(rep(100)).toMatchObject({ side: 'right', reps: 1, wrongArm: false })
+  })
+
+  it('puts the limit first', () => {
+    const { start, move, hold } = session({ preferredSide: 'left' })
+    start()
+    move(10, 125)
+    expect(hold(makePose({ right: 125 }), 500)).toMatchObject({ wrongArm: true, zone: 'over', cue: 'over_limit' })
+  })
+
+  it('hands the set to the named arm once it moves, without what the other arm did', () => {
+    const { start, rep, move, hold, rest } = session({ preferredSide: 'left' })
+    start()
+    expect(rep(100)).toMatchObject({ side: 'right', reps: 1, wrongArm: true })
+
+    // On its way up the warning has been heeded; the set changes arm once it is down again.
+    expect(move(10, 60, 800, 'left')).toMatchObject({ side: 'right', reps: 1, cue: 'keep_going' })
+    hold(makePose({ left: 60 }), 400)
+    move(60, 10, 800, 'left')
+    const after = hold(rest, 400)
+    expect(after).toMatchObject({ side: 'left', reps: 1, wrongArm: false, cue: 'keep_going' })
+    expect(after.peaks[0]).toBeCloseTo(60, 0)
+    // The other arm no longer takes it back.
+    expect(rep(100)).toMatchObject({ side: 'left', reps: 1, wrongArm: false })
+  })
+
+  it('keeps the set where it is when both arms go up at the end, as in reaching to stop', () => {
+    const { tracker, start, rep, see } = session({ preferredSide: 'left' })
+    start()
+    rep(100)
+    rep(100)
+    let state = tracker.state
+    for (let i = 1; i <= 6; i++) state = see(makePose({ left: 10 + 20 * i, right: 10 + 20 * i }))
+    expect(state).toMatchObject({ side: 'right', reps: 2, wrongArm: true })
+    expect(tracker.stop('manual')).toMatchObject({ side: 'right', wrongArm: true })
+    expect(tracker.state.reps).toBeGreaterThanOrEqual(2)
+  })
+
+  it('keeps the set where it is when the person walks out of the picture', () => {
+    const { tracker, start, rep, see } = session({ preferredSide: 'left' })
+    start()
+    rep(100)
+    rep(100)
+    for (let i = 1; i <= 4; i++) see(makePose({ left: 10 + 20 * i, right: 10 + 10 * i }))
+    // The named arm goes out of sight on the way, then everything does.
+    see(makePose({ right: 10, hidden: ['left'] }))
+    for (let i = 0; i < 5; i++) see(null)
+    // What the arm followed did is all still there (with the reach, which stopping counts).
+    const end = tracker.stop('manual')
+    expect(end).toMatchObject({ side: 'right', wrongArm: true })
+    expect(end.reps).toBeGreaterThanOrEqual(2)
+    expect(end.peaks[0]).toBeCloseTo(100, 0)
+  })
+
+  it('does not take a jump in the tracking for a repetition of the named arm', () => {
+    const { start, rep, see, hold, rest } = session({ preferredSide: 'left' })
+    start()
+    rep(100)
+    for (const left of [40, 80, 80, 40]) see(makePose({ left }))
+    expect(hold(rest, 600)).toMatchObject({ side: 'right', reps: 1, wrongArm: true, cue: 'wrong_arm' })
+  })
+
+  it('hands over after a whole repetition of both arms together', () => {
+    const { start, rep, see, hold, rest } = session({ preferredSide: 'left' })
+    start()
+    rep(100)
+    for (let i = 1; i <= 18; i++) see(makePose({ left: 10 + 5 * i, right: 10 + 5 * i }))
+    for (let i = 17; i >= 0; i--) see(makePose({ left: 10 + 5 * i, right: 10 + 5 * i }))
+    expect(hold(rest, 400)).toMatchObject({ side: 'left', reps: 1, wrongArm: false })
+  })
+
+  it('follows the named arm when both go up together', () => {
+    const { start, see } = session({ preferredSide: 'left' })
+    start()
+    let state = start()
+    for (let i = 1; i <= 10; i++) state = see(makePose({ left: 10 + 8 * i, right: 10 + 9 * i }))
+    expect(state).toMatchObject({ side: 'left', raised: true, wrongArm: false })
+  })
+
+  it('is part of what the set showed when it ends, and gone after a reset', () => {
+    const { tracker, start, rep, move } = session({ preferredSide: 'left' })
+    start()
+    rep(100)
+    expect(tracker.stop('manual')).toMatchObject({ phase: 'done', side: 'right', reps: 1, wrongArm: true })
+
+    tracker.reset()
+    expect(tracker.state.wrongArm).toBe(false)
+    start()
+    expect(move(10, 60, 800, 'left')).toMatchObject({ side: 'left', wrongArm: false })
+  })
+})
+
 describe('the hold that starts a set', () => {
   it('fills while every check passes and then starts', () => {
     const { see, hold, rest } = session()

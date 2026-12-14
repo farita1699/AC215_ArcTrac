@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import { Route, Routes, useParams } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from '../../api/client'
 import type { TherapistPatientSummary } from '../../api/types'
@@ -21,9 +22,17 @@ const summary = (over: Partial<TherapistPatientSummary> = {}): TherapistPatientS
   ...over,
 })
 
+const PatientPage = () => <p>The page of patient {useParams().id}</p>
+
 function show(patients: TherapistPatientSummary[], account = therapistAccount) {
   vi.spyOn(api, 'ptPatients').mockResolvedValue(patients)
-  return renderApp(<Patients />, { route: '/pt', auth: fakeAuth({ account }) })
+  return renderApp(
+    <Routes>
+      <Route path="/pt" element={<Patients />} />
+      <Route path="/pt/patients/:id" element={<PatientPage />} />
+    </Routes>,
+    { route: '/pt', auth: fakeAuth({ account }) },
+  )
 }
 
 const rows = async () => (await screen.findAllByRole('row')).slice(1)
@@ -105,8 +114,30 @@ describe('Patients', () => {
 
   it('explains how patients get on the list when it is empty', async () => {
     show([])
-    expect(await screen.findByText(/^No patients yet\. Give a patient your link code/)).toBeInTheDocument()
+    expect(await screen.findByText('No patients yet.')).toBeInTheDocument()
+    expect(screen.getByText(/^Give a patient your link code/)).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('opens a patient from anywhere on their row', async () => {
+    const { user } = show([summary()])
+    const [row] = await rows()
+    await user.click(within(row).getByText('3'))
+    expect(await screen.findByText('The page of patient 5')).toBeInTheDocument()
+  })
+
+  it('opens a patient from their name without the row opening them a second time', async () => {
+    const { user } = show([summary()])
+    const [row] = await rows()
+    await user.click(within(row).getByRole('link', { name: 'Maria Lopez' }))
+    expect(await screen.findByText('The page of patient 5')).toBeInTheDocument()
+  })
+
+  it('counts the patients, and those with sessions to review', async () => {
+    show([summary(), summary({ id: 6, display_name: 'Sam Reed', open_flags: 2 })])
+    await rows()
+    expect(screen.getByText('2 patients')).toBeInTheDocument()
+    expect(screen.getByText('1 with sessions to review')).toBeInTheDocument()
   })
 
   it('explains what a flag is', () => {

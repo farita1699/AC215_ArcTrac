@@ -154,7 +154,7 @@ export default function CameraRecorder({ tip, onChange }: { tip: string; onChang
       {problem && <Notice tone="warn" role="alert">{problem}</Notice>}
 
       {(phase === 'off' || phase === 'starting') && (
-        <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-4 text-center">
+        <div className="flex aspect-video max-h-80 w-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-4 text-center">
           <p className="max-w-sm text-sm text-neutral-600">
             Prop the device up at about chest height, two to three metres away. The video stays on this device until you
             choose to send it.

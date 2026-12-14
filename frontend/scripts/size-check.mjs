@@ -33,8 +33,10 @@ const BUDGETS = [
   { what: 'the styles', pattern: /\.css$/, kb: 22 },
   { what: 'the background drawing', pattern: /^vitruvian-.*\.webp$/, kb: 85 },
 ]
-/** All script together: what someone who opens every page has downloaded. */
-const ALL_SCRIPT_KB = 215
+/** All script together: what someone who opens every page has downloaded.
+ *  Raised from 215 for full-screen live coaching (the floating, draggable data
+ *  panel and its layout add about 2 kB to the Record page). */
+const ALL_SCRIPT_KB = 220
 
 if (!existsSync(ASSETS)) {
   console.error('size-check: there is no build in dist/. Run `npm run build` first.')

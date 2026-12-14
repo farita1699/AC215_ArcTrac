@@ -50,6 +50,9 @@
 
   /* Surfaces and text: parchment, and ink that is not quite black. */
   --color-page: #f4eee2;
+  /* Fresh paper: cards, tables and dialogs. Opaque, so text and charts are
+     read on a clean sheet and the background drawing keeps to the margins. */
+  --color-surface: #fffdf9;
   --color-line: #e5dccb;
   --color-ink: #211b14;
 
@@ -67,7 +70,7 @@
   --color-neutral-900: #1e1a15;
   --color-neutral-950: #120f0b;
 
-  --shadow-card: 0 1px 2px rgb(60 42 20 / 0.06), 0 6px 18px rgb(60 42 20 / 0.06);
+  --shadow-card: 0 1px 2px rgb(60 42 20 / 0.07), 0 4px 14px -6px rgb(60 42 20 / 0.1);
   --shadow-raised: 0 2px 6px rgb(60 42 20 / 0.1), 0 16px 40px rgb(60 42 20 / 0.14);
 
   /* Motion, used sparingly: each moves only transform and opacity, which the
@@ -77,6 +80,7 @@
   --animate-flash: flash 0.8s ease-out forwards;
   --animate-grow: grow 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   --animate-reveal: reveal 0.7s ease-out backwards;
+  --animate-rise: rise 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* a number that has just changed */
   @keyframes pop {
@@ -93,6 +97,11 @@
     0% { transform: scaleY(0); }
     100% { transform: scaleY(1); }
   }
+  /* a dialog that comes up to meet the hand */
+  @keyframes rise {
+    0% { opacity: 0; transform: translateY(8px) scale(0.98); }
+    100% { opacity: 1; transform: none; }
+  }
   /* a line that is uncovered from the left (the margin keeps its dots whole) */
   @keyframes reveal {
     0% { clip-path: inset(-12px 100% -12px -12px); }
@@ -100,14 +109,14 @@
   }
 }
 
-/* The small capitals over a number or a block of text: "RECOVERY SCORE", "SOURCES". */
+/* The small label over a number or a block of text: "Recovery score", "Sources".
+   Sentence case in the controls face; the size and weight set it apart, not capitals. */
 @utility eyebrow {
   font-family: var(--font-ui);
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-weight: 600;
   line-height: 1.4;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  letter-spacing: 0.005em;
   color: var(--color-neutral-500);
 }
 

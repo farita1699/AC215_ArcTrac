@@ -47,6 +47,7 @@ const liveState = (over: Partial<LiveState> = {}): LiveState => ({
   checks: { person: true, framed: true, joints: true, view: true, resting: false, hold: 1 },
   view: 'front',
   side: 'right',
+  wrongArm: false,
   angle: 70,
   turn: 1,
   reps: 0,

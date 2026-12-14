@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import SessionReport from '../../components/SessionReport'
 import { exerciseLabel, fmtDate } from '../../components/format'
-import { BackLink, Loading, Notice, StatusBadge } from '../../components/ui'
+import { BackLink, Loading, Missing, Notice, StatusBadge } from '../../components/ui'
 
 /** One session of a linked patient, as the therapist reads it (nothing to send or edit). */
 export default function PatientSession() {
@@ -21,7 +21,7 @@ export default function PatientSession() {
   })
 
   if (q.isLoading) return <Loading />
-  if (!q.data) return <p className="text-sm text-red-700">Session not found.</p>
+  if (!q.data) return <Missing>Session not found.</Missing>
   const s = q.data
   const issues = s.service_issues ?? []
 
