@@ -97,17 +97,20 @@ describe('exercise targets', () => {
   })
 
   it('are removed for this patient', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const remove = vi.spyOn(api, 'ptDeletePlan').mockResolvedValue(undefined)
     const { user, load } = show()
     await loaded()
     await user.click(targets().getByRole('button', { name: 'Remove' }))
+    await user.click(screen.getByRole('button', { name: 'Remove targets' }))
     expect(remove).toHaveBeenCalledWith(5, 'abduction')
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   })
 })
 
 describe('practice and progress', () => {
+  /** The row of buttons that picks the exercise the chart shows. */
+  const shownExercise = () => screen.getByRole('group', { name: 'Exercise shown in the chart' })
+
   it("shows the patient's practice days against their goal", async () => {
     show()
     await loaded()
@@ -118,8 +121,8 @@ describe('practice and progress', () => {
   it('charts the first exercise that has targets', async () => {
     const { progress } = show()
     await loaded()
-    const chart = card('Recovery score · Abduction')
-    expect(screen.getByLabelText('Exercise shown in the chart')).toHaveValue('abduction')
+    const chart = card('Recovery score')
+    expect(within(shownExercise()).getByRole('button', { pressed: true })).toHaveTextContent('Abduction')
     expect(await within(chart).findByText('Nov 24')).toBeInTheDocument()
     expect(progress).toHaveBeenCalledWith(5, 'abduction')
   })
@@ -127,8 +130,8 @@ describe('practice and progress', () => {
   it('charts another exercise when it is chosen', async () => {
     const { user, progress } = show()
     await loaded()
-    await user.selectOptions(screen.getByLabelText('Exercise shown in the chart'), 'External rotation')
-    expect(await screen.findByRole('heading', { name: 'Recovery score · External rotation' })).toBeInTheDocument()
+    await user.click(within(shownExercise()).getByRole('button', { name: 'External rotation' }))
+    expect(within(shownExercise()).getByRole('button', { pressed: true })).toHaveTextContent('External rotation')
     expect(progress).toHaveBeenLastCalledWith(5, 'external_rotation')
     expect(await screen.findByText('No analysed sessions yet. Record one to see progress.')).toBeInTheDocument()
   })
@@ -136,7 +139,7 @@ describe('practice and progress', () => {
   it('charts flexion when the patient has no targets', async () => {
     const { progress } = show(detail({ plan: [] }))
     await loaded()
-    expect(screen.getByRole('heading', { name: 'Recovery score · Flexion' })).toBeInTheDocument()
+    expect(within(shownExercise()).getByRole('button', { pressed: true })).toHaveTextContent('Flexion')
     await vi.waitFor(() => expect(progress).toHaveBeenCalledWith(5, 'flexion'))
   })
 })

@@ -16,6 +16,7 @@ export default function Register() {
   const [role, setRole] = useState<Role>('patient')
   const [displayName, setDisplayName] = useState('')
   const [username, setUsername] = useState('')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
   const [surgeryDate, setSurgeryDate] = useState('')
@@ -33,6 +34,8 @@ export default function Register() {
     setBusy(true)
     setError(null)
     try {
+      // The email is not sent yet: accounts on the server have no email address,
+      // so there is nowhere to keep it. Add it here once the backend stores it.
       await register({
         role,
         display_name: displayName.trim(),
@@ -107,7 +110,19 @@ export default function Register() {
             required
           />
         </Field>
-        <Field label="Password" hint="At least 8 characters. There is no password reset yet, so keep it somewhere safe.">
+        <Field label="Email" hint="Optional. For sending you a link if you forget your password. Prototype: not saved yet.">
+          <input
+            className={inputClass}
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={254}
+          />
+        </Field>
+        <Field label="Password" hint="At least 8 characters. Password reset is not working yet, so keep it somewhere safe.">
           <input
             className={inputClass}
             type="password"

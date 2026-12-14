@@ -13,6 +13,7 @@ function show(register = vi.fn(async (_body: RegisterInput) => {})) {
 
 const name = () => screen.getByLabelText(/^Your name/)
 const username = () => screen.getByLabelText(/^Username/)
+const email = () => screen.getByLabelText(/^Email/)
 const password = () => screen.getByLabelText(/^Password(?! again)/)
 const again = () => screen.getByLabelText('Password again')
 const create = () => screen.getByRole('button', { name: 'Create account' })
@@ -144,6 +145,75 @@ describe('Register', () => {
     await user.click(create())
     expect(register).not.toHaveBeenCalled()
     expect(username()).toBeInvalid()
+  })
+
+  it('asks a patient and a physical therapist for an optional email address', async () => {
+    const { user } = show()
+    expect(email()).toHaveAttribute('type', 'email')
+    expect(email()).toHaveAttribute('autocomplete', 'email')
+    expect(email()).not.toBeRequired()
+    expect(email()).toHaveAccessibleName(/For sending you a link if you forget your password\. Prototype: not saved yet\./)
+
+    await user.click(screen.getByRole('radio', { name: /^Physical therapist/ }))
+    expect(email()).toHaveAttribute('type', 'email')
+    expect(email()).not.toBeRequired()
+  })
+
+  it('says how long the password must be and that reset is not working yet', () => {
+    show()
+    expect(password()).toHaveAccessibleName(
+      'Password At least 8 characters. Password reset is not working yet, so keep it somewhere safe.',
+    )
+  })
+
+  it('sends the form with the email left empty', async () => {
+    const { user, register } = show()
+    await fillAccount(user)
+    expect(email()).toHaveValue('')
+    expect(email()).toBeValid()
+    await user.click(create())
+    expect(register).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not send a typed email address, which the server has nowhere to keep yet', async () => {
+    const { user, register } = show()
+    await fillAccount(user)
+    await user.type(email(), 'maria@example.com')
+    await user.click(create())
+    expect(register).toHaveBeenCalledWith({
+      role: 'patient',
+      display_name: 'Maria Lopez',
+      username: 'maria',
+      password: 'long enough',
+      surgery_date: null,
+      affected_side: null,
+      therapist_code: null,
+    })
+    expect(register.mock.calls[0][0]).not.toHaveProperty('email')
+  })
+
+  it("does not send a physical therapist's email address either", async () => {
+    const { user, register } = show()
+    await user.click(screen.getByRole('radio', { name: /^Physical therapist/ }))
+    await fillAccount(user)
+    await user.type(email(), 'pt@example.com')
+    await user.click(create())
+    expect(register).toHaveBeenCalledWith({
+      role: 'therapist',
+      display_name: 'Maria Lopez',
+      username: 'maria',
+      password: 'long enough',
+    })
+    expect(register.mock.calls[0][0]).not.toHaveProperty('email')
+  })
+
+  it('does not send a form with something that is not an email address in the email field', async () => {
+    const { user, register } = show()
+    await fillAccount(user)
+    await user.type(email(), 'maria at home')
+    await user.click(create())
+    expect(register).not.toHaveBeenCalled()
+    expect(email()).toBeInvalid()
   })
 
   it('links back to signing in', () => {

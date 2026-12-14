@@ -28,12 +28,14 @@ vi.mock('../components/LiveCoach', () => ({
     preferredSide,
     guidance,
     onClip,
+    onActive,
   }: {
     plan: ExercisePlan
     tip: string
     preferredSide?: string | null
     guidance?: { check: string }[]
     onClip: (clip: File | null, live: LiveSummary | null) => void
+    onActive: (active: boolean) => void
   }) => (
     <>
       <p>
@@ -45,6 +47,12 @@ vi.mock('../components/LiveCoach', () => ({
       </button>
       <button type="button" onClick={() => onClip(null, null)}>
         Discard the live set
+      </button>
+      <button type="button" onClick={() => onActive(true)}>
+        Camera picture up
+      </button>
+      <button type="button" onClick={() => onActive(false)}>
+        Camera picture gone
       </button>
     </>
   ),
@@ -72,7 +80,7 @@ const plans = [
   makePlan({ id: 3, exercise: 'scaption', phase: 'phase_1', target_rom_deg: 80, target_reps: 8, max_rom_deg: null }),
 ]
 
-function show({ plan = plans, me = makePatient() }: { plan?: ExercisePlan[]; me?: Patient } = {}) {
+function show({ plan = plans, me = makePatient(), route = '/record' }: { plan?: ExercisePlan[]; me?: Patient; route?: string } = {}) {
   vi.spyOn(api, 'plan').mockResolvedValue(plan)
   vi.spyOn(api, 'exerciseGuide').mockResolvedValue(guide)
   vi.spyOn(api, 'me').mockResolvedValue(me)
@@ -81,7 +89,7 @@ function show({ plan = plans, me = makePatient() }: { plan?: ExercisePlan[]; me?
       <Route path="/record" element={<Record />} />
       <Route path="/sessions/:id" element={<p>The page of the new session</p>} />
     </Routes>,
-    { route: '/record' },
+    { route },
   )
 }
 
@@ -119,6 +127,36 @@ describe('choosing the exercise', () => {
     await loaded()
     expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'true')
     expect(exercise(/Abduction/)).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('starts on the exercise the address names, as the guide links to it', async () => {
+    show({ route: '/record?exercise=scaption' })
+    await loaded()
+    expect(exercise(/Scaption/)).toHaveAttribute('aria-pressed', 'true')
+    expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('link', { name: 'How to do this exercise' })).toHaveAttribute('href', '/guide#scaption')
+  })
+
+  it.each(['external_rotation', 'handstand'])('starts on the first exercise when the address names %s, which has no targets', async (named) => {
+    show({ route: `/record?exercise=${named}` })
+    await loaded()
+    expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('still follows a choice made after the address named one', async () => {
+    const { user } = show({ route: '/record?exercise=scaption' })
+    await loaded()
+    await user.click(exercise(/Abduction/))
+    expect(exercise(/Abduction/)).toHaveAttribute('aria-pressed', 'true')
+    expect(exercise(/Scaption/)).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('numbers its three steps', async () => {
+    show()
+    await loaded()
+    for (const title of ['1. Choose the exercise', '2. Set up', '3. Record, practise live or upload']) {
+      expect(screen.getByRole('heading', { level: 2, name: title })).toBeInTheDocument()
+    }
   })
 
   it('does not offer an exercise without targets', async () => {
@@ -160,7 +198,7 @@ describe('setting up', () => {
       'Do your 10 repetitions at your usual pace. Stay below 160°.',
       'Stop if you feel sharp pain. A recording is never worth pushing through it.',
     ])
-    expect(screen.getByRole('link', { name: 'How to do this exercise' })).toHaveAttribute('href', '/guide')
+    expect(screen.getByRole('link', { name: 'How to do this exercise' })).toHaveAttribute('href', '/guide#flexion')
   })
 
   it('follows the exercise that is chosen', async () => {
@@ -414,6 +452,23 @@ describe('live coaching', () => {
     await user.click(analyse())
     expect(upload.mock.calls[0][1].name).toBe('camera.webm')
     expect(upload.mock.calls[0][2]).toBeNull()
+  })
+
+  it('gives the camera picture the whole page while it is up, and brings the choices back after', async () => {
+    const { user } = show()
+    await loaded()
+    await user.click(liveTab())
+    const choices = screen.getByRole('heading', { name: '1. Choose the exercise' })
+    expect(choices).toBeVisible()
+    expect(screen.getByRole('heading', { name: '2. Set up' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Camera picture up' }))
+    expect(choices.closest('.hidden')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: '2. Set up', hidden: true }).closest('.hidden')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: '3. Record, practise live or upload' }).closest('.hidden')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Camera picture gone' }))
+    expect(choices.closest('.hidden')).toBeNull()
   })
 
   it('says so for the exercise it cannot follow', async () => {

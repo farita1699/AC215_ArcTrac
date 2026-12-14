@@ -154,7 +154,7 @@ export default function CameraRecorder({ tip, onChange }: { tip: string; onChang
       {problem && <Notice tone="warn" role="alert">{problem}</Notice>}
 
       {(phase === 'off' || phase === 'starting') && (
-        <div className="flex aspect-video w-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-4 text-center">
+        <div className="flex aspect-video max-h-80 w-full flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-neutral-300 bg-neutral-50 p-4 text-center">
           <p className="max-w-sm text-sm text-neutral-600">
             Prop the device up at about chest height, two to three metres away. The video stays on this device until you
             choose to send it.
@@ -183,13 +183,27 @@ export default function CameraRecorder({ tip, onChange }: { tip: string; onChang
           )}
           {phase === 'countdown' && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/30" role="status" aria-live="assertive">
-              <span className="text-7xl font-semibold tabular-nums text-white">{count}</span>
+              {/* Drawn afresh each second, so every number pops as it arrives. */}
+              <span key={count} className="animate-pop text-7xl font-semibold tabular-nums text-white">{count}</span>
             </div>
           )}
           {phase === 'recording' && (
             <div className="absolute left-2 top-2 flex items-center gap-2 rounded bg-black/60 px-2 py-1 text-xs text-white" role="status">
-              <span className="h-2.5 w-2.5 rounded-full bg-red-500" />
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
               Recording {clock(elapsed)}
+            </div>
+          )}
+          {phase === 'recording' && (
+            // How much of the longest recording is used up, along the foot of the picture.
+            <div
+              role="progressbar"
+              aria-label="Recording time used"
+              aria-valuemin={0}
+              aria-valuemax={MAX_S}
+              aria-valuenow={elapsed}
+              className="absolute inset-x-0 bottom-0 h-1 bg-white/20"
+            >
+              <div className="h-full bg-red-500 transition-[width] duration-1000 ease-linear" style={{ width: `${(elapsed / MAX_S) * 100}%` }} />
             </div>
           )}
         </div>

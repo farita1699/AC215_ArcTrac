@@ -7,7 +7,7 @@ import { ServiceIssueBanner, ServiceIssueDialog } from '../components/ServiceIss
 import SessionReport from '../components/SessionReport'
 import { issuesSeen, markIssuesSeen } from '../components/serviceIssuesSeen'
 import { exerciseLabel, fmtDate } from '../components/format'
-import { BackLink, Button, ButtonLink, ErrorText, Loading, StatusBadge } from '../components/ui'
+import { BackLink, Button, ButtonLink, ErrorText, Loading, Missing, StatusBadge } from '../components/ui'
 
 export default function SessionDetail() {
   const id = Number(useParams().id)
@@ -32,7 +32,7 @@ export default function SessionDetail() {
   const [closed, setClosed] = useState<Record<number, boolean>>({})
 
   if (q.isLoading) return <Loading />
-  if (q.isError || !q.data) return <p className="text-sm text-red-700">Session not found.</p>
+  if (q.isError || !q.data) return <Missing back={<BackLink to="/sessions">Sessions</BackLink>}>Session not found.</Missing>
   const s = q.data
   const m = s.metrics
   const r = s.recommendation
@@ -65,6 +65,7 @@ export default function SessionDetail() {
         s={s}
         plan={plan.data?.find((p) => p.exercise === s.exercise)}
         retake={<ButtonLink to="/record" variant="secondary">Record again</ButtonLink>}
+        after={r && !me.data?.pt_email ? <PTContact /> : undefined}
         banner={
           issues.length > 0 && (
             <ServiceIssueBanner issues={issues} onDetails={() => setClosed((c) => ({ ...c, [id]: false }))} />
@@ -92,7 +93,6 @@ export default function SessionDetail() {
         {forward.isError && <div className="mt-2"><ErrorText error={forward.error} /></div>}
       </SessionReport>
 
-      {r && !me.data?.pt_email && <PTContact />}
       {showIssues && <ServiceIssueDialog issues={issues} onClose={closeIssues} />}
     </div>
   )

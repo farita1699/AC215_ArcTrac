@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import type { Exercise, ExercisePlan, PlanInput } from '../api/types'
@@ -160,33 +160,112 @@ describe('editing targets', () => {
   })
 })
 
+describe('setting the angles on the figure', () => {
+  /** Lay the figure of the open form out at the size of its own drawing, so screen points are drawing points. */
+  function figure(name: string) {
+    const drawing = within(row(name)).getByRole('group', { name: /^Set the target on the scale/ }) as unknown as SVGSVGElement
+    drawing.getBoundingClientRect = () => ({ left: 0, top: 0, width: 150, height: 160 }) as DOMRect
+    return drawing
+  }
+  // The front view: the shoulder is at (59, 70) on such a screen, and the scale 50 away.
+  const onScale = (deg: number) => {
+    const a = (deg * Math.PI) / 180
+    return { clientX: 59 + 50 * Math.sin(a), clientY: 70 + 50 * Math.cos(a) }
+  }
+
+  it('shows the current target and limit on the figure of that exercise', async () => {
+    const { user } = show([makePlan({ exercise: 'abduction', target_rom_deg: 90, max_rom_deg: 120 })])
+    await user.click(within(row('Abduction')).getByRole('button', { name: 'Edit' }))
+    expect(figure('Abduction')).toHaveAttribute(
+      'aria-label',
+      'Set the target on the scale: the arm raised out to the side, front view, target 90°, limit 120°',
+    )
+    expect(screen.getByRole('slider', { name: 'Target on the scale' })).toHaveAttribute('aria-valuenow', '90')
+    expect(screen.getByRole('slider', { name: 'Limit on the scale' })).toHaveAttribute('aria-valuenow', '120')
+    expect(row('Abduction')).toHaveTextContent('Drag the ring to set the target. Arrow keys move it by one degree. The red mark is the limit, and can be dragged too.')
+  })
+
+  it('fills in the fields as the marks are dragged, and saves what they show', async () => {
+    const { user, save } = show([makePlan({ exercise: 'abduction', target_rom_deg: 90, target_reps: 8, max_rom_deg: 120, phase: 'phase_2' })])
+    await user.click(within(row('Abduction')).getByRole('button', { name: 'Edit' }))
+    const drawing = figure('Abduction')
+
+    fireEvent.pointerDown(screen.getByRole('slider', { name: 'Limit on the scale' }), onScale(120))
+    fireEvent.pointerMove(drawing, onScale(149))
+    fireEvent.pointerUp(drawing)
+    expect(screen.getByLabelText('Do not exceed (°)')).toHaveValue(150)
+
+    fireEvent.pointerDown(screen.getByRole('slider', { name: 'Target on the scale' }), onScale(90))
+    fireEvent.pointerMove(drawing, onScale(111))
+    fireEvent.pointerUp(drawing)
+    expect(screen.getByLabelText('Target angle (°)')).toHaveValue(110)
+
+    await user.click(screen.getByRole('button', { name: 'Save targets' }))
+    expect(save).toHaveBeenCalledWith('abduction', { phase: 'phase_2', target_rom_deg: 110, target_reps: 8, max_rom_deg: 150 })
+  })
+
+  it('moves the marks when the numbers are typed', async () => {
+    const { user } = show([makePlan({ exercise: 'abduction', target_rom_deg: 90, max_rom_deg: 120 })])
+    await user.click(within(row('Abduction')).getByRole('button', { name: 'Edit' }))
+    await user.clear(screen.getByLabelText('Target angle (°)'))
+    await user.type(screen.getByLabelText('Target angle (°)'), '75')
+    expect(screen.getByRole('slider', { name: 'Target on the scale' })).toHaveAttribute('aria-valuenow', '75')
+    expect(screen.getByRole('slider', { name: 'Limit on the scale' })).toHaveAttribute('aria-valuemin', '75')
+  })
+
+  it('starts new targets with an empty scale that can be clicked, and no limit mark until one is typed', async () => {
+    const { user } = show([])
+    await user.click(within(row('Abduction')).getByRole('button', { name: 'Add targets' }))
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+    expect(row('Abduction')).toHaveTextContent('Click the scale to place the target, or type it. Type a limit to add its red mark.')
+
+    const drawing = figure('Abduction')
+    fireEvent.pointerDown(drawing.querySelector('[data-scale-track]') as SVGPathElement, onScale(91))
+    expect(screen.getByLabelText('Target angle (°)')).toHaveValue(90)
+    expect(screen.getByRole('slider', { name: 'Target on the scale' })).toHaveAttribute('aria-valuenow', '90')
+
+    await user.type(screen.getByLabelText('Do not exceed (°)'), '130')
+    expect(screen.getByRole('slider', { name: 'Limit on the scale' })).toHaveAttribute('aria-valuenow', '130')
+  })
+
+  it('moves the target with the arrow keys', async () => {
+    const { user } = show([makePlan({ exercise: 'abduction', target_rom_deg: 90, max_rom_deg: 120 })])
+    await user.click(within(row('Abduction')).getByRole('button', { name: 'Edit' }))
+    screen.getByRole('slider', { name: 'Target on the scale' }).focus()
+    await user.keyboard('{ArrowUp}{ArrowUp}')
+    expect(screen.getByLabelText('Target angle (°)')).toHaveValue(92)
+  })
+})
+
 describe('removing targets', () => {
   it('asks first, and removes them after a yes', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { user, remove, onChanged } = show([makePlan({ exercise: 'external_rotation' })])
     await user.click(within(row('External rotation')).getByRole('button', { name: 'Remove' }))
 
-    expect(confirm).toHaveBeenCalledWith(
-      'Remove the targets for external rotation? Recordings of it can then no longer be scored.',
-    )
+    const question = screen.getByRole('alertdialog', { name: 'Remove the targets for external rotation?' })
+    expect(question).toHaveTextContent('Recordings of it can then no longer be scored.')
+    expect(remove).not.toHaveBeenCalled()
+    await user.click(within(question).getByRole('button', { name: 'Remove targets' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(remove).toHaveBeenCalledTimes(1)
     expect(remove.mock.calls[0][0]).toBe('external_rotation')
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
   })
 
   it('removes nothing after a no', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { user, remove, onChanged } = show([makePlan()])
     await user.click(within(row('Flexion')).getByRole('button', { name: 'Remove' }))
+    await user.click(screen.getByRole('button', { name: 'Keep them' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(remove).not.toHaveBeenCalled()
     expect(onChanged).not.toHaveBeenCalled()
   })
 
   it('shows why removing failed', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { user, remove } = show([makePlan()])
     remove.mockRejectedValueOnce(new ApiError(403, 'Only your therapist can change these targets'))
     await user.click(within(row('Flexion')).getByRole('button', { name: 'Remove' }))
+    await user.click(screen.getByRole('button', { name: 'Remove targets' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Only your therapist can change these targets')
   })
 })

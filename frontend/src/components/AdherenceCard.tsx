@@ -20,8 +20,8 @@ export default function AdherenceCard({ data, whose = 'your' }: { data: Adherenc
   const pct = Math.min(100, Math.round((data.days_this_week / data.weekly_goal) * 100))
 
   return (
-    <Card title="Practice days">
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_auto]">
+    <Card title="Practice days" className="@container">
+      <div className="grid gap-6 @xl:grid-cols-[minmax(0,1fr)_auto]">
         <div>
           <div className="flex items-baseline gap-2">
             <span className="text-3xl font-semibold tabular-nums">{data.days_this_week}</span>

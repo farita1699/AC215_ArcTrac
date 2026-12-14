@@ -24,6 +24,8 @@ const MESSAGES: Record<Exclude<Cue, 'keep_going' | 'set_done'>, CueMessage> = {
   tracking_lost: { text: 'Keep your arm in view.', tone: 'warn' },
   near_limit: { text: 'Close to your limit.', tone: 'warn' },
   over_limit: { text: 'Past your limit. Lower your arm.', tone: 'danger' },
+  // The live view names the arm when it knows which one the profile has (`wrongArmWords`).
+  wrong_arm: { text: 'Wrong arm. Raise your operated arm.', tone: 'warn' },
   // Short enough to read, or hear, in the middle of a movement. The exercise
   // guide has the full advice for each (backend content.py MOVEMENT_CUES).
   trunk_lean: { text: 'Stand tall. Keep your body still.', tone: 'tip' },
@@ -56,6 +58,9 @@ export function repsNamed(reps: number[]): string {
 /** Other words for some cues: the exercise guide's own short cue for a coaching
  *  point (backend content.py `live_cue`), which wins over the ones above. */
 export type CueWords = Partial<Record<Cue, string>>
+
+/** The wrong-arm cue with the arm named: "Wrong arm. Raise your left arm." */
+export const wrongArmWords = (operated: 'left' | 'right'): CueWords => ({ wrong_arm: `Wrong arm. Raise your ${operated} arm.` })
 
 /** What to show for a cue, or null when there is nothing worth saying
  *  (mid-set, all well: the counter and the angle say it). */

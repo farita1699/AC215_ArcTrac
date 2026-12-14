@@ -40,7 +40,7 @@ export default function RoadmapSteps({ roadmap, compact = false }: { roadmap: Ro
               {state === 'here' && <span className="h-2 w-2 rounded-full bg-white" />}
             </span>
             <div className="min-w-0 md:mt-3 md:pr-2">
-              <div className="font-ui text-[0.7rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">{weeks(s)}</div>
+              <div className="eyebrow">{weeks(s)}</div>
               <div className={`mt-0.5 text-[1.02rem] font-semibold leading-snug ${state === 'ahead' ? 'text-neutral-600' : 'text-ink'}`}>
                 {s.title}
               </div>

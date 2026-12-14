@@ -57,6 +57,7 @@ export type Cue =
   | 'tracking_lost'
   | 'near_limit'
   | 'over_limit'
+  | 'wrong_arm'
   | LiveFault
   | 'finished'
   | 'stopped'
@@ -82,6 +83,9 @@ export interface LiveState {
   view: CameraView
   /** The arm that is followed: the one that moved, or before that the higher one. */
   side: Side | null
+  /** The arm that is followed is not the operated one the profile names, which was
+   *  seen resting while this one moved. Stays set until the operated arm moves. */
+  wrongArm: boolean
   /** Its smoothed elevation in degrees; null while it is not visible. */
   angle: number | null
   /** Which way the angle opens on screen (see geometry.rotate). */
@@ -111,6 +115,7 @@ export interface LiveState {
 export const SMOOTH_WINDOW = 5 // angles.py smooth(): moving average over 5 samples
 const SMOOTH_MAX_AGE_MS = 500 // older samples are from before a gap, not this movement
 const REST_MAX_DEG = 35 // the arm counts as "at the side" below this
+const TAKEOVER_MIN_SAMPLES = 8 // about half a second: anything shorter is a jump in the tracking, not a repetition
 export const HOLD_MS = 1500
 const NEAR_LIMIT_DEG = 10
 const TURN_MIN_DEG = 15 // below this the arm lies along the trunk and its direction is noise
@@ -147,11 +152,12 @@ function setupCue(checks: SetupChecks, exercise: Exercise): Cue {
   return 'arm_down'
 }
 
-/** One thing at a time, the most important first: the limit, then how the
- *  movement is done, then how far it went. */
-function activeCue(zone: LiveState['zone'], fault: LiveFault | null, raised: boolean, targetReached: boolean, reps: number, targetReps: number): Cue {
+/** One thing at a time, the most important first: the limit, then the arm
+ *  itself, then how the movement is done, then how far it went. */
+function activeCue(zone: LiveState['zone'], wrongArm: boolean, fault: LiveFault | null, raised: boolean, targetReached: boolean, reps: number, targetReps: number): Cue {
   if (zone === 'over') return 'over_limit'
   if (zone === 'near') return 'near_limit'
+  if (wrongArm) return 'wrong_arm'
   if (fault) return fault
   if (raised) return targetReached ? 'target_reached' : 'keep_going'
   if (reps >= targetReps) return 'set_done'
@@ -166,6 +172,7 @@ export class LiveTracker {
   private holdStart!: number | null
   private readonly swing: number // how far the arm must go up and down to count (reps.ts)
   private locked!: Side | null
+  private wrong!: boolean // the arm that moved is not the operated one, which was seen at rest
   private ends!: number[] // when each repetition counted so far ended
   private trace!: Record<Side, Sample[]> // each arm since counting began: its smoothed angle and what the frame showed
   private lostSince!: number | null
@@ -196,6 +203,7 @@ export class LiveTracker {
     this.ratios = []
     this.holdStart = null
     this.locked = null
+    this.wrong = false
     this.ends = []
     this.trace = { left: [], right: [] }
     this.lostSince = null
@@ -210,6 +218,7 @@ export class LiveTracker {
       checks: NO_CHECKS,
       view: 'unknown',
       side: null,
+      wrongArm: false,
       angle: null,
       turn: 1,
       reps: 0,
@@ -375,6 +384,12 @@ export class LiveTracker {
     const { targetDeg, targetReps, limitDeg } = this.config
     const prev = this.current
 
+    const preferred = this.config.preferredSide
+    const operated = this.operated(view, angles)
+    if (operated === 'whole') {
+      this.locked = preferred!
+      this.formCue = null // a coaching point about the other arm
+    }
     const side = this.locked ?? this.candidate(angles)
     const angle = side ? angles[side] : null
     if (pose === null || side === null || angle === null) {
@@ -398,6 +413,11 @@ export class LiveTracker {
     const done = raised ? reps.length - 1 : reps.length
     // An arm that has made a repetition, or is making one, is the one to follow.
     if (latest) this.locked = side
+    // The profile names the other arm, and that one is in view and at rest: this
+    // is the wrong arm, and it is said until the operated one goes up (see `operated`).
+    const resting = preferred ? angles[preferred] : null
+    if (latest && preferred && side !== preferred && resting != null && resting < REST_MAX_DEG) this.wrong = true
+    const wrongArm = this.wrong && side !== preferred
     const peaks = reps.slice(0, done).map((rep) => samples[rep.peak].v)
     const faults = setFaults(forms.slice(0, done), peaks)
     this.ends = reps.slice(0, done).map((rep) => samples[rep.end ?? rep.last].t)
@@ -429,11 +449,12 @@ export class LiveTracker {
 
     const targetReached = latest ? samples[latest.peak].v >= targetDeg : false
     const zone = limitDeg === null ? 'ok' : angle > limitDeg ? 'over' : angle >= limitDeg - NEAR_LIMIT_DEG ? 'near' : 'ok'
-    const cue = activeCue(zone, showing, raised, targetReached, done, targetReps)
+    const cue = activeCue(zone, wrongArm && operated !== 'raised', showing, raised, targetReached, done, targetReps)
     return {
       ...prev,
       view,
       side,
+      wrongArm,
       angle,
       turn,
       reps: done,
@@ -447,6 +468,22 @@ export class LiveTracker {
       zone,
       cue,
     }
+  }
+
+  /** What the operated arm is doing while the other one is followed (null: nothing
+   *  to speak of). `raised`: it is going up, so the warning has been heeded. `whole`:
+   *  it has made a repetition of its own, up and down again, and the set becomes
+   *  the operated arm's; what the other arm did is then not counted.
+   *
+   *  It takes a whole repetition, not the start of one, to change arm: an arm
+   *  going up is also what reaching for the device to stop, or walking out of the
+   *  picture, looks like, and that must not cost the set its repetitions. */
+  private operated(view: CameraView, angles: Record<Side, number | null>): 'raised' | 'whole' | null {
+    const preferred = this.config.preferredSide
+    if (!preferred || this.locked === null || this.locked === preferred || angles[preferred] === null) return null
+    const { reps } = this.count(preferred, view)
+    if (reps.some((rep) => !rep.open && rep.last - rep.start >= TAKEOVER_MIN_SAMPLES)) return 'whole'
+    return reps[reps.length - 1]?.open ? 'raised' : null
   }
 
   /** The arm to follow until one has clearly moved: the one followed so far,

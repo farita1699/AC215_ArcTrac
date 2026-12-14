@@ -12,10 +12,10 @@ function Article({ item, topic }: { item: NewsItem; topic?: string }) {
   const [open, setOpen] = useState(false)
   return (
     <li className="py-4 first:pt-0 last:pb-0">
-      <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-[15px] font-semibold leading-snug text-neutral-900 hover:text-brand-strong">
+      <a href={item.url} target="_blank" rel="noopener noreferrer" className="text-[1.05rem] font-semibold leading-snug text-ink no-underline hover:text-brand-strong hover:underline">
         {item.title}
       </a>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-ui text-[0.78rem] text-neutral-500">
         {item.journal && <span>{item.journal}</span>}
         {item.published_on && <span>{fmtDay(item.published_on)}</span>}
         {topic && <Badge>{topic}</Badge>}
@@ -24,8 +24,8 @@ function Article({ item, topic }: { item: NewsItem; topic?: string }) {
       {item.authors && <p className="mt-1 truncate text-xs text-neutral-500">{item.authors}</p>}
       {item.abstract && (
         <>
-          <p className={`mt-2 text-sm text-neutral-700 ${open ? '' : 'line-clamp-3'}`}>{item.abstract}</p>
-          <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1 text-xs font-medium text-brand-strong hover:underline">
+          <p className={`mt-2 max-w-4xl text-[0.95rem] leading-relaxed text-neutral-700 ${open ? '' : 'line-clamp-3'}`}>{item.abstract}</p>
+          <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1 text-[0.8rem] font-semibold text-brand-strong hover:underline">
             {open ? 'Show less' : 'Show the whole summary'}
           </button>
         </>
@@ -70,8 +70,8 @@ export default function News() {
             type="button"
             aria-pressed={topic === t.key}
             onClick={() => setTopic(t.key)}
-            className={`rounded-full border px-3 py-1 text-sm ${
-              topic === t.key ? 'border-brand bg-brand text-white' : 'border-neutral-300 bg-white text-neutral-700 hover:bg-neutral-50'
+            className={`rounded-full border px-3 py-1 text-[0.82rem] font-medium transition-colors ${
+              topic === t.key ? 'border-brand bg-brand text-white' : 'border-neutral-300 bg-surface text-neutral-700 hover:border-neutral-400 hover:bg-neutral-50'
             }`}
           >
             {t.label}

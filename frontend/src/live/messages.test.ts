@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FORM_ORDER, FORM_TITLES, cueMessage, repsNamed } from './messages'
+import { FORM_ORDER, FORM_TITLES, cueMessage, repsNamed, wrongArmWords } from './messages'
 import type { Cue } from './tracker'
 
 const CUES: Cue[] = [
@@ -17,6 +17,7 @@ const CUES: Cue[] = [
   'tracking_lost',
   'near_limit',
   'over_limit',
+  'wrong_arm',
   'trunk_lean',
   'shoulder_hiking',
   'bent_elbow',
@@ -40,6 +41,12 @@ describe('the words for a cue', () => {
     expect(cueMessage('tracking_lost', 10)!.tone).toBe('warn')
     expect(cueMessage('target_reached', 10)!.tone).toBe('ok')
     expect(cueMessage('no_person', 10)!.tone).toBe('info')
+  })
+
+  it('warns about the wrong arm, and names the right one when it is known', () => {
+    expect(cueMessage('wrong_arm', 10)).toEqual({ text: 'Wrong arm. Raise your operated arm.', tone: 'warn' })
+    expect(cueMessage('wrong_arm', 10, wrongArmWords('left'))!.text).toBe('Wrong arm. Raise your left arm.')
+    expect(cueMessage('wrong_arm', 10, wrongArmWords('right'))!.text).toBe('Wrong arm. Raise your right arm.')
   })
 
   it('names the prescribed repetitions when the set is done', () => {

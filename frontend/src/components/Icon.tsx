@@ -86,6 +86,8 @@ const PATHS = {
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
+  pause: <path d="M8.5 5.5v13M15.5 5.5v13" />,
   camera: (
     <>
       <path d="M4 8.5h3l1.5-2.5h7L17 8.5h3v10.5H4V8.5Z" />
@@ -103,6 +105,19 @@ const PATHS = {
     <>
       <path d="M12 4.5 21 19.5H3L12 4.5Z" />
       <path d="M12 10.5v4M12 17h.01" />
+    </>
+  ),
+  sort: <path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4" />,
+  sortUp: <path d="m7 14.5 5-5 5 5" />,
+  sortDown: <path d="m7 9.5 5 5 5-5" />,
+  expand: <path d="M4.5 9.5v-5h5M19.5 9.5v-5h-5M4.5 14.5v5h5M19.5 14.5v5h-5" />,
+  shrink: <path d="M9.5 4.5v5h-5M14.5 4.5v5h5M9.5 19.5v-5h-5M14.5 19.5v-5h5" />,
+  grip: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="2.6" />,
+  trash: (
+    <>
+      <path d="M4.5 7h15M9.5 7V4.5h5V7" />
+      <path d="m6.5 7 1 12.5h9l1-12.5" />
+      <path d="M10 11v5M14 11v5" />
     </>
   ),
 } satisfies Record<string, ReactNode>

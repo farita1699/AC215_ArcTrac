@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router-dom'
@@ -7,6 +7,7 @@ import { onVideoFrames } from '../live/frames'
 import type { Pose } from '../live/geometry'
 import { drawOverlay } from '../live/overlay'
 import { hasWebGL, loadPoseTracker } from '../live/pose'
+import { paintTrace } from '../live/trace'
 import { DONE_REST_MS, HOLD_MS, PAUSE_END_MS } from '../live/tracker'
 import { makePlan } from '../test/fixtures'
 import { makePose, type PoseSpec } from '../test/pose'
@@ -17,7 +18,8 @@ import LiveCoach from './LiveCoach'
 // stand-ins, and the real tracker turns made-up poses into what the screen says.
 vi.mock('../live/pose', () => ({ loadPoseTracker: vi.fn(), hasWebGL: vi.fn() }))
 vi.mock('../live/frames', () => ({ onVideoFrames: vi.fn() }))
-vi.mock('../live/overlay', () => ({ drawOverlay: vi.fn() }))
+vi.mock('../live/overlay', async (original) => ({ ...(await original<typeof import('../live/overlay')>()), drawOverlay: vi.fn() }))
+vi.mock('../live/trace', async (original) => ({ ...(await original<typeof import('../live/trace')>()), paintTrace: vi.fn() }))
 
 const STEP = 1000 / 15 // the rate the app tracks at
 
@@ -57,6 +59,7 @@ beforeEach(() => {
   vi.mocked(loadPoseTracker).mockReset().mockImplementation(() => Promise.resolve(model))
   vi.mocked(hasWebGL).mockReset().mockReturnValue(true)
   vi.mocked(drawOverlay).mockReset()
+  vi.mocked(paintTrace).mockReset()
   vi.mocked(onVideoFrames)
     .mockReset()
     .mockImplementation((_video, onFrame) => {
@@ -202,6 +205,39 @@ function leaningRep() {
 }
 
 const summary = () => screen.getByRole('region', { name: 'Live set summary' })
+/** What sits on the camera picture. */
+const picture = () => within(video().parentElement as HTMLElement)
+/** The live data beside it, and one of its figures by its label. */
+const panel = () => screen.getByRole('complementary', { name: 'Live data' })
+const figure = (label: string) => within(panel()).getByText(label).nextElementSibling
+/** The flash over the picture when a repetition is counted. */
+const tick = () => document.querySelector('[data-rep-tick]')
+/** The coaching points of the summary, without the bars of the repetitions. */
+const points = () =>
+  within(summary())
+    .getAllByRole('listitem')
+    .filter((item) => !item.closest('[aria-label="Top of each repetition"]'))
+    .map((item) => item.textContent)
+
+describe('telling the page', () => {
+  it('says when the picture comes up and when it goes, so the page can make room', async () => {
+    const onActive = vi.fn<(active: boolean) => void>()
+    const { unmount } = show({ onActive })
+    expect(onActive).toHaveBeenLastCalledWith(false)
+    await userEvent.click(startButton())
+    await screen.findByRole('list', { name: 'Getting into position' })
+    expect(onActive).toHaveBeenLastCalledWith(true)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    expect(onActive).toHaveBeenLastCalledWith(false)
+
+    await userEvent.click(startButton())
+    await screen.findByRole('list', { name: 'Getting into position' })
+    onActive.mockClear()
+    unmount() // the page is left with the picture up
+    expect(onActive).toHaveBeenLastCalledWith(false)
+  })
+})
 
 describe('in a browser without a camera', () => {
   it('says so and points to uploading a file instead', () => {
@@ -377,19 +413,19 @@ describe('getting into position', () => {
   it('shows the angle of the arm as a live estimate', async () => {
     await start()
     hold(makePose({ right: 20, hidden: ['left'] }), 500)
-    expect(screen.getByText('20°')).toBeInTheDocument()
+    expect(picture().getByText('20°')).toBeInTheDocument()
     expect(screen.getByText('live estimate')).toBeInTheDocument()
   })
 
   it("watches the patient's affected arm when both are in view", async () => {
     const { unmount } = await start({ preferredSide: 'left' })
     hold(makePose({ left: 30, right: 10 }), 500)
-    expect(screen.getByText('30°')).toBeInTheDocument()
+    expect(picture().getByText('30°')).toBeInTheDocument()
     unmount()
 
     await start({ preferredSide: 'right' })
     hold(makePose({ left: 30, right: 10 }), 500)
-    expect(screen.getByText('10°')).toBeInTheDocument()
+    expect(picture().getByText('10°')).toBeInTheDocument()
   })
 })
 
@@ -399,19 +435,121 @@ describe('during the set', () => {
     getReady()
     raise(95)
     expect(screen.getByText('Target reached. Lower slowly.')).toBeInTheDocument()
-    expect(screen.getByText('95°')).toBeInTheDocument()
+    expect(picture().getByText('95°')).toBeInTheDocument()
     expect(counter()).toHaveTextContent('0 of 2 reps')
-    expect(screen.queryByText(/Last repetition/)).not.toBeInTheDocument()
+    expect(figure('Last')).toHaveTextContent('–')
+    expect(figure('Best')).toHaveTextContent('–')
 
     move(95, 10)
     hold(makePose(), 400)
     expect(counter()).toHaveTextContent('1 of 2 reps')
-    expect(screen.getByText('Last repetition 95° · best 95° (live estimates)')).toBeInTheDocument()
+    expect(figure('Last')).toHaveTextContent('95°')
+    expect(figure('Best')).toHaveTextContent('95°')
 
     rep(70)
     expect(counter()).toHaveTextContent('2 of 2 reps')
-    expect(screen.getByText('Last repetition 70° · best 95° (live estimates)')).toBeInTheDocument()
+    expect(figure('Last')).toHaveTextContent('70°')
+    expect(figure('Best')).toHaveTextContent('95°')
     expect(screen.getByText('That is your 2 repetitions. Rest your arm.')).toBeInTheDocument()
+  })
+
+  it('gives a tick for every repetition: the count pops and the frame flashes', async () => {
+    await start()
+    getReady()
+    // Nothing is counted yet, so nothing has ticked.
+    expect(tick()).toBeNull()
+    const zero = within(counter()).getByText('0')
+    expect(zero).not.toHaveClass('animate-pop')
+
+    rep(95)
+    const first = tick()
+    expect(first).toHaveAttribute('data-rep-tick', 'target') // green: it reached the target
+    expect(first).toHaveClass('animate-flash', 'ring-live-target', 'pointer-events-none')
+    expect(first).toHaveAttribute('aria-hidden', 'true')
+    const one = within(counter()).getByText('1')
+    expect(one).toHaveClass('animate-pop')
+    expect(zero).not.toBeInTheDocument() // the number is drawn afresh, so it pops again
+
+    rep(70)
+    const second = tick()
+    expect(second).not.toBe(first) // a new flash for the new repetition
+    expect(second).toHaveAttribute('data-rep-tick', 'short')
+    expect(second).toHaveClass('ring-live')
+    expect(document.querySelectorAll('[data-rep-tick]')).toHaveLength(1)
+  })
+
+  it('flashes red for a repetition that went past the limit', async () => {
+    await start()
+    getReady()
+    rep(130)
+    expect(tick()).toHaveAttribute('data-rep-tick', 'over')
+    expect(tick()).toHaveClass('ring-live-limit')
+  })
+
+  it('flashes green past the target on a plan without a limit', async () => {
+    await start({ plan: { ...plan, max_rom_deg: null } })
+    getReady()
+    rep(130)
+    expect(tick()).toHaveAttribute('data-rep-tick', 'target')
+  })
+
+  it('shows the same numbers in the data panel beside the picture', async () => {
+    await start()
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuetext', 'Arm not in view') // nobody in the picture yet
+    getReady()
+    expect(figure('Reps')).toHaveTextContent('0/2')
+    expect(screen.getByText('A bar appears here for each repetition you finish.')).toBeInTheDocument()
+
+    rep(95)
+    rep(70)
+    expect(figure('Reps')).toHaveTextContent('2/2')
+    expect(figure('On target')).toHaveTextContent('1')
+    const bars = within(within(panel()).getByRole('list', { name: 'Top of each repetition' })).getAllByRole('listitem')
+    expect(bars.map((bar) => bar.querySelector('.sr-only')?.textContent)).toEqual([
+      'Repetition 1: 95°, target reached',
+      'Repetition 2: 70°',
+    ])
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '10')
+  })
+
+  it('times the set from the moment it begins', async () => {
+    await start()
+    hold(makePose({ right: 60 }), 3000) // not in position yet: the clock has not started
+    expect(figure('Time')).toHaveTextContent('0:00')
+    getReady()
+    expect(figure('Time')).toHaveTextContent('0:00')
+    hold(makePose(), 2100)
+    expect(figure('Time')).toHaveTextContent('0:02')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }))
+    expect(figure('Time')).toHaveTextContent('0:00')
+  })
+
+  it('draws the angle of the last seconds on the curve of the panel, on every tracked frame', async () => {
+    await start()
+    expect(paintTrace).not.toHaveBeenCalled()
+    hold(makePose({ right: 40, hidden: ['left'] }), 1000)
+    const frames = model.detect.mock.calls.length
+    expect(frames).toBeGreaterThanOrEqual(15)
+    expect(paintTrace).toHaveBeenCalledTimes(frames)
+    const [onCanvas, history, view] = vi.mocked(paintTrace).mock.lastCall!
+    expect(panel()).toContainElement(onCanvas)
+    expect(history).toHaveLength(frames)
+    expect(history[history.length - 1].angle).toBeCloseTo(40, 0)
+    expect(view).toEqual({ now: clock, targetDeg: 90, limitDeg: 120 })
+
+    // Another set starts with an empty curve.
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }))
+    see(makePose())
+    expect(vi.mocked(paintTrace).mock.lastCall![1]).toHaveLength(1)
+  })
+
+  it("names a coaching point in the panel, in the exercise guide's words", async () => {
+    await start({ guidance: [{ check: 'trunk_lean', title: 'Leaning to the side', cue: 'Stay tall.' }] })
+    getReady()
+    expect(within(panel()).getByText('None so far.')).toBeInTheDocument()
+    leaningRep()
+    expect(within(panel()).getByText(/Leaning to the side/)).toHaveTextContent('Leaning to the side (rep 1)')
   })
 
   it('says nothing while a repetition is simply under way', async () => {
@@ -451,7 +589,9 @@ describe('during the set', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start over' }))
     expect(checklist()).toBeInTheDocument()
     expect(screen.getByText('Step into the picture.')).toBeInTheDocument()
-    expect(screen.queryByText(/Last repetition/)).not.toBeInTheDocument()
+    expect(figure('Last')).toHaveTextContent('–')
+    expect(figure('Reps')).toHaveTextContent('0/2')
+    expect(figure('Time')).toHaveTextContent('0:00')
 
     getReady()
     expect(counter()).toHaveTextContent('0 of 2 reps')
@@ -625,6 +765,309 @@ describe('how the movement is done', () => {
   })
 })
 
+describe('full screen', () => {
+  const stage = () => screen.getByRole('dialog', { name: 'Live coaching, full screen' })
+  const noStage = () => expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  const goFull = () => userEvent.click(screen.getByRole('button', { name: 'Full screen' }))
+  /** What the browser's own full screen is showing, as a test can say it. */
+  const browserShows = (element: Element | null) =>
+    Object.defineProperty(document, 'fullscreenElement', { value: element, configurable: true })
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'fullscreenElement')
+    Reflect.deleteProperty(document, 'exitFullscreen')
+    Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen')
+    document.getElementById('root')?.remove()
+  })
+
+  it('is offered next to the other buttons, and the page shows the picture until it is asked for', async () => {
+    await start()
+    noStage()
+    expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument()
+    expect(screen.getByText(/^Face the camera\. The set ends by itself/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Move the live data panel' })).not.toBeInTheDocument()
+  })
+
+  it('puts the picture, every button and the live data on the whole screen', async () => {
+    await start()
+    getReady()
+    await goFull()
+
+    expect(stage()).toHaveClass('fixed', 'inset-0')
+    expect(stage().parentElement).toBe(document.body)
+    expect(stage()).toContainElement(video())
+    expect(stage()).toContainElement(counter())
+    const buttons = within(stage()).getAllByRole('button').map((b) => b.textContent || b.getAttribute('aria-label'))
+    expect(buttons).toEqual([
+      'Move the live data panel',
+      'Hide live data',
+      'Stop, I feel pain',
+      'Turn off',
+      'Start over',
+      'Switch camera',
+      'Exit full screen',
+    ])
+    expect(stage()).toContainElement(panel())
+    expect(panel()).toHaveClass('bg-frame/65')
+    // the note under the buttons is for the page
+    expect(screen.queryByText(/The set ends by itself/)).not.toBeInTheDocument()
+    // and the picture is not on the page twice
+    expect(document.querySelectorAll('video')).toHaveLength(1)
+  })
+
+  it('sizes the picture to fit the screen whatever its shape', async () => {
+    await start()
+    see(makePose())
+    const box = () => (video().parentElement as HTMLElement).parentElement as HTMLElement
+    // On the page: no taller than three quarters of the window. (jsdom works the sum out.)
+    expect(box().style.maxWidth).toBe('calc(133.333vh)')
+    expect(box().style.width).toBe('')
+    await goFull()
+    // On the whole screen: as wide as the screen, or as its height allows.
+    expect(box().style.width).toContain('100cqw')
+    expect(box().style.width).toContain('cqh')
+    expect(box().style.maxWidth).toBe('')
+    expect(shape()).toBeCloseTo(1280 / 720, 3)
+  })
+
+  it('goes on with the same set: the new picture gets the camera and the count carries on', async () => {
+    await start()
+    getReady()
+    rep(95)
+    expect(counter()).toHaveTextContent('1 of 2 reps')
+    const before = video()
+
+    await goFull()
+    expect(video()).not.toBe(before)
+    expect(video().srcObject).toBe(camera.stream)
+    expect(vi.mocked(onVideoFrames)).toHaveBeenLastCalledWith(video(), expect.any(Function))
+    expect(stopFrames).toHaveBeenCalledTimes(1)
+    expect(getUserMedia).toHaveBeenCalledTimes(1)
+    expect(counter()).toHaveTextContent('1 of 2 reps')
+
+    raise(95)
+    expect(figure('Reps')).toHaveTextContent('1/2')
+    move(95, 10)
+    hold(makePose(), 400)
+    expect(counter()).toHaveTextContent('2 of 2 reps')
+    expect(figure('Reps')).toHaveTextContent('2/2')
+  })
+
+  it('leaves the keyboard on the button that changed the view, both ways', async () => {
+    await start()
+    await goFull()
+    const exit = screen.getByRole('button', { name: 'Exit full screen' })
+    expect(exit).toHaveFocus()
+    await userEvent.click(exit)
+    noStage()
+    expect(screen.getByRole('button', { name: 'Full screen' })).toHaveFocus()
+    expect(screen.getByText(/The set ends by itself/)).toBeInTheDocument()
+  })
+
+  it('puts the page behind it out of reach, and gives it back', async () => {
+    const page = document.createElement('div')
+    page.id = 'root'
+    document.body.append(page)
+    document.body.style.overflow = 'auto'
+    await start()
+    await goFull()
+    expect(page).toHaveAttribute('inert')
+    expect(document.body.style.overflow).toBe('hidden')
+    await userEvent.click(screen.getByRole('button', { name: 'Exit full screen' }))
+    expect(page).not.toHaveAttribute('inert')
+    expect(document.body.style.overflow).toBe('auto')
+    document.body.style.overflow = ''
+  })
+
+  it("asks the browser for its own full screen, and leaves that too", async () => {
+    const request = vi.fn(() => Promise.resolve())
+    const exit = vi.fn(() => Promise.resolve())
+    HTMLElement.prototype.requestFullscreen = request
+    document.exitFullscreen = exit
+    await start()
+    await goFull()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request.mock.contexts[0]).toBe(stage())
+
+    browserShows(stage())
+    await userEvent.click(screen.getByRole('button', { name: 'Exit full screen' }))
+    noStage()
+    expect(exit).toHaveBeenCalledTimes(1)
+  })
+
+  it('fills the window all the same in a browser that refuses', async () => {
+    HTMLElement.prototype.requestFullscreen = vi.fn(() => Promise.reject(new TypeError('not allowed')))
+    document.exitFullscreen = vi.fn(() => Promise.reject(new TypeError('not in full screen')))
+    await start()
+    await goFull()
+    expect(stage()).toContainElement(video())
+    browserShows(stage())
+    await userEvent.click(screen.getByRole('button', { name: 'Exit full screen' }))
+    noStage()
+  })
+
+  it('ends with Escape, and with nothing else', async () => {
+    await start()
+    await goFull()
+    fireEvent.keyDown(document, { key: 'a' })
+    expect(stage()).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    noStage()
+    expect(video()).toBeInTheDocument() // back on the page, still coaching
+    // and Escape is then the page's own again
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(video()).toBeInTheDocument()
+  })
+
+  it("follows the browser when it leaves its full screen by itself", async () => {
+    await start()
+    await goFull()
+    browserShows(stage())
+    fireEvent(document, new Event('fullscreenchange')) // the browser has just gone into it
+    expect(stage()).toBeInTheDocument()
+    browserShows(null)
+    fireEvent(document, new Event('fullscreenchange'))
+    noStage()
+    expect(video()).toBeInTheDocument()
+  })
+
+  it('gives the screen back when the set ends, so the summary is read on the page', async () => {
+    await start()
+    getReady()
+    await goFull()
+    rep(95)
+    rep(95)
+    hold(makePose(), DONE_REST_MS)
+    noStage()
+    expect(summary()).toHaveTextContent('Set complete')
+    // The next set starts on the page again.
+    await userEvent.click(screen.getByRole('button', { name: 'Do another set' }))
+    await screen.findByRole('list', { name: 'Getting into position' })
+    noStage()
+  })
+
+  it('has its buttons do what they do on the page', async () => {
+    await start()
+    getReady()
+    await goFull()
+    rep(95)
+    await userEvent.click(within(stage()).getByRole('button', { name: 'Start over' }))
+    expect(checklist()).toBeInTheDocument()
+    expect(stage()).toContainElement(checklist())
+    expect(checklist()).toHaveClass('absolute')
+
+    await userEvent.click(within(stage()).getByRole('button', { name: 'Turn off' }))
+    noStage()
+    expect(startButton()).toBeInTheDocument()
+    expect(camera.track.stop).toHaveBeenCalled()
+    // Turned on again, it is on the page.
+    await userEvent.click(startButton())
+    await screen.findByRole('list', { name: 'Getting into position' })
+    noStage()
+  })
+
+  it('stops for pain from there, and shows what to do on the page', async () => {
+    await start()
+    getReady()
+    await goFull()
+    raise(60)
+    await userEvent.click(within(stage()).getByRole('button', { name: 'Stop, I feel pain' }))
+    noStage()
+    expect(summary()).toHaveTextContent('Stopped because of pain')
+  })
+
+  it('stays through a change of camera', async () => {
+    await start()
+    await goFull()
+    await userEvent.click(within(stage()).getByRole('button', { name: 'Switch camera' }))
+    expect(await screen.findByRole('dialog', { name: 'Live coaching, full screen' })).toContainElement(video())
+    expect(getUserMedia).toHaveBeenLastCalledWith({ audio: false, video: expect.objectContaining({ facingMode: 'environment' }) })
+  })
+
+  it('has the voice button on its dark bar, in a style that shows there', async () => {
+    giveBrowserAVoice()
+    await start()
+    expect(screen.getByRole('button', { name: 'Voice on' })).not.toHaveClass('bg-white')
+    await goFull()
+    const voice = within(stage()).getByRole('button', { name: 'Voice on' })
+    expect(voice).toHaveClass('bg-white')
+    await userEvent.click(voice)
+    expect(within(stage()).getByRole('button', { name: 'Voice off' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('lets the live data be dragged about over the picture, and folded away', async () => {
+    await start()
+    getReady()
+    await goFull()
+    const floating = panel().parentElement as HTMLElement
+    const room = floating.parentElement as HTMLElement
+    const at = () => (floating.style.transform.match(/-?[\d.]+(?=px)/g) ?? []).map(Number).slice(0, 2)
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top }) as DOMRect
+    room.getBoundingClientRect = () => rect(0, 0, 1280, 660)
+    floating.getBoundingClientRect = () => rect(996 + at()[0], 100 + at()[1], 272, 460)
+    expect(floating).toHaveClass('absolute', 'right-3')
+    expect(at()).toEqual([0, 0])
+
+    const handle = panel().querySelector('[data-drag-handle]') as HTMLElement
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 1100, clientY: 120 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 400, clientY: 160 })
+    fireEvent.pointerUp(handle, { pointerId: 1 })
+    expect(at()).toEqual([-700, 40])
+    // never off the screen
+    fireEvent.pointerDown(handle, { pointerId: 1, button: 0, clientX: 400, clientY: 160 })
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: -4000, clientY: 4000 })
+    fireEvent.pointerUp(handle, { pointerId: 1 })
+    expect(at()).toEqual([-996, 100])
+    // with the keyboard too
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Move the live data panel' }), { key: 'ArrowRight' })
+    expect(at()).toEqual([-980, 100])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Hide live data' }))
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument()
+    raise(60)
+    expect(handle).toHaveTextContent('60° · 0/2')
+  })
+})
+
+describe('the arm the profile names', () => {
+  it('warns while the other arm is the one moving, naming the arm to raise', async () => {
+    await start({ preferredSide: 'left' })
+    getReady()
+    expect(screen.queryByText(/^Wrong arm/)).not.toBeInTheDocument()
+    move(10, 80)
+    expect(screen.getByText('Wrong arm. Raise your left arm.')).toBeInTheDocument()
+  })
+
+  it('does not warn when that arm is the one moving', async () => {
+    await start({ preferredSide: 'right' })
+    getReady()
+    move(10, 80)
+    expect(screen.queryByText(/^Wrong arm/)).not.toBeInTheDocument()
+  })
+
+  it('says so in the summary of a set done with the other arm, with the way to the profile', async () => {
+    await start({ preferredSide: 'left' })
+    getReady()
+    rep(95)
+    rep(80)
+    hold(makePose(), DONE_REST_MS)
+    expect(summary()).toHaveTextContent(
+      'This set was done with your right arm, and your profile names the left shoulder as the operated one. Record again with your left arm, or change the operated shoulder on your profile.',
+    )
+    expect(within(summary()).getByRole('link', { name: 'profile' })).toHaveAttribute('href', '/profile')
+  })
+
+  it('leaves the summary as it is for a set done with the named arm', async () => {
+    await start({ preferredSide: 'right' })
+    getReady()
+    rep(95)
+    rep(80)
+    hold(makePose(), DONE_REST_MS)
+    expect(summary()).not.toHaveTextContent(/This set was done with/)
+  })
+})
+
 describe('the end of a set', () => {
   it('comes by itself once the repetitions are done and the arm has rested', async () => {
     await start()
@@ -636,6 +1079,10 @@ describe('the end of a set', () => {
 
     expect(within(summary()).getByRole('heading', { name: 'Set complete' })).toBeInTheDocument()
     expect(summary()).toHaveTextContent('2 of 2 repetitions · best 95° · average 88° · target of 90° reached in 1 of 2')
+    // One bar for each repetition, against the target and the limit of the plan.
+    const bars = within(within(summary()).getByRole('list', { name: 'Top of each repetition' })).getAllByRole('listitem')
+    expect(bars.map((bar) => bar.querySelector('.sr-only')?.textContent)).toEqual(['Repetition 1: 95°, target reached', 'Repetition 2: 80°'])
+    expect(summary()).toHaveTextContent(/Each bar is one repetition\. The dashed line is your target of 90°/)
     expect(summary()).toHaveTextContent('No coaching points came up in this set.')
     expect(summary()).toHaveTextContent('These are live estimates and are not saved.')
     // The camera is off again.
@@ -699,8 +1146,7 @@ describe('the end of a set', () => {
     getReady()
     leaningRep()
     await userEvent.click(screen.getByRole('button', { name: 'Finish set' }))
-    const points = within(summary()).getAllByRole('listitem').map((item) => item.textContent)
-    expect(points).toEqual(['Body stays upright (in repetition 1). Do not lean away from the arm.'])
+    expect(points()).toEqual(['Body stays upright (in repetition 1). Do not lean away from the arm.'])
     expect(summary()).not.toHaveTextContent('No coaching points')
   })
 
@@ -712,9 +1158,7 @@ describe('the end of a set', () => {
     leaningRep()
     await userEvent.click(screen.getByRole('button', { name: 'Finish set' }))
     expect(within(summary()).getByRole('heading', { name: 'Worth working on' })).toBeInTheDocument()
-    expect(within(summary()).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Leaning the body (in repetitions 1, 2 and 3).',
-    ])
+    expect(points()).toEqual(['Leaning the body (in repetitions 1, 2 and 3).'])
   })
 
   it('starts another set from the summary', async () => {

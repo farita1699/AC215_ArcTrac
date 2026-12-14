@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import PainTrend from '../components/PainTrend'
 import { fmtDate, inputClass } from '../components/format'
-import { Button, Card, ErrorText, Field, Notice, PageHeader } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorText, Field, Notice, PageHeader, Saved } from '../components/ui'
 
 export default function Health() {
   const [pain, setPain] = useState(2)
@@ -55,7 +55,7 @@ export default function Health() {
             </Field>
             <div className="flex items-center gap-3">
               <Button type="submit" disabled={add.isPending}>{add.isPending ? 'Saving…' : 'Save check-in'}</Button>
-              {add.isSuccess && <span role="status" className="text-sm text-green-700">Saved.</span>}
+              {add.isSuccess && <Saved />}
             </div>
             <ErrorText error={add.error} />
           </form>
@@ -73,26 +73,26 @@ export default function Health() {
           {(updates.data?.length ?? 0) >= 2 ? (
             <PainTrend updates={updates.data!} />
           ) : (
-            <p className="text-sm text-neutral-500">The trend appears after two check-ins.</p>
+            <Empty>The trend appears after two check-ins.</Empty>
           )}
         </Card>
       </div>
 
       <Card title="Previous check-ins">
         {updates.data?.length ? (
-          <ul className="divide-y divide-line text-sm">
+          <ul className="divide-y divide-line">
             {updates.data.map((u) => (
-              <li key={u.id} className="py-2 first:pt-0 last:pb-0">
-                <div className="flex justify-between gap-3">
-                  <span className="text-xs text-neutral-500">{fmtDate(u.recorded_at)}</span>
-                  <span className="tabular-nums">Pain {u.pain_score}/10</span>
-                </div>
-                {u.notes && <p className="mt-0.5 text-neutral-700">{u.notes}</p>}
+              <li key={u.id} className="grid gap-x-6 gap-y-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[11rem_minmax(0,1fr)_auto] sm:items-baseline">
+                <span className="font-ui text-[0.82rem] text-neutral-600">{fmtDate(u.recorded_at)}</span>
+                <p className="text-[0.95rem] leading-relaxed text-neutral-800 max-sm:order-last">{u.notes || <span className="text-neutral-400">No notes</span>}</p>
+                <span className="justify-self-start sm:justify-self-end">
+                  <Badge tone={u.pain_score >= 7 ? 'danger' : u.pain_score >= 4 ? 'warn' : 'neutral'}>Pain {u.pain_score}/10</Badge>
+                </span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-neutral-500">No check-ins yet.</p>
+          <Empty>No check-ins yet.</Empty>
         )}
       </Card>
     </div>

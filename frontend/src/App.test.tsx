@@ -91,6 +91,19 @@ describe('signed out', () => {
     await user.click(screen.getByRole('link', { name: 'Sign in' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeInTheDocument()
   })
+
+  it('goes from signing in to resetting a forgotten password and back', async () => {
+    const { user } = show('/login', { account: null })
+    await user.click(screen.getByRole('link', { name: 'Forgot password?' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Reset your password' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Sign in' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeInTheDocument()
+  })
+
+  it('opens a reset link without being signed in', () => {
+    show('/reset-password?token=abc123', { account: null })
+    expect(screen.getByRole('heading', { level: 1, name: 'Choose a new password' })).toBeInTheDocument()
+  })
 })
 
 describe('a patient', () => {
@@ -101,7 +114,6 @@ describe('a patient', () => {
       'Record an exercise',
       'Sessions',
       'Health check-in',
-      'Ask the assistant',
       'Exercise guide',
       'Recovery technology',
       'Official handbooks',
@@ -116,7 +128,6 @@ describe('a patient', () => {
     ['/sessions', 'Sessions'],
     ['/sessions/7', /^Scaption · /],
     ['/health', 'Health check-in'],
-    ['/chat', 'Ask the assistant'],
     ['/guide', 'Exercise guide'],
     ['/news', 'Recovery technology'],
     ['/handbook', 'Official handbooks'],
@@ -133,7 +144,7 @@ describe('a patient', () => {
     expect(screen.getByRole('link', { name: 'Back to the start page' })).toHaveAttribute('href', '/')
   })
 
-  it.each(['/login', '/register'])('is sent from %s to the dashboard', async (route) => {
+  it.each(['/login', '/register', '/forgot-password', '/reset-password?token=abc123'])('is sent from %s to the dashboard', async (route) => {
     show(route, { account: patientAccount })
     expect(await screen.findByRole('heading', { level: 1, name: 'Hello, Maria Lopez' }, SOON)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Welcome back' })).not.toBeInTheDocument()
@@ -151,6 +162,69 @@ describe('a patient', () => {
   })
 })
 
+describe("the patient's assistant", () => {
+  /** The button in the corner of the page (the dashboard has a second one in its greeting). */
+  const corner = () => screen.getAllByRole('button', { name: 'Ask the assistant' }).find((b) => b.hasAttribute('aria-expanded'))
+
+  it('waits in the corner of every page, and is not a page of its own', async () => {
+    show('/health', { account: patientAccount })
+    await screen.findByRole('heading', { level: 1, name: 'Health check-in' }, SOON)
+    expect(corner()).toHaveAttribute('aria-expanded', 'false')
+    // It carries the ArcTrac figure, which waves when the pointer or the keyboard is on the button.
+    expect(corner()).toHaveClass('group')
+    expect(corner()!.querySelector('svg [data-forearm]')).toHaveClass('group-hover:animate-wave', 'group-focus-visible:animate-wave')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // nothing is loaded until it opens
+    expect(api.chatMessages).not.toHaveBeenCalled()
+  })
+
+  it('opens over the page and stays open while the patient moves between pages', async () => {
+    const { user } = show('/', { account: patientAccount })
+    await screen.findByRole('heading', { level: 1, name: 'Hello, Maria Lopez' }, SOON)
+    await user.click(corner()!)
+
+    const panel = screen.getByRole('dialog', { name: 'ArcTrac assistant' })
+    expect(await within(panel).findByText('What would you like to know?')).toBeInTheDocument()
+    expect(within(panel).getByRole('textbox', { name: 'Your question' })).toHaveFocus()
+    expect(corner()).toBeUndefined() // the panel takes the button's place
+
+    await user.type(within(panel).getByRole('textbox', { name: 'Your question' }), 'Is swelling normal?')
+    await user.click(within(menu()).getByRole('link', { name: 'Sessions' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sessions' }, SOON)).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'ArcTrac assistant' })).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveValue('Is swelling normal?')
+  })
+
+  it('is put away with its close button or Escape, keeping the draft, and gives focus back', async () => {
+    const { user } = show('/sessions', { account: patientAccount })
+    await screen.findByRole('heading', { level: 1, name: 'Sessions' }, SOON)
+    await user.click(corner()!)
+    await user.type(await screen.findByRole('textbox', { name: 'Your question' }), 'A draft')
+
+    await user.click(screen.getByRole('button', { name: 'Close the assistant' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(corner()).toHaveFocus()
+
+    await user.click(corner()!)
+    expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveValue('A draft')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(corner()).toHaveFocus()
+  })
+
+  it('opens from the button in the greeting of the dashboard', async () => {
+    const { user } = show('/', { account: patientAccount })
+    await screen.findByRole('heading', { level: 1, name: 'Hello, Maria Lopez' }, SOON)
+    const greeting = screen.getAllByRole('button', { name: 'Ask the assistant' }).find((b) => !b.hasAttribute('aria-expanded'))
+    await user.click(greeting!)
+    expect(screen.getByRole('dialog', { name: 'ArcTrac assistant' })).toBeVisible()
+  })
+
+  it('has no page at the old address', async () => {
+    show('/chat', { account: patientAccount })
+    expect(await screen.findByRole('heading', { name: 'Page not found' }, SOON)).toBeInTheDocument()
+  })
+})
+
 describe('a physical therapist', () => {
   it('sees the therapist navigation and lands on the patient list', async () => {
     show('/', { account: therapistAccount })
@@ -158,9 +232,10 @@ describe('a physical therapist', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Patients' }, SOON)).toBeInTheDocument()
     expect(within(menu()).getByRole('link', { name: 'Patients' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('Physical therapist · dr.chen')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Ask the assistant' })).not.toBeInTheDocument()
   })
 
-  it.each(['/login', '/register'])('is sent from %s to the patient list', async (route) => {
+  it.each(['/login', '/register', '/forgot-password', '/reset-password?token=abc123'])('is sent from %s to the patient list', async (route) => {
     show(route, { account: therapistAccount })
     expect(await screen.findByRole('heading', { level: 1, name: 'Patients' }, SOON)).toBeInTheDocument()
   })

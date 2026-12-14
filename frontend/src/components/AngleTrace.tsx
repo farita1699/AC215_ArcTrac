@@ -1,39 +1,58 @@
-import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useMemo } from 'react'
+import LineChart, { type ChartBand, type ChartMark } from './LineChart'
 
-const INK = 'var(--chart-ink)'
+const SHOULDER_ANGLE = () => 'Shoulder angle'
 
 /** Shoulder angle through one recording: one line, with the plan's target and
- *  limit drawn as labelled reference lines (so no legend is needed). Samples are
- *  evenly spaced in time but not at a fixed rate, so the x axis has no unit. */
-export default function AngleTrace({ series, target, limit }: { series: number[]; target?: number; limit?: number | null }) {
+ *  limit drawn across it and named at their right end (so no legend is needed).
+ *  Samples are evenly spaced in time but not at a fixed rate, so the x axis has
+ *  no unit.
+ *
+ *  For a replay (SessionReplay) it is a scrubber: `at` is the sample looked at,
+ *  `onAt` asks to move there, `bands` shade the repetitions and `detail` says
+ *  what a sample belongs to. `detail` has to be the same function from one
+ *  render to the next, or the chart works out all its points again. */
+export default function AngleTrace({
+  series,
+  target,
+  limit,
+  bands,
+  detail = SHOULDER_ANGLE,
+  at,
+  onAt,
+}: {
+  series: number[]
+  target?: number
+  limit?: number | null
+  bands?: ChartBand[]
+  detail?: (i: number) => string
+  at?: number
+  onAt?: (i: number) => void
+}) {
+  const points = useMemo(() => series.map((angle, i) => ({ value: angle, text: `${angle.toFixed(0)}°`, detail: detail(i) })), [series, detail])
   if (series.length < 2) return null
-  const data = series.map((angle, i) => ({ i, angle }))
   const top = Math.max(...series, target ?? 0, limit ?? 0)
-  const yMax = Math.ceil((top + 10) / 30) * 30
+  // Room above the highest value. A tall scale is labelled in wider steps, so
+  // the labels keep their distance; its top may then lie above the last label.
+  const max = Math.ceil((top + 10) / 30) * 30
+  const step = max > 150 ? 60 : 30
+  const marks: ChartMark[] = []
+  if (target != null) marks.push({ value: target, label: `Target ${target}°` })
+  if (limit != null) marks.push({ value: limit, label: `Limit ${limit}°`, tone: 'critical' })
 
   return (
-    <ResponsiveContainer width="100%" height={200}>
-      <LineChart data={data} margin={{ top: 8, right: 84, bottom: 0, left: -16 }}>
-        <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-        <XAxis dataKey="i" type="number" domain={[0, series.length - 1]} tick={false} axisLine={false} tickLine={false}
-          label={{ value: 'start of recording → end', position: 'insideBottomRight', fontSize: 11, fill: INK, offset: 0 }} />
-        <YAxis domain={[0, yMax]} tick={{ fontSize: 12, fill: INK }} axisLine={false} tickLine={false} unit="°" />
-        <Tooltip
-          formatter={(v) => [`${typeof v === 'number' ? v.toFixed(0) : String(v)}°`, 'Shoulder angle']}
-          labelFormatter={() => ''}
-          contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid var(--chart-grid)', boxShadow: '0 4px 14px rgb(15 35 65 / 0.08)' }}
-        />
-        {target != null && (
-          <ReferenceLine y={target} stroke="#7b8798" strokeDasharray="4 4"
-            label={{ value: `Target ${target}°`, position: 'right', fontSize: 11, fill: INK }} />
-        )}
-        {limit != null && (
-          <ReferenceLine y={limit} stroke="var(--critical)" strokeDasharray="2 3"
-            label={{ value: `Limit ${limit}°`, position: 'right', fontSize: 11, fill: INK }} />
-        )}
-        <Line type="monotone" dataKey="angle" stroke="var(--series-1)" strokeWidth={2} dot={false}
-          activeDot={{ r: 5 }} isAnimationActive={false} />
-      </LineChart>
-    </ResponsiveContainer>
+    <LineChart
+      label="Shoulder angle through the recording"
+      points={points}
+      max={max}
+      ticks={Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step)}
+      unit="°"
+      height={200}
+      marks={marks}
+      bands={bands}
+      caption="start of recording → end"
+      at={at}
+      onAt={onAt}
+    />
   )
 }

@@ -4,6 +4,7 @@ import { useAuth } from '../auth/context'
 import ArcMotif from './ArcMotif'
 import Icon, { type IconName } from './Icon'
 import Logo from './Logo'
+import VitruvianFigure from './VitruvianFigure'
 
 export interface NavGroup {
   title?: string
@@ -16,7 +17,7 @@ function NavList({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () =
       {groups.map((group, i) => (
         <div key={group.title ?? i}>
           {group.title && (
-            <div className="px-3 pb-1.5 font-ui text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-white/45">{group.title}</div>
+            <div className="px-3 pb-1.5 font-ui text-[0.74rem] font-semibold text-white/45">{group.title}</div>
           )}
           <ul className="space-y-0.5">
             {group.items.map((item) => (
@@ -26,14 +27,16 @@ function NavList({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () =
                   end={item.end}
                   onClick={onNavigate}
                   className={({ isActive }) =>
-                    `group flex items-center gap-3 rounded-lg px-3 py-2 text-[0.95rem] no-underline transition-colors ${
-                      isActive ? 'bg-white/12 font-semibold text-white' : 'text-white/75 hover:bg-white/8 hover:text-white'
+                    `group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[0.95rem] no-underline transition-colors ${
+                      isActive
+                        ? 'bg-white/12 font-semibold text-white before:absolute before:inset-y-2 before:-left-4 before:w-[3px] before:rounded-r before:bg-brand-light'
+                        : 'text-white/75 hover:bg-white/8 hover:text-white'
                     }`
                   }
                 >
                   {({ isActive }) => (
                     <>
-                      <Icon name={item.icon} className={isActive ? 'text-[#8fc0ff]' : 'text-white/50 group-hover:text-white/80'} />
+                      <Icon name={item.icon} className={isActive ? 'text-brand-light' : 'text-white/50 group-hover:text-white/80'} />
                       {item.label}
                     </>
                   )}
@@ -60,7 +63,7 @@ function AccountBox() {
   const [leaving, setLeaving] = useState(false)
   if (!account) return null
   return (
-    <div className="border-t border-navy-line pt-4">
+    <div className="border-t border-frame-line pt-4">
       <div className="flex items-center gap-3 px-2">
         <span
           aria-hidden="true"
@@ -94,10 +97,10 @@ function AccountBox() {
 /** The signed-in frame: a sidebar on wide screens, a top bar with a menu on phones. */
 export default function Layout({ nav, home, children }: { nav: NavGroup[]; home: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const { pathname } = useLocation()
+  const { pathname, hash } = useLocation()
   useEffect(() => {
-    window.scrollTo(0, 0) // a new page starts at its top
-  }, [pathname])
+    if (!hash) window.scrollTo(0, 0) // a new page starts at its top, unless the link names a place on it
+  }, [pathname, hash])
 
   return (
     <div className="min-h-screen lg:flex">
@@ -106,7 +109,7 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
       </a>
 
       {/* Wide screens: fixed sidebar */}
-      <aside className="hidden w-64 shrink-0 bg-navy lg:block">
+      <aside className="hidden w-64 shrink-0 bg-frame lg:block">
         <div className="sticky top-0 h-screen overflow-hidden">
           <ArcMotif className="pointer-events-none absolute bottom-[7.5rem] -left-4 w-[18rem] opacity-45" />
           <div className="relative flex h-full flex-col gap-7 overflow-y-auto px-4 py-6">
@@ -122,7 +125,7 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
       </aside>
 
       {/* Phones: top bar and a menu that opens under it */}
-      <header className="sticky top-0 z-30 bg-navy lg:hidden">
+      <header className="sticky top-0 z-30 bg-frame lg:hidden">
         <div className="flex items-center justify-between px-4 py-2.5">
           <Link to={home} className="no-underline" aria-label="ArcTrac home">
             <Logo size={28} onDark />
@@ -139,18 +142,20 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
           </button>
         </div>
         {open && (
-          <div id="mobile-menu" className="max-h-[calc(100vh-3.5rem)] space-y-5 overflow-y-auto border-t border-navy-line bg-navy px-3 py-4 shadow-raised">
+          <div id="mobile-menu" className="max-h-[calc(100vh-3.5rem)] space-y-5 overflow-y-auto border-t border-frame-line bg-frame px-3 py-4 shadow-raised">
             <NavList groups={nav} onNavigate={() => setOpen(false)} />
             <AccountBox />
           </div>
         )}
       </header>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <div className="relative isolate flex min-w-0 flex-1 flex-col">
+        {/* The page's background drawing: it stays in place while the page scrolls over it, and moves its arms with the scrolling. */}
+        <VitruvianFigure moving className="pointer-events-none fixed left-1/2 top-1/2 -z-10 h-[min(96vh,62rem)] w-auto max-w-none -translate-x-1/2 -translate-y-1/2 opacity-20 lg:left-[calc(50%+8rem)]" />
+        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
-        <footer className="px-4 pb-6 pt-2 text-center text-xs text-neutral-500">
+        <footer className="px-4 pb-24 pt-2 text-center text-xs text-neutral-500 sm:pb-6">
           ArcTrac is a research prototype and not a substitute for clinical advice.
         </footer>
       </div>

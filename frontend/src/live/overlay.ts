@@ -9,6 +9,7 @@
 // the camera: a 1080p picture shown small on a phone still has readable labels.
 
 import type { Side } from '../api/types'
+import { COLORS } from './colors'
 import { type Pose, type Vec, JOINTS, SIDES, isVisible, rotate } from './geometry'
 import type { LiveState } from './tracker'
 
@@ -28,16 +29,7 @@ const MIN_LINE_PX = 2.2
 /** The height of the label text, in line widths. */
 const LABEL_SIZE = 5.5
 
-export const COLORS = {
-  idle: '#e8eef6', // an arm that is in view but not measured
-  arm: '#5aa9ff', // the measured arm: the app's blue, lightened for a camera picture
-  target: '#34d3b4',
-  near: '#f8b84a',
-  limit: '#ff6b66',
-  track: 'rgb(255 255 255 / 0.55)',
-  outline: 'rgb(0 0 0 / 0.65)',
-} as const
-
+export { COLORS }
 type Ctx = CanvasRenderingContext2D
 const RAD = Math.PI / 180
 

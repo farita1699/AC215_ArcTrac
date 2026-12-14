@@ -68,4 +68,20 @@ describe('Login', () => {
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
     expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/register')
   })
+
+  it('links to resetting a forgotten password', () => {
+    show()
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/forgot-password')
+  })
+
+  it('reaches the forgotten password link between the password and Sign in when tabbing', async () => {
+    const { user } = show()
+    expect(screen.getByLabelText('Username')).toHaveFocus()
+    await user.tab()
+    expect(screen.getByLabelText('Password')).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveFocus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveFocus()
+  })
 })

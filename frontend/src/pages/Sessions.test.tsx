@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import { Route, Routes, useParams } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from '../api/client'
 import type { SessionSummary } from '../api/types'
@@ -28,9 +29,18 @@ const sessions: SessionSummary[] = [
   }),
 ]
 
+const Report = () => <p>The report of session {useParams().id}</p>
+
 function show(list: SessionSummary[] = sessions) {
   const load = vi.spyOn(api, 'sessions').mockResolvedValue(list)
-  return { ...renderApp(<Sessions />), load }
+  const view = renderApp(
+    <Routes>
+      <Route path="/sessions" element={<Sessions />} />
+      <Route path="/sessions/:id" element={<Report />} />
+    </Routes>,
+    { route: '/sessions' },
+  )
+  return { ...view, load }
 }
 
 /** The table's body rows, once they are there. */
@@ -67,14 +77,30 @@ describe('the list', () => {
   it('marks a time that was read from the video file', async () => {
     show()
     const [first, second] = await rows()
-    expect(within(second).getByTitle('Recording time read from the video file')).toHaveTextContent('rec')
-    expect(within(first).queryByText('rec')).not.toBeInTheDocument()
+    expect(within(second).getByTitle('Recording time read from the video file')).toHaveTextContent('from the file')
+    expect(within(first).queryByText('from the file')).not.toBeInTheDocument()
   })
 
-  it('says so when there are no sessions', async () => {
+  it('says so when there are no sessions, and leads to the first recording', async () => {
     show([])
     expect(await screen.findByText('No sessions recorded yet.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Record your first exercise' })).toHaveAttribute('href', '/record')
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Exercise listed' })).not.toBeInTheDocument()
+  })
+
+  it('opens a session from anywhere on its row', async () => {
+    const { user } = show()
+    const [first] = await rows()
+    await user.click(within(first).getByText('Flexion'))
+    expect(await screen.findByText('The report of session 1')).toBeInTheDocument()
+  })
+
+  it('opens a session from its link without the row opening it a second time', async () => {
+    const { user } = show()
+    const [first] = await rows()
+    await user.click(within(first).getByRole('link'))
+    expect(await screen.findByText('The report of session 1')).toBeInTheDocument()
   })
 
   it('says it is loading, and leads to recording', () => {
@@ -82,6 +108,48 @@ describe('the list', () => {
     renderApp(<Sessions />)
     expect(screen.getByRole('status')).toHaveTextContent('Loading…')
     expect(screen.getByRole('link', { name: 'Record an exercise' })).toHaveAttribute('href', '/record')
+  })
+})
+
+describe('choosing an exercise', () => {
+  const filter = () => screen.getByRole('group', { name: 'Exercise listed' })
+
+  it('counts the sessions and offers the exercises that have one', async () => {
+    show()
+    await rows()
+    expect(screen.getByText('3 sessions')).toBeInTheDocument()
+    expect(within(filter()).getAllByRole('button').map((b) => b.textContent)).toEqual(['All', 'Flexion', 'Abduction', 'Scaption'])
+    expect(within(filter()).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('lists only the sessions of the exercise that is chosen, and all of them again', async () => {
+    const { user } = show()
+    await rows()
+    await user.click(within(filter()).getByRole('button', { name: 'Scaption' }))
+    expect(await order()).toEqual(['Scaption'])
+    expect(screen.getByText('1 of 3 sessions')).toBeInTheDocument()
+
+    await user.click(within(filter()).getByRole('button', { name: 'All' }))
+    expect(await order()).toHaveLength(3)
+  })
+
+  it('offers no choice when every session is of one exercise', async () => {
+    show([sessions[0]])
+    await rows()
+    expect(screen.getByText('1 session')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Exercise listed' })).not.toBeInTheDocument()
+  })
+
+  it('lists everything again when the last session of the chosen exercise is gone', async () => {
+    const { user, load } = show()
+    await rows()
+    await user.click(within(filter()).getByRole('button', { name: 'Scaption' }))
+    load.mockResolvedValue(sessions.filter((s) => s.exercise !== 'scaption'))
+    vi.spyOn(api, 'deleteSession').mockResolvedValue(undefined)
+    await user.click(screen.getByRole('button', { name: /^Delete session of/ }))
+    await user.click(screen.getByRole('button', { name: 'Delete session' }))
+    await vi.waitFor(async () => expect(await order()).toEqual(['Flexion', 'Abduction']))
+    expect(screen.getByText('2 sessions')).toBeInTheDocument()
   })
 })
 
@@ -138,30 +206,37 @@ describe('deleting', () => {
   const deleteButton = () => screen.findByRole('button', { name: `Delete session of ${fmtDate('2026-12-01T14:30:00Z')}` })
 
   it('asks first, then deletes the session and fetches the list again', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const remove = vi.spyOn(api, 'deleteSession').mockResolvedValue(undefined)
     const { user, load } = show()
     await user.click(await deleteButton())
 
-    expect(confirm).toHaveBeenCalledWith('Delete this Flexion session? This also deletes its video and recommendation.')
+    const question = screen.getByRole('alertdialog', { name: 'Delete this Flexion session?' })
+    expect(question).toHaveTextContent(`The recording of ${fmtDate('2026-12-01T14:30:00Z')}, its video and its recommendation are deleted for good.`)
+    expect(remove).not.toHaveBeenCalled()
+    expect(screen.getByRole('table')).toBeInTheDocument() // asking does not open the session
+
+    await user.click(within(question).getByRole('button', { name: 'Delete session' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(remove).toHaveBeenCalledTimes(1)
     expect(remove.mock.calls[0][0]).toBe(1)
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   })
 
   it('deletes nothing when the patient says no', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     const remove = vi.spyOn(api, 'deleteSession')
     const { user } = show()
     await user.click(await deleteButton())
+    await user.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(remove).not.toHaveBeenCalled()
+    expect(await order()).toHaveLength(3)
   })
 
   it('shows why a session could not be deleted', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     vi.spyOn(api, 'deleteSession').mockRejectedValue(new ApiError(409, 'This session is still being analysed'))
     const { user } = show()
     await user.click(await deleteButton())
+    await user.click(screen.getByRole('button', { name: 'Delete session' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('This session is still being analysed')
     expect(await order()).toHaveLength(3)
   })

@@ -60,6 +60,13 @@ describe('navigation', () => {
     expect(scrollTo).toHaveBeenCalledTimes(2)
     expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
   })
+
+  it('leaves the scrolling to a link that names a place on the page', () => {
+    const scrollTo = vi.mocked(window.scrollTo)
+    scrollTo.mockClear()
+    show({ route: '/guide#scaption' })
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
 })
 
 describe('the page frame', () => {
@@ -68,6 +75,14 @@ describe('the page frame', () => {
     expect(within(screen.getByRole('main')).getByText('Page content')).toBeInTheDocument()
     expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
+  })
+
+  it('has a background drawing behind the page that takes no clicks and is not read out', () => {
+    const { container } = show()
+    const drawing = container.querySelector('div.fixed') as HTMLElement
+    expect(drawing).toHaveAttribute('aria-hidden', 'true')
+    expect(drawing).toHaveClass('pointer-events-none', '-z-10')
+    expect(screen.getByRole('main')).not.toContainElement(drawing)
   })
 
   it('says in the footer that ArcTrac is not clinical advice', () => {
