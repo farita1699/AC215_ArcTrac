@@ -5,6 +5,16 @@ export const inputClass =
   'mt-1.5 block w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 font-ui text-[0.85rem] font-normal text-ink ' +
   'placeholder:text-neutral-400 disabled:bg-neutral-50 disabled:text-neutral-500'
 
+/** The parts of a data table (Sessions, the therapist's patient list), for a
+ *  table that runs from edge to edge of a `flush` card. */
+export const table = {
+  table: 'w-full border-collapse text-[0.92rem]',
+  head: 'border-b border-line bg-neutral-50 text-left font-ui text-[0.76rem] text-neutral-600',
+  th: 'whitespace-nowrap px-3 py-2.5 font-semibold first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6',
+  row: 'border-b border-line/70 transition-colors last:border-0 hover:bg-brand-soft/50',
+  td: 'px-3 py-3 first:pl-5 last:pr-5 sm:first:pl-6 sm:last:pr-6',
+}
+
 // The interface is in English, so dates are too, whatever the browser's language.
 export const LOCALE = 'en-US'
 

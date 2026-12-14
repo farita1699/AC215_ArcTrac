@@ -6,7 +6,7 @@ import { useAuth } from '../auth/context'
 import PTContact from '../components/PTContact'
 import PlanEditor from '../components/PlanEditor'
 import { inputClass } from '../components/format'
-import { Button, Card, ErrorText, Field, Loading, Notice, PageHeader } from '../components/ui'
+import { Button, Card, ConfirmDialog, ErrorText, Field, Loading, Notice, PageHeader, Saved } from '../components/ui'
 
 function AboutYou({ patient }: { patient: Patient }) {
   const qc = useQueryClient()
@@ -72,7 +72,7 @@ function AboutYou({ patient }: { patient: Patient }) {
         </Field>
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
-          {save.isSuccess && <span role="status" className="text-sm text-green-700">Saved.</span>}
+          {save.isSuccess && <Saved />}
         </div>
         <ErrorText error={save.error} />
       </form>
@@ -90,6 +90,7 @@ function TherapistLink({ patient }: { patient: Patient }) {
   }
   const link = useMutation({ mutationFn: () => api.linkTherapist(code.trim()), onSuccess: done })
   const unlink = useMutation({ mutationFn: api.unlinkTherapist, onSuccess: done })
+  const [asking, setAsking] = useState(false)
 
   if (patient.therapist_name) {
     return (
@@ -102,15 +103,26 @@ function TherapistLink({ patient }: { patient: Patient }) {
           <Button
             variant="danger"
             disabled={unlink.isPending}
-            onClick={() =>
-              window.confirm(`Stop sharing with ${patient.therapist_name}? They will no longer see your data. Your targets stay as they are.`) &&
-              unlink.mutate()
-            }
+            onClick={() => setAsking(true)}
           >
             {unlink.isPending ? 'Unlinking…' : 'Unlink'}
           </Button>
         </div>
         <ErrorText error={unlink.error} />
+        {asking && (
+          <ConfirmDialog
+            title={`Stop sharing with ${patient.therapist_name}?`}
+            confirmLabel="Stop sharing"
+            cancelLabel="Stay linked"
+            onCancel={() => setAsking(false)}
+            onConfirm={() => {
+              setAsking(false)
+              unlink.mutate()
+            }}
+          >
+            They will no longer see your data. Your targets stay as they are.
+          </ConfirmDialog>
+        )}
       </Card>
     )
   }
@@ -203,14 +215,18 @@ function PatientProfile() {
   const qc = useQueryClient()
   const me = useQuery({ queryKey: ['me'], queryFn: api.me })
   const plan = useQuery({ queryKey: ['plan'], queryFn: api.plan })
-  if (me.isLoading) return <Loading />
-  if (!me.data) return <ErrorText error={me.error ?? 'Your profile could not be loaded.'} />
+  if (me.isLoading) return <><Loading /><Password /></>
+  if (!me.data) return <><ErrorText error={me.error ?? 'Your profile could not be loaded.'} /><Password /></>
   const linked = !!me.data.therapist_name
 
+  // Two groups, which wide screens set side by side: who you are, and what you are working towards.
   return (
     <>
-      <AboutYou key={me.data.id} patient={me.data} />
-      <TherapistLink patient={me.data} />
+      <div className="grid gap-5">
+        <AboutYou key={me.data.id} patient={me.data} />
+        <TherapistLink patient={me.data} />
+      </div>
+      <div className="grid gap-5">
       <Card title="Exercise targets">
         <div className="mb-4">
           {linked ? (
@@ -235,6 +251,8 @@ function PatientProfile() {
         )}
       </Card>
       <PTContact />
+      <Password />
+      </div>
     </>
   )
 }
@@ -269,13 +287,22 @@ export default function Profile() {
   if (!account) return null
   const therapist = account.role === 'therapist'
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="space-y-5">
       <PageHeader
         title={therapist ? 'Profile' : 'Profile and targets'}
         subtitle={`Signed in as ${account.username} · ${therapist ? 'physical therapist' : 'patient'} account`}
       />
-      {therapist ? <TherapistProfile code={account.link_code} /> : <PatientProfile />}
-      <Password />
+      {/* One column of comfortable width; on wide screens two, so the page is not half empty. */}
+      <div className="grid max-w-3xl gap-5 2xl:max-w-none 2xl:grid-cols-2 2xl:items-start">
+        {therapist ? (
+          <>
+            <TherapistProfile code={account.link_code} />
+            <Password />
+          </>
+        ) : (
+          <PatientProfile />
+        )}
+      </div>
     </div>
   )
 }

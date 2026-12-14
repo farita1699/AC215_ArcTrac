@@ -1,8 +1,10 @@
-import type { ReactNode, RefObject } from 'react'
+import { useId, useState, type ReactNode, type RefObject } from 'react'
 import type { Faults } from '../live/form'
 import { FORM_ORDER, FORM_TITLES } from '../live/messages'
 import { COLORS } from '../live/overlay'
+import Icon from './Icon'
 import RepBars from './RepBars'
+import type { Drag } from './useDrag'
 
 /** What the panel shows of a set that is under way. */
 export interface LiveData {
@@ -37,11 +39,19 @@ function Figure({ label, value }: { label: string; value: string }) {
   )
 }
 
+/** A small screen has no room for the whole panel over the picture: it starts as its title bar. */
+const startsFolded = () =>
+  typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px), (max-height: 560px)').matches
+
 /** Live data beside the camera picture: the angle against the target and the
  *  limit, the count, the top of each repetition, the angle over the last
  *  seconds, and the coaching points so far. The curve is drawn onto `trace` by
  *  the frame loop (live/trace.ts); everything else changes only when a number
- *  on it does. `titles` are the exercise guide's names for the coaching points. */
+ *  on it does. `titles` are the exercise guide's names for the coaching points.
+ *
+ *  With `float` (see useDrag) it is the panel that lies over the full-screen
+ *  picture: see-through, moved by its title bar, and folded down to that bar
+ *  when it is in the way. */
 export default function LivePanel({
   data,
   targetDeg,
@@ -49,6 +59,7 @@ export default function LivePanel({
   limitDeg,
   titles,
   trace,
+  float,
 }: {
   data: LiveData
   targetDeg: number
@@ -56,7 +67,10 @@ export default function LivePanel({
   limitDeg: number | null
   titles?: Partial<Record<string, string>>
   trace: RefObject<HTMLCanvasElement | null>
+  float?: Pick<Drag, 'grip' | 'onKeyDown' | 'dragging'>
 }) {
+  const [folded, setFolded] = useState(() => !!float && startsFolded())
+  const body = useId()
   const { angle, reps, peaks, targetHits, faults, seconds } = data
   // One scale for the gauge and the bars: a little above the target and the limit.
   const top = Math.ceil((Math.max(targetDeg, limitDeg ?? 0) + 10) / 30) * 30
@@ -67,12 +81,53 @@ export default function LivePanel({
   const points = FORM_ORDER.filter((check) => faults[check])
 
   return (
-    <aside aria-label="Live data" className="@container/panel rounded-lg bg-frame p-2.5 font-ui text-white">
-      <div className="flex items-baseline justify-between gap-2 px-1 pb-2">
-        <h3 className="font-ui text-[0.8rem] font-semibold text-white">Live data</h3>
-        <span className="text-[0.7rem] text-white/65">estimates, on this device</span>
-      </div>
-      <div className="grid gap-2 @md/panel:grid-cols-2 @3xl/panel:grid-cols-4">
+    <aside
+      aria-label="Live data"
+      className={`@container/panel rounded-lg p-2.5 font-ui text-white ${
+        float ? 'max-h-[calc(100cqh-7.5rem)] overflow-y-auto bg-frame/65 shadow-2xl ring-1 ring-white/15 backdrop-blur-md' : 'bg-frame'
+      }`}
+    >
+      {float ? (
+        // The title bar is the handle: drag it, or use the arrow keys on its first button.
+        <div
+          {...float.grip}
+          data-drag-handle=""
+          className={`flex touch-none select-none items-center gap-1.5 ${folded ? '' : 'pb-2'} ${float.dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        >
+          <button
+            type="button"
+            aria-label="Move the live data panel"
+            title="Drag to move, or use the arrow keys"
+            onKeyDown={float.onKeyDown}
+            className="rounded p-0.5 text-white/70 hover:text-white"
+          >
+            <Icon name="grip" size={16} />
+          </button>
+          <h3 className="font-ui text-[0.8rem] font-semibold text-white">Live data</h3>
+          {folded && (
+            <span className="ml-1 text-[0.8rem] tabular-nums text-white/85">
+              {angle === null ? '–' : `${angle}°`} · {reps}/{targetReps}
+            </span>
+          )}
+          <button
+            type="button"
+            data-no-drag=""
+            aria-expanded={!folded}
+            aria-controls={body}
+            aria-label={folded ? 'Show live data' : 'Hide live data'}
+            onClick={() => setFolded(!folded)}
+            className="ml-auto rounded p-0.5 text-white/70 hover:text-white"
+          >
+            <Icon name={folded ? 'sortDown' : 'sortUp'} size={16} />
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-baseline justify-between gap-2 px-1 pb-2">
+          <h3 className="font-ui text-[0.8rem] font-semibold text-white">Live data</h3>
+          <span className="text-[0.7rem] text-white/65">estimates, on this device</span>
+        </div>
+      )}
+      <div id={body} hidden={folded} className={folded ? '' : 'grid gap-2 @md/panel:grid-cols-2 @3xl/panel:grid-cols-4'}>
         <Tile label="Angle now">
           <div className="mt-1 text-4xl font-semibold leading-none tabular-nums">{angle === null ? '–' : `${angle}°`}</div>
           <div

@@ -169,16 +169,13 @@ export default function SessionReport({
     <>
       {(s.status === 'queued' || s.status === 'processing') && (
         <Card>
-          <p className="text-sm text-neutral-600" role="status">
+          <p className="flex items-center gap-2.5 text-[0.95rem] text-neutral-700" role="status">
+            <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-neutral-300 border-t-brand" aria-hidden="true" />
             Analysing the recording… this page updates by itself.
           </p>
         </Card>
       )}
-      {s.status === 'failed' && (
-        <Card>
-          <p className="text-sm text-red-700">Analysis failed: {s.error_message}</p>
-        </Card>
-      )}
+      {s.status === 'failed' && <Notice tone="danger">Analysis failed: {s.error_message}</Notice>}
 
       <div className={`flex flex-col gap-6 ${twoColumns ? 'xl:grid xl:grid-cols-2 xl:items-start' : ''}`}>
         <div className={column}>
@@ -262,7 +259,7 @@ export default function SessionReport({
               {r.escalate && r.escalation_reason && <p className="mt-2 text-xs text-red-800">Reason: {r.escalation_reason}</p>}
               {r.citations.length > 0 && (
                 <div className="mt-4 border-t border-line pt-3 text-[0.85rem] text-neutral-600">
-                  <div className="mb-1 font-ui text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">Sources</div>
+                  <div className="eyebrow mb-1">Sources</div>
                   <ul className="space-y-0.5 italic">
                     {r.citations.map((c) => (
                       <li key={c.id}>

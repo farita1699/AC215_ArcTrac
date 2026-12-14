@@ -8,7 +8,7 @@ import PainTrend from '../../components/PainTrend'
 import PlanEditor from '../../components/PlanEditor'
 import ProgressChart from '../../components/ProgressChart'
 import { exerciseLabel, fmtDate, fmtDay, weeksSince } from '../../components/format'
-import { BackLink, Badge, Card, Loading, PageHeader, StatusBadge } from '../../components/ui'
+import { BackLink, Badge, Card, Empty, Loading, Missing, PageHeader, Segmented, StatusBadge } from '../../components/ui'
 
 export default function PatientDetail() {
   const id = Number(useParams().id)
@@ -24,12 +24,7 @@ export default function PatientDetail() {
 
   if (detail.isLoading) return <Loading />
   if (!detail.data) {
-    return (
-      <div className="space-y-2">
-        <BackLink to="/pt">Patients</BackLink>
-        <p className="text-sm text-red-700">This patient is not linked with your account.</p>
-      </div>
-    )
+    return <Missing back={<BackLink to="/pt">Patients</BackLink>}>This patient is not linked with your account.</Missing>
   }
   const { patient, plan, health_updates: updates, sessions, adherence } = detail.data
   const facts = [
@@ -42,7 +37,9 @@ export default function PatientDetail() {
       <div>
         <BackLink to="/pt">Patients</BackLink>
         <PageHeader title={patient.display_name} subtitle={facts.join(' · ') || 'No surgery date entered yet'} />
-        {patient.medical_history && <p className="mt-2 max-w-3xl text-sm text-neutral-700">{patient.medical_history}</p>}
+        {patient.medical_history && (
+          <p className="mt-3 max-w-3xl border-l-2 border-sand-line pl-3 text-[0.95rem] leading-relaxed text-neutral-700">{patient.medical_history}</p>
+        )}
       </div>
 
       <Card title="Exercise targets">
@@ -62,18 +59,14 @@ export default function PatientDetail() {
       <AdherenceCard data={adherence} whose="the patient's" />
 
       <Card
-        title={`Recovery score · ${exerciseLabel(exercise)}`}
+        title="Recovery score"
         action={
-          <select
-            aria-label="Exercise shown in the chart"
-            className="rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm"
+          <Segmented
+            label="Exercise shown in the chart"
             value={exercise}
-            onChange={(e) => setPicked(e.target.value as Exercise)}
-          >
-            {EXERCISES.map((e) => (
-              <option key={e} value={e}>{exerciseLabel(e)}</option>
-            ))}
-          </select>
+            onChange={setPicked}
+            options={EXERCISES.map((e) => ({ value: e, label: exerciseLabel(e) }))}
+          />
         }
       >
         <ProgressChart points={progress.data?.points ?? []} />
@@ -82,16 +75,16 @@ export default function PatientDetail() {
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Sessions">
           {sessions.length === 0 ? (
-            <p className="text-sm text-neutral-500">No recordings yet.</p>
+            <Empty>No recordings yet.</Empty>
           ) : (
             <ul className="divide-y divide-line">
               {sessions.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-3 py-2 text-sm first:pt-0 last:pb-0">
-                  <Link to={`/pt/patients/${id}/sessions/${s.id}`} className="min-w-0 truncate hover:underline">
+                <li key={s.id} className="flex items-center justify-between gap-3 py-2.5 text-[0.92rem] first:pt-0 last:pb-0">
+                  <Link to={`/pt/patients/${id}/sessions/${s.id}`} className="min-w-0 truncate font-semibold text-ink no-underline hover:text-brand-strong hover:underline">
                     {exerciseLabel(s.exercise)} · {fmtDate(s.recorded_at ?? s.created_at)}
                   </Link>
                   <span className="flex shrink-0 items-center gap-2">
-                    {s.recovery_score != null && <span className="tabular-nums text-neutral-600">{s.recovery_score.toFixed(0)}</span>}
+                    {s.recovery_score != null && <span className="font-ui font-semibold tabular-nums text-neutral-700">{s.recovery_score.toFixed(0)}</span>}
                     {s.escalated && <Badge tone="danger">Flagged</Badge>}
                     <StatusBadge status={s.status} />
                   </span>
@@ -103,7 +96,7 @@ export default function PatientDetail() {
 
         <Card title="Health check-ins">
           {updates.length === 0 ? (
-            <p className="text-sm text-neutral-500">No check-ins yet.</p>
+            <Empty>No check-ins yet.</Empty>
           ) : (
             <>
               <PainTrend updates={updates} />
@@ -111,8 +104,8 @@ export default function PatientDetail() {
                 {updates.map((u) => (
                   <li key={u.id} className="py-2 last:pb-0">
                     <div className="flex justify-between gap-3">
-                      <span className="text-xs text-neutral-500">{fmtDate(u.recorded_at)}</span>
-                      <span className="tabular-nums">Pain {u.pain_score}/10</span>
+                      <span className="font-ui text-[0.78rem] text-neutral-500">{fmtDate(u.recorded_at)}</span>
+                      <span className="font-ui text-[0.85rem] font-semibold tabular-nums">Pain {u.pain_score}/10</span>
                     </div>
                     {u.notes && <p className="mt-0.5 text-neutral-700">{u.notes}</p>}
                   </li>

@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createRef, type ComponentProps } from 'react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import LivePanel, { type LiveData } from './LivePanel'
 
 const resting: LiveData = { angle: 12, reps: 0, peaks: [], targetHits: 0, faults: {}, seconds: 0 }
@@ -130,5 +131,95 @@ describe('coaching points', () => {
     show({ faults: { trunk_lean: [1], bent_elbow: [2] } }, { titles: { trunk_lean: 'Leaning to the side' } })
     expect(screen.getByText(/Leaning to the side/)).toBeInTheDocument()
     expect(screen.getByText(/Changing the elbow position/)).toBeInTheDocument()
+  })
+})
+
+describe('over the full-screen picture', () => {
+  const float = () => ({
+    grip: { onPointerDown: vi.fn(), onPointerMove: vi.fn(), onPointerUp: vi.fn(), onPointerCancel: vi.fn() },
+    onKeyDown: vi.fn(),
+    dragging: false,
+  })
+  const handle = () => panel().querySelector('[data-drag-handle]') as HTMLElement
+  const mover = () => screen.getByRole('button', { name: 'Move the live data panel' })
+
+  it('is the usual solid panel, without a handle, when it sits beside the picture', () => {
+    show()
+    expect(panel()).toHaveClass('bg-frame')
+    expect(screen.getByText('estimates, on this device')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Move the live data panel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Hide live data' })).not.toBeInTheDocument()
+  })
+
+  it('lets the picture show through, and has a title bar to move it by', () => {
+    show({ angle: 60 }, { float: float() })
+    expect(panel()).toHaveClass('bg-frame/65', 'backdrop-blur-md')
+    expect(panel()).not.toHaveClass('bg-frame')
+    expect(handle()).toContainElement(mover())
+    expect(handle()).toHaveClass('cursor-grab', 'touch-none')
+    expect(mover()).toHaveAttribute('title', 'Drag to move, or use the arrow keys')
+    // all of the data is still there
+    expect(meter()).toHaveAttribute('aria-valuenow', '60')
+    expect(figure('Reps')).toHaveTextContent('0/8')
+  })
+
+  it('hands what is done to the title bar to the one that moves it', () => {
+    const drag = float()
+    show({}, { float: drag })
+    fireEvent.pointerDown(handle(), { pointerId: 1 })
+    fireEvent.pointerMove(handle(), { pointerId: 1 })
+    fireEvent.pointerUp(handle(), { pointerId: 1 })
+    fireEvent.pointerCancel(handle(), { pointerId: 1 })
+    expect(drag.grip.onPointerDown).toHaveBeenCalledTimes(1)
+    expect(drag.grip.onPointerMove).toHaveBeenCalledTimes(1)
+    expect(drag.grip.onPointerUp).toHaveBeenCalledTimes(1)
+    expect(drag.grip.onPointerCancel).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(mover(), { key: 'ArrowLeft' })
+    expect(drag.onKeyDown).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows that it is being dragged', () => {
+    show({}, { float: { ...float(), dragging: true } })
+    expect(handle()).toHaveClass('cursor-grabbing')
+    expect(handle()).not.toHaveClass('cursor-grab')
+  })
+
+  it('folds down to its title bar, which keeps the angle and the count, and opens again', async () => {
+    show({ angle: 72, reps: 3 }, { float: float() })
+    const fold = screen.getByRole('button', { name: 'Hide live data' })
+    expect(fold).toHaveAttribute('aria-expanded', 'true')
+    expect(fold).toHaveAttribute('data-no-drag')
+
+    await userEvent.click(fold)
+    const open = screen.getByRole('button', { name: 'Show live data' })
+    expect(open).toHaveAttribute('aria-expanded', 'false')
+    expect(document.getElementById(open.getAttribute('aria-controls')!)).not.toBeVisible()
+    expect(screen.queryByRole('meter')).not.toBeInTheDocument()
+    expect(handle()).toHaveTextContent('72° · 3/8')
+
+    await userEvent.click(open)
+    expect(meter()).toBeVisible()
+    expect(handle()).not.toHaveTextContent('3/8')
+  })
+
+  it('says so in the folded bar when the arm is not in view', async () => {
+    show({ angle: null }, { float: float() })
+    await userEvent.click(screen.getByRole('button', { name: 'Hide live data' }))
+    expect(handle()).toHaveTextContent('– · 0/8')
+  })
+
+  it('starts folded on a small screen, where it would cover the picture', () => {
+    const small = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
+    show({}, { float: float() })
+    expect(small).toHaveBeenCalledWith('(max-width: 640px), (max-height: 560px)')
+    expect(screen.getByRole('button', { name: 'Show live data' })).toBeInTheDocument()
+    small.mockRestore()
+  })
+
+  it('is whole beside the picture on a small screen too', () => {
+    const small = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
+    show()
+    expect(meter()).toBeVisible()
+    small.mockRestore()
   })
 })

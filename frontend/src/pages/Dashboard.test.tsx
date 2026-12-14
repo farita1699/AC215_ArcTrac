@@ -133,8 +133,28 @@ describe('notices', () => {
 })
 
 describe('the movement card', () => {
-  it('offers the exercises that have targets and starts on the first', async () => {
-    show()
+  it('opens on the exercise analysed last, so that there is something to see', async () => {
+    const { progress } = show({ sessions: [makeSummary({ id: 4, exercise: 'abduction' }), makeSummary({ id: 3 })] })
+    const choice = await screen.findByRole('group', { name: 'Exercise shown' })
+    expect(await within(choice).findByRole('button', { name: 'Abduction' })).toHaveAttribute('aria-pressed', 'true')
+    // Asked for once it is known which exercise that is, and for no other.
+    expect(progress.mock.calls).toEqual([['abduction']])
+  })
+
+  it('passes over a recording still being analysed, or of an exercise without targets', async () => {
+    show({
+      sessions: [
+        makeSummary({ id: 5, exercise: 'abduction', status: 'processing', recovery_score: null }),
+        makeSummary({ id: 4, exercise: 'scaption' }),
+        makeSummary({ id: 3 }),
+      ],
+    })
+    await screen.findByText(/^Latest recording/)
+    expect(screen.getByRole('button', { name: 'Flexion' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('offers the exercises that have targets and, before any recording, starts on the first', async () => {
+    show({ sessions: [], points: [] })
     const choice = await screen.findByRole('group', { name: 'Exercise shown' })
     await within(choice).findByRole('button', { name: 'Abduction' })
     expect(within(choice).getAllByRole('button').map((b) => b.textContent)).toEqual(['Flexion', 'Abduction'])
@@ -177,10 +197,12 @@ describe('the movement card', () => {
     expect(progress).toHaveBeenLastCalledWith('abduction')
     expect(screen.getByRole('button', { name: 'Abduction' })).toHaveAttribute('aria-pressed', 'true')
     expect(await screen.findByText('No analysed recording of this exercise yet.')).toBeInTheDocument()
-    expect(stat('Recovery score')).toHaveTextContent('–/100')
-    expect(stat('Peak angle')).toHaveTextContent('–°')
+    // The target and the way to record it, not a row of dashes and an empty chart.
     expect(stat('Target angle')).toHaveTextContent('120°')
-    expect(screen.getByText('No analysed sessions yet. Record one to see progress.')).toBeInTheDocument()
+    expect(screen.queryByText('Recovery score')).not.toBeInTheDocument()
+    expect(screen.queryByText('Peak angle')).not.toBeInTheDocument()
+    expect(screen.queryByText('Recovery score, session by session')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Record this exercise' })).toHaveAttribute('href', '/record?exercise=abduction')
     expect(screen.getByRole('img', { name: 'The arm raised out to the side, a turning figure of points, target 120°' })).toBeInTheDocument()
   })
 })

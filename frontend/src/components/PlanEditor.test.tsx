@@ -239,31 +239,33 @@ describe('setting the angles on the figure', () => {
 
 describe('removing targets', () => {
   it('asks first, and removes them after a yes', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { user, remove, onChanged } = show([makePlan({ exercise: 'external_rotation' })])
     await user.click(within(row('External rotation')).getByRole('button', { name: 'Remove' }))
 
-    expect(confirm).toHaveBeenCalledWith(
-      'Remove the targets for external rotation? Recordings of it can then no longer be scored.',
-    )
+    const question = screen.getByRole('alertdialog', { name: 'Remove the targets for external rotation?' })
+    expect(question).toHaveTextContent('Recordings of it can then no longer be scored.')
+    expect(remove).not.toHaveBeenCalled()
+    await user.click(within(question).getByRole('button', { name: 'Remove targets' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(remove).toHaveBeenCalledTimes(1)
     expect(remove.mock.calls[0][0]).toBe('external_rotation')
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
   })
 
   it('removes nothing after a no', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { user, remove, onChanged } = show([makePlan()])
     await user.click(within(row('Flexion')).getByRole('button', { name: 'Remove' }))
+    await user.click(screen.getByRole('button', { name: 'Keep them' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(remove).not.toHaveBeenCalled()
     expect(onChanged).not.toHaveBeenCalled()
   })
 
   it('shows why removing failed', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { user, remove } = show([makePlan()])
     remove.mockRejectedValueOnce(new ApiError(403, 'Only your therapist can change these targets'))
     await user.click(within(row('Flexion')).getByRole('button', { name: 'Remove' }))
+    await user.click(screen.getByRole('button', { name: 'Remove targets' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Only your therapist can change these targets')
   })
 })

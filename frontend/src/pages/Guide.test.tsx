@@ -83,6 +83,46 @@ describe('the exercises', () => {
     expect(cues).toEqual(['Keep the shoulder away from the ear.', 'Keep the arm long.'])
   })
 
+  it('lists the exercises as links that jump to their sheets', async () => {
+    show()
+    await screen.findByRole('heading', { name: 'Forward raise' })
+    const jump = within(screen.getByRole('navigation', { name: 'Exercises' })).getAllByRole('link')
+    expect(jump.map((link) => link.textContent)).toEqual(guide.exercises.map((e) => e.name))
+    expect(jump[0]).toHaveAttribute('href', '#flexion')
+    expect(exercise('Forward raise')).toHaveAttribute('id', 'flexion')
+  })
+
+  it('opens on the sheet the address names, as the Record page links to it', async () => {
+    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView)
+    scrollIntoView.mockClear()
+    vi.spyOn(api, 'roadmap').mockResolvedValue(makeRoadmap())
+    vi.spyOn(api, 'exerciseGuide').mockResolvedValue(guide)
+    renderApp(<Guide />, { route: '/guide#abduction', auth: fakeAuth({ account: patientAccount }) })
+    await screen.findByRole('heading', { name: 'Side raise' })
+    expect(scrollIntoView).toHaveBeenCalledTimes(1)
+    expect(scrollIntoView.mock.contexts[0]).toBe(exercise('Side raise'))
+  })
+
+  it('stays at the top when the address names no sheet, or one that is not there', async () => {
+    const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView)
+    scrollIntoView.mockClear()
+    show()
+    await screen.findByRole('heading', { name: 'Forward raise' })
+    expect(scrollIntoView).not.toHaveBeenCalled()
+  })
+
+  it('leads a patient from an exercise to recording it', async () => {
+    show()
+    await screen.findByRole('heading', { name: 'Forward raise' })
+    expect(within(exercise('Forward raise')).getByRole('link', { name: 'Record this exercise' })).toHaveAttribute('href', '/record?exercise=flexion')
+  })
+
+  it('does not offer recording to a physical therapist', async () => {
+    show({ account: therapistAccount })
+    await screen.findByRole('heading', { name: 'Forward raise' })
+    expect(screen.queryByRole('link', { name: 'Record this exercise' })).not.toBeInTheDocument()
+  })
+
   it("shows the guide's safety note", async () => {
     show()
     expect(await screen.findByText('Stop if you feel sharp pain.')).toBeInTheDocument()

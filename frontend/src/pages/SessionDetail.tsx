@@ -7,7 +7,7 @@ import { ServiceIssueBanner, ServiceIssueDialog } from '../components/ServiceIss
 import SessionReport from '../components/SessionReport'
 import { issuesSeen, markIssuesSeen } from '../components/serviceIssuesSeen'
 import { exerciseLabel, fmtDate } from '../components/format'
-import { BackLink, Button, ButtonLink, ErrorText, Loading, StatusBadge } from '../components/ui'
+import { BackLink, Button, ButtonLink, ErrorText, Loading, Missing, StatusBadge } from '../components/ui'
 
 export default function SessionDetail() {
   const id = Number(useParams().id)
@@ -32,7 +32,7 @@ export default function SessionDetail() {
   const [closed, setClosed] = useState<Record<number, boolean>>({})
 
   if (q.isLoading) return <Loading />
-  if (q.isError || !q.data) return <p className="text-sm text-red-700">Session not found.</p>
+  if (q.isError || !q.data) return <Missing back={<BackLink to="/sessions">Sessions</BackLink>}>Session not found.</Missing>
   const s = q.data
   const m = s.metrics
   const r = s.recommendation

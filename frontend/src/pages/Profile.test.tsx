@@ -170,25 +170,26 @@ describe('the therapist link', () => {
   })
 
   it('unlinks after the patient confirms', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const unlink = vi.spyOn(api, 'unlinkTherapist').mockResolvedValue(makePatient())
     const { user } = showPatient({ me: linked })
     await about()
     await user.click(linkCard().getByRole('button', { name: 'Unlink' }))
 
-    expect(confirm).toHaveBeenCalledWith(
-      'Stop sharing with Dr. Alex Chen? They will no longer see your data. Your targets stay as they are.',
-    )
+    const question = screen.getByRole('alertdialog', { name: 'Stop sharing with Dr. Alex Chen?' })
+    expect(question).toHaveTextContent('They will no longer see your data. Your targets stay as they are.')
+    expect(unlink).not.toHaveBeenCalled()
+    await user.click(within(question).getByRole('button', { name: 'Stop sharing' }))
     expect(unlink).toHaveBeenCalledTimes(1)
     expect(await linkCard().findByLabelText('Therapist link code')).toBeInTheDocument()
   })
 
   it('stays linked when the patient does not confirm', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     const unlink = vi.spyOn(api, 'unlinkTherapist')
     const { user } = showPatient({ me: linked })
     await about()
     await user.click(linkCard().getByRole('button', { name: 'Unlink' }))
+    await user.click(screen.getByRole('button', { name: 'Stay linked' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(unlink).not.toHaveBeenCalled()
     expect(linkCard().getByRole('button', { name: 'Unlink' })).toBeInTheDocument()
   })
@@ -213,11 +214,11 @@ describe('exercise targets', () => {
   })
 
   it('can be removed by a patient without a linked therapist', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const remove = vi.spyOn(api, 'deletePlan').mockResolvedValue(undefined)
     const { user } = showPatient()
     await about()
     await user.click(await targets().findByRole('button', { name: 'Remove' }))
+    await user.click(screen.getByRole('button', { name: 'Remove targets' }))
     expect(remove.mock.calls[0][0]).toBe('flexion')
   })
 

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from '../api/client'
 import type { ChatMessage, ChatReply } from '../api/types'
@@ -204,12 +204,14 @@ describe('an earlier conversation', () => {
   })
 
   it('is deleted after the patient confirms', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const clearChat = vi.spyOn(api, 'clearChat').mockResolvedValue(undefined)
     const { user } = show(history)
     await user.click(await screen.findByRole('button', { name: 'Clear conversation' }))
 
-    expect(confirm).toHaveBeenCalledWith('Delete this whole conversation?')
+    const question = screen.getByRole('alertdialog', { name: 'Delete this whole conversation?' })
+    expect(clearChat).not.toHaveBeenCalled()
+    await user.click(within(question).getByRole('button', { name: 'Delete conversation' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(clearChat).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('What would you like to know?')).toBeInTheDocument()
     expect(screen.queryByText('Usually four to six weeks.')).not.toBeInTheDocument()
@@ -217,10 +219,11 @@ describe('an earlier conversation', () => {
   })
 
   it('is kept when the patient does not confirm', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false)
     const clearChat = vi.spyOn(api, 'clearChat')
     const { user } = show(history)
     await user.click(await screen.findByRole('button', { name: 'Clear conversation' }))
+    await user.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(clearChat).not.toHaveBeenCalled()
     expect(screen.getByText('Usually four to six weeks.')).toBeInTheDocument()
   })

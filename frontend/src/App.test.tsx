@@ -170,6 +170,9 @@ describe("the patient's assistant", () => {
     show('/health', { account: patientAccount })
     await screen.findByRole('heading', { level: 1, name: 'Health check-in' }, SOON)
     expect(corner()).toHaveAttribute('aria-expanded', 'false')
+    // It carries the ArcTrac figure, which waves when the pointer or the keyboard is on the button.
+    expect(corner()).toHaveClass('group')
+    expect(corner()!.querySelector('svg [data-forearm]')).toHaveClass('group-hover:animate-wave', 'group-focus-visible:animate-wave')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument() // nothing is loaded until it opens
     expect(api.chatMessages).not.toHaveBeenCalled()
   })
