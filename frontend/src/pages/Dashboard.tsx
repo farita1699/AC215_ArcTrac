@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { EXERCISES, type Exercise } from '../api/types'
 import AdherenceCard from '../components/AdherenceCard'
-import ArcMotif from '../components/ArcMotif'
 import ExerciseFigure, { ScaleKey } from '../components/ExerciseFigure'
 import Icon from '../components/Icon'
 import ProgressChart from '../components/ProgressChart'
@@ -36,52 +35,54 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-2xl border border-sand-line bg-sand shadow-card">
-        <ArcMotif onLight className="pointer-events-none absolute -bottom-24 -right-10 hidden w-[26rem] -scale-x-100 sm:block" />
-        <div className="relative px-5 py-6 sm:px-8 sm:py-8">
-          {week != null && (
-            <p className="font-ui text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-sand-strong">
-              Week {week} since surgery
-            </p>
-          )}
-          <h1 className="mt-1 text-[1.9rem] font-semibold leading-tight tracking-tight text-ink sm:text-[2.3rem]">
-            Hello, {me.data?.display_name ?? '…'}
-          </h1>
-          <p className="mt-2 max-w-xl text-[1.05rem] leading-relaxed text-neutral-700">
-            {stage ? (
-              <>
-                You are in the stage of <strong className="font-semibold text-ink">{stage.title.toLowerCase()}</strong>. {stage.summary}
-              </>
-            ) : me.data && !me.data.surgery_date ? (
-              <>
-                <Link to="/profile" className="font-semibold text-brand-strong">Add your surgery date</Link> to see where you are in recovery.
-              </>
-            ) : (
-              'Record your exercises, see how far your shoulder moves, and keep your physical therapist in the picture.'
+      {/* Wide screens: the greeting and the roadmap side by side, so the movement card starts higher up. */}
+      <section className="relative overflow-hidden rounded-2xl border border-sand-line bg-sand/80 shadow-card @container">
+        <div className="@5xl:grid @5xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <div className="relative px-5 py-6 sm:px-8 sm:py-7">
+            {week != null && (
+              <p className="font-ui text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-sand-strong">
+                Week {week} since surgery
+              </p>
             )}
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <ButtonLink to="/record">
-              <Icon name="record" size={17} />
-              Record an exercise
-            </ButtonLink>
-            <ButtonLink to="/chat" variant="secondary">
-              <Icon name="chat" size={17} />
-              Ask the assistant
-            </ButtonLink>
-          </div>
-        </div>
-        {roadmap.data && roadmap.data.current_stage && (
-          <div className="relative border-t border-sand-line bg-white/80 px-5 py-5 sm:px-8">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-[1.05rem] font-semibold text-ink">Recovery roadmap</h2>
-              <Link to="/guide" className="font-ui text-[0.8rem] font-semibold text-brand-strong no-underline hover:underline">
-                What each stage means
-              </Link>
+            <h1 className="mt-1 text-[1.9rem] font-semibold leading-tight tracking-tight text-ink sm:text-[2.3rem]">
+              Hello, {me.data?.display_name ?? '…'}
+            </h1>
+            <p className="mt-2 max-w-xl text-[1.05rem] leading-relaxed text-neutral-700">
+              {stage ? (
+                <>
+                  You are in the stage of <strong className="font-semibold text-ink">{stage.title.toLowerCase()}</strong>. {stage.summary}
+                </>
+              ) : me.data && !me.data.surgery_date ? (
+                <>
+                  <Link to="/profile" className="font-semibold text-brand-strong">Add your surgery date</Link> to see where you are in recovery.
+                </>
+              ) : (
+                'Record your exercises, see how far your shoulder moves, and keep your physical therapist in the picture.'
+              )}
+            </p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <ButtonLink to="/record">
+                <Icon name="record" size={17} />
+                Record an exercise
+              </ButtonLink>
+              <ButtonLink to="/chat" variant="secondary">
+                <Icon name="chat" size={17} />
+                Ask the assistant
+              </ButtonLink>
             </div>
-            <RoadmapSteps roadmap={roadmap.data} compact />
           </div>
-        )}
+          {roadmap.data && roadmap.data.current_stage && (
+            <div className="relative border-t border-sand-line bg-white/60 px-5 py-5 sm:px-8 @5xl:flex @5xl:flex-col @5xl:justify-center @5xl:border-l @5xl:border-t-0">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="text-[1.05rem] font-semibold text-ink">Recovery roadmap</h2>
+                <Link to="/guide" className="font-ui text-[0.8rem] font-semibold text-brand-strong no-underline hover:underline">
+                  What each stage means
+                </Link>
+              </div>
+              <RoadmapSteps roadmap={roadmap.data} compact />
+            </div>
+          )}
+        </div>
       </section>
 
       {plan.data?.length === 0 && (
@@ -99,52 +100,56 @@ export default function Dashboard() {
         </Notice>
       )}
 
-      <Card
-        title="Your movement"
-        action={
-          <Segmented
-            label="Exercise shown"
-            value={exercise}
-            onChange={setPicked}
-            options={offered.map((e) => ({ value: e, label: exerciseLabel(e) }))}
-          />
-        }
-      >
-        <div className="grid gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <div className="flex flex-row items-center gap-5 lg:flex-col lg:items-start lg:gap-3">
-            <div className="w-40 shrink-0 rounded-2xl bg-neutral-50 p-2 ring-1 ring-line lg:w-full">
-              <ExerciseFigure
-                scale
-                exercise={exercise}
-                angle={latest?.peak_angle_deg}
-                target={target?.target_rom_deg}
-                limit={target?.max_rom_deg}
-                className="h-auto w-full"
-              />
+      {/* Wide screens: the movement card with practice days beside it, so both are in view at once. */}
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <Card
+          title="Your movement"
+          className="@container"
+          action={
+            <Segmented
+              label="Exercise shown"
+              value={exercise}
+              onChange={setPicked}
+              options={offered.map((e) => ({ value: e, label: exerciseLabel(e) }))}
+            />
+          }
+        >
+          <div className="grid gap-8 @xl:grid-cols-[14rem_minmax(0,1fr)]">
+            <div className="flex flex-row items-center gap-5 @xl:flex-col @xl:items-start @xl:gap-3">
+              <div className="w-40 shrink-0 rounded-2xl bg-neutral-50 p-2 ring-1 ring-line @xl:w-full">
+                <ExerciseFigure
+                  scale
+                  exercise={exercise}
+                  angle={latest?.peak_angle_deg}
+                  target={target?.target_rom_deg}
+                  limit={target?.max_rom_deg}
+                  className="h-auto w-full"
+                />
+              </div>
+              <div>
+                <p className="mb-2 text-[0.95rem] text-neutral-700">
+                  {latest ? `Latest recording, ${fmtDate(latest.recorded_at)}` : 'No analysed recording of this exercise yet.'}
+                </p>
+                <ScaleKey reached={latest?.peak_angle_deg} target={target?.target_rom_deg} limit={target?.max_rom_deg} />
+              </div>
             </div>
-            <div>
-              <p className="mb-2 text-[0.95rem] text-neutral-700">
-                {latest ? `Latest recording, ${fmtDate(latest.recorded_at)}` : 'No analysed recording of this exercise yet.'}
-              </p>
-              <ScaleKey reached={latest?.peak_angle_deg} target={target?.target_rom_deg} limit={target?.max_rom_deg} />
+
+            <div className="min-w-0">
+              <div className="mb-5 grid grid-cols-3 items-end gap-4">
+                <Stat label="Recovery score" value={latest?.recovery_score?.toFixed(0) ?? '–'} unit="/100" />
+                <Stat label="Peak angle" value={latest ? latest.peak_angle_deg.toFixed(0) : '–'} unit="°" />
+                <Stat label="Target angle" value={target ? target.target_rom_deg : '–'} unit="°" />
+              </div>
+              <h3 className="mb-2 font-ui text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">
+                Recovery score, session by session
+              </h3>
+              <ProgressChart points={points} />
             </div>
           </div>
+        </Card>
 
-          <div className="min-w-0">
-            <div className="mb-5 grid grid-cols-3 items-end gap-4">
-              <Stat label="Recovery score" value={latest?.recovery_score?.toFixed(0) ?? '–'} unit="/100" />
-              <Stat label="Peak angle" value={latest ? latest.peak_angle_deg.toFixed(0) : '–'} unit="°" />
-              <Stat label="Target angle" value={target ? target.target_rom_deg : '–'} unit="°" />
-            </div>
-            <h3 className="mb-2 font-ui text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">
-              Recovery score, session by session
-            </h3>
-            <ProgressChart points={points} />
-          </div>
-        </div>
-      </Card>
-
-      {adherence.data && <AdherenceCard data={adherence.data} />}
+        {adherence.data && <AdherenceCard data={adherence.data} />}
+      </div>
 
       <Card
         title="Recent sessions"
@@ -155,20 +160,28 @@ export default function Dashboard() {
         }
       >
         {sessions.data?.length ? (
-          <ul className="divide-y divide-line">
+          <ul className="grid gap-3 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]">
             {sessions.data.slice(0, 5).map((s) => (
               <li key={s.id}>
                 <Link
                   to={`/sessions/${s.id}`}
-                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-ink no-underline transition-colors hover:bg-neutral-50"
+                  className="flex h-full items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-3 text-ink no-underline transition-colors hover:border-brand/50 hover:bg-brand-soft/40"
                 >
-                  <span className="min-w-0 truncate">
-                    <span className="font-semibold">{exerciseLabel(s.exercise)}</span>
-                    <span className="ml-2 text-[0.92rem] text-neutral-600">{fmtDate(s.recorded_at ?? s.created_at)}</span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{exerciseLabel(s.exercise)}</span>
+                    <span className="block truncate text-[0.88rem] text-neutral-600">{fmtDate(s.recorded_at ?? s.created_at)}</span>
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={s.status} />
+                      {s.escalated && <Badge tone="danger">Contact PT</Badge>}
+                    </span>
                   </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    {s.escalated && <Badge tone="danger">Contact PT</Badge>}
-                    <StatusBadge status={s.status} />
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {s.recovery_score != null && (
+                      <span className="text-right">
+                        <span className="block text-[1.35rem] font-semibold leading-none tabular-nums">{s.recovery_score.toFixed(0)}</span>
+                        <span className="block font-ui text-[0.62rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">score</span>
+                      </span>
+                    )}
                     <Icon name="arrowRight" size={15} className="text-neutral-400" />
                   </span>
                 </Link>

@@ -5,8 +5,9 @@ import type { ExercisePlan, LiveSummary, MovementCheck, Session } from '../api/t
 import type { FormCheck } from '../live/form'
 import { FORM_ORDER, FORM_TITLES, repsNamed } from '../live/messages'
 import { bestPeak } from '../live/summary'
-import AngleTrace from './AngleTrace'
 import ExerciseFigure, { ScaleKey } from './ExerciseFigure'
+import RepBars from './RepBars'
+import SessionReplay from './SessionReplay'
 import { Badge, Card, Notice, Stat } from './ui'
 
 const sentence = (text: string) => text.replace(/^\w/, (c) => c.toUpperCase())
@@ -52,6 +53,14 @@ function LiveNotes({ live }: { live: LiveSummary }) {
         )}
         . {LIVE_ENDINGS[live.ended]}
       </p>
+      {live.peaks_deg.length > 0 && (
+        <div className="max-w-md">
+          <RepBars peaks={live.peaks_deg} targetDeg={live.target_rom_deg} className="h-20" />
+          <p className="mt-1 font-ui text-[0.72rem] text-neutral-500">
+            Each bar is one repetition as it was counted live. The dashed line is the target of {live.target_rom_deg}°.
+          </p>
+        </div>
+      )}
       {points.length > 0 && (
         <div>
           <div className="font-ui text-sm font-semibold text-ink">Coaching points given</div>
@@ -70,6 +79,22 @@ function LiveNotes({ live }: { live: LiveSummary }) {
         this page come from the recording itself.
       </p>
     </div>
+  )
+}
+
+/** The replay of the recording, with the movement checks in the words of the exercise guide. */
+function Replay({ s, plan, series, checks }: { s: Session; plan?: ExercisePlan; series: number[]; checks: MovementCheck[] }) {
+  const words = useCheckWords()
+  return (
+    <SessionReplay
+      exercise={s.exercise}
+      series={series}
+      counted={s.metrics?.rep_count ?? 0}
+      target={plan?.target_rom_deg}
+      limit={plan?.max_rom_deg}
+      checks={checks}
+      checkName={(check) => words.get(check)?.title ?? checkName(check)}
+    />
   )
 }
 
@@ -110,24 +135,35 @@ function MovementChecks({ checks }: { checks: MovementCheck[] }) {
 /** What the analysis found for one session: status, measurements, the angle
  *  through the recording, movement checks and the recommendation. `children`
  *  go under the recommendation (the patient's "send to my PT" controls);
- *  `banner` goes above its text (service notices). */
+ *  `banner` goes above its text (service notices); `after` is a card that
+ *  follows the recommendation. */
 export default function SessionReport({
   s,
   plan,
   banner,
   retake,
+  after,
   children,
 }: {
   s: Session
   plan?: ExercisePlan
   banner?: ReactNode
   retake?: ReactNode
+  after?: ReactNode
   children?: ReactNode
 }) {
   const m = s.metrics
   const r = s.recommendation
   const series = m?.raw.angle_series ?? []
   const checks = m?.raw.movement?.checks ?? []
+  const done = s.status === 'complete'
+  const showTrace = series.length > 1 && done
+  const showChecks = checks.length > 0 && done
+  // On a wide screen the report is two columns: what was measured, and what it
+  // means. Each column stacks by itself, so a long recommendation leaves no gap
+  // beside it. On a phone the cards come one after another, in `order`.
+  const twoColumns = (!!m || showChecks || !!s.live_summary) && (showTrace || !!r || !!after)
+  const column = twoColumns ? 'contents xl:flex xl:flex-col xl:gap-6' : 'contents'
 
   return (
     <>
@@ -144,97 +180,105 @@ export default function SessionReport({
         </Card>
       )}
 
-      {m && (
-        <Card title="Measurements">
-          <div className="grid gap-6 sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-center">
-            <div className="mx-auto w-40 rounded-2xl bg-neutral-50 p-1.5 ring-1 ring-line sm:w-full">
-              <ExerciseFigure
-                scale
-                exercise={s.exercise}
-                angle={m.peak_angle_deg}
-                target={plan?.target_rom_deg}
-                limit={plan?.max_rom_deg}
-                className="h-auto w-full"
-              />
-            </div>
-            <div>
-              <div className="grid grid-cols-2 gap-x-4 gap-y-5 lg:grid-cols-4">
-                <Stat label="Peak angle" value={m.peak_angle_deg.toFixed(0)} unit="°" />
-                <Stat label="Mean angle" value={m.mean_angle_deg.toFixed(0)} unit="°" />
-                <Stat label="Repetitions" value={m.rep_count} />
-                <Stat label="Recovery score" value={m.recovery_score?.toFixed(0) ?? '–'} unit="/100" />
+      <div className={`flex flex-col gap-6 ${twoColumns ? 'xl:grid xl:grid-cols-2 xl:items-start' : ''}`}>
+        <div className={column}>
+          {m && (
+            <Card title="Measurements" className="order-1 @container">
+              <div className="grid gap-6 @sm:grid-cols-[9.5rem_minmax(0,1fr)] @sm:items-center @2xl:grid-cols-[11rem_minmax(0,1fr)]">
+                <div className="mx-auto w-40 rounded-2xl bg-neutral-50 p-1.5 ring-1 ring-line @sm:w-full">
+                  <ExerciseFigure
+                    scale
+                    exercise={s.exercise}
+                    angle={m.peak_angle_deg}
+                    target={plan?.target_rom_deg}
+                    limit={plan?.max_rom_deg}
+                    className="h-auto w-full"
+                  />
+                </div>
+                <div>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-5 @2xl:grid-cols-4">
+                    <Stat label="Peak angle" value={m.peak_angle_deg.toFixed(0)} unit="°" />
+                    <Stat label="Mean angle" value={m.mean_angle_deg.toFixed(0)} unit="°" />
+                    <Stat label="Repetitions" value={m.rep_count} />
+                    <Stat label="Recovery score" value={m.recovery_score?.toFixed(0) ?? '–'} unit="/100" />
+                  </div>
+                  <div className="mt-5 border-t border-line pt-4">
+                    <ScaleKey reached={m.peak_angle_deg} target={plan?.target_rom_deg} limit={plan?.max_rom_deg} />
+                    {plan && (
+                      <p className="mt-3 text-[0.95rem] text-neutral-700">
+                        Prescribed: {plan.target_reps} repetitions to {plan.target_rom_deg}°
+                        {plan.max_rom_deg ? `, never past ${plan.max_rom_deg}°` : ''}.
+                      </p>
+                    )}
+                    <p className="mt-1 font-ui text-[0.75rem] text-neutral-500">
+                      Recording quality {(m.quality_score * 100).toFixed(0)}% · {m.quality_passed ? 'passed' : 'failed'} the quality check
+                    </p>
+                  </div>
+                </div>
               </div>
-              <div className="mt-5 border-t border-line pt-4">
-                <ScaleKey reached={m.peak_angle_deg} target={plan?.target_rom_deg} limit={plan?.max_rom_deg} />
-                {plan && (
-                  <p className="mt-3 text-[0.95rem] text-neutral-700">
-                    Prescribed: {plan.target_reps} repetitions to {plan.target_rom_deg}°
-                    {plan.max_rom_deg ? `, never past ${plan.max_rom_deg}°` : ''}.
-                  </p>
-                )}
-                <p className="mt-1 font-ui text-[0.75rem] text-neutral-500">
-                  Recording quality {(m.quality_score * 100).toFixed(0)}% · {m.quality_passed ? 'passed' : 'failed'} the quality check
-                </p>
-              </div>
-            </div>
-          </div>
-        </Card>
-      )}
+            </Card>
+          )}
 
-      {s.status === 'needs_retake' && (
-        <Card title="This recording needs a retake">
-          <ul className="list-disc pl-5 text-sm text-amber-900">
-            {(m?.raw.quality_issues?.length ? m.raw.quality_issues : ['The recording could not be analysed reliably.']).map((i) => (
-              <li key={i}>{i}</li>
-            ))}
-          </ul>
-          {retake && <div className="mt-3">{retake}</div>}
-        </Card>
-      )}
-
-      {series.length > 1 && s.status === 'complete' && (
-        <Card title="Shoulder angle through the recording">
-          <AngleTrace series={series} target={plan?.target_rom_deg} limit={plan?.max_rom_deg} />
-        </Card>
-      )}
-
-      {checks.length > 0 && s.status === 'complete' && (
-        <Card title="How the movement looked">
-          <MovementChecks checks={checks} />
-        </Card>
-      )}
-
-      {s.live_summary && (
-        <Card title="During the recording: live coaching">
-          <LiveNotes live={s.live_summary} />
-        </Card>
-      )}
-
-      {r && (
-        <Card
-          title={r.escalate ? 'Clinician review required' : 'Recommendation'}
-          tone={r.escalate ? 'danger' : 'plain'}
-        >
-          {banner}
-          <p className="mb-2 text-[1.1rem] font-semibold leading-snug text-ink">{r.summary}</p>
-          <p className="whitespace-pre-line leading-relaxed text-neutral-800">{r.body}</p>
-          {r.escalate && r.escalation_reason && <p className="mt-2 text-xs text-red-800">Reason: {r.escalation_reason}</p>}
-          {r.citations.length > 0 && (
-            <div className="mt-4 border-t border-line pt-3 text-[0.85rem] text-neutral-600">
-              <div className="mb-1 font-ui text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">Sources</div>
-              <ul className="space-y-0.5 italic">
-                {r.citations.map((c) => (
-                  <li key={c.id}>
-                    [{c.id}] {c.title}
-                    {c.section ? `, ${c.section}` : ''}
-                  </li>
+          {s.status === 'needs_retake' && (
+            <Card title="This recording needs a retake" className="order-1">
+              <ul className="list-disc pl-5 text-sm text-amber-900">
+                {(m?.raw.quality_issues?.length ? m.raw.quality_issues : ['The recording could not be analysed reliably.']).map((i) => (
+                  <li key={i}>{i}</li>
                 ))}
               </ul>
-            </div>
+              {retake && <div className="mt-3">{retake}</div>}
+            </Card>
           )}
-          {children}
-        </Card>
-      )}
+
+          {showChecks && (
+            <Card title="How the movement looked" className="order-3">
+              <MovementChecks checks={checks} />
+            </Card>
+          )}
+
+          {s.live_summary && (
+            <Card title="During the recording: live coaching" className="order-4">
+              <LiveNotes live={s.live_summary} />
+            </Card>
+          )}
+        </div>
+
+        <div className={column}>
+          {showTrace && (
+            <Card title="Shoulder angle through the recording" className="order-2">
+              <Replay s={s} plan={plan} series={series} checks={checks} />
+            </Card>
+          )}
+
+          {r && (
+            <Card
+              title={r.escalate ? 'Clinician review required' : 'Recommendation'}
+              tone={r.escalate ? 'danger' : 'plain'}
+              className="order-5"
+            >
+              {banner}
+              <p className="mb-2 text-[1.1rem] font-semibold leading-snug text-ink">{r.summary}</p>
+              <p className="whitespace-pre-line leading-relaxed text-neutral-800">{r.body}</p>
+              {r.escalate && r.escalation_reason && <p className="mt-2 text-xs text-red-800">Reason: {r.escalation_reason}</p>}
+              {r.citations.length > 0 && (
+                <div className="mt-4 border-t border-line pt-3 text-[0.85rem] text-neutral-600">
+                  <div className="mb-1 font-ui text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">Sources</div>
+                  <ul className="space-y-0.5 italic">
+                    {r.citations.map((c) => (
+                      <li key={c.id}>
+                        [{c.id}] {c.title}
+                        {c.section ? `, ${c.section}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {children}
+            </Card>
+          )}
+          {after && <div className="order-6">{after}</div>}
+        </div>
+      </div>
     </>
   )
 }

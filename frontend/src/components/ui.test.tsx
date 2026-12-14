@@ -52,13 +52,13 @@ describe('Card', () => {
   })
 
   // A tone is nothing but a colour, so the colour class is what there is to check.
-  it('is white by default and red in the danger tone', () => {
+  it('is white (and lets the page drawing through faintly) by default and red in the danger tone', () => {
     const { container: plain } = render(<Card>Plain</Card>)
     const { container: danger } = render(<Card tone="danger">Danger</Card>)
-    expect(plain.querySelector('section')).toHaveClass('bg-white')
+    expect(plain.querySelector('section')).toHaveClass('bg-white/80')
     expect(plain.querySelector('section')).not.toHaveClass('bg-red-50')
     expect(danger.querySelector('section')).toHaveClass('bg-red-50', 'border-red-300')
-    expect(danger.querySelector('section')).not.toHaveClass('bg-white')
+    expect(danger.querySelector('section')).not.toHaveClass('bg-white/80')
   })
 })
 

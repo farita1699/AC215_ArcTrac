@@ -229,6 +229,8 @@ describe('recording', () => {
     expect(screen.getByRole('status')).toHaveTextContent('5')
     await seconds(1)
     expect(screen.getByRole('status')).toHaveTextContent('4')
+    expect(screen.getByText('4')).toHaveClass('animate-pop') // each number pops as it arrives
+    expect(screen.queryByRole('progressbar', { name: 'Recording time used' })).not.toBeInTheDocument()
     await seconds(3)
     expect(screen.getByRole('status')).toHaveTextContent('1')
     expect(FakeRecorder.made).toHaveLength(0)
@@ -257,6 +259,11 @@ describe('recording', () => {
     await seconds(5)
     await seconds(65)
     expect(screen.getByRole('status')).toHaveTextContent('Recording 1:05')
+    // A bar along the foot of the picture shows how much of the two minutes is used.
+    const used = screen.getByRole('progressbar', { name: 'Recording time used' })
+    expect(used).toHaveAttribute('aria-valuenow', '65')
+    expect(used).toHaveAttribute('aria-valuemax', '120')
+    expect(parseFloat((used.firstElementChild as HTMLElement).style.width)).toBeCloseTo((65 / 120) * 100)
     expect(screen.getByText('Stops by itself after 2:00.')).toBeInTheDocument()
     // The framing tip would cover the picture while recording.
     expect(screen.queryByText(/Keep head to hips inside the outline/)).not.toBeInTheDocument()

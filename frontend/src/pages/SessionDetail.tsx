@@ -65,6 +65,7 @@ export default function SessionDetail() {
         s={s}
         plan={plan.data?.find((p) => p.exercise === s.exercise)}
         retake={<ButtonLink to="/record" variant="secondary">Record again</ButtonLink>}
+        after={r && !me.data?.pt_email ? <PTContact /> : undefined}
         banner={
           issues.length > 0 && (
             <ServiceIssueBanner issues={issues} onDetails={() => setClosed((c) => ({ ...c, [id]: false }))} />
@@ -92,7 +93,6 @@ export default function SessionDetail() {
         {forward.isError && <div className="mt-2"><ErrorText error={forward.error} /></div>}
       </SessionReport>
 
-      {r && !me.data?.pt_email && <PTContact />}
       {showIssues && <ServiceIssueDialog issues={issues} onClose={closeIssues} />}
     </div>
   )

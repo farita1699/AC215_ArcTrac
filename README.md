@@ -80,7 +80,7 @@ settings: demo sign-ins and Gemini.
 | Unit | Scoring, video metadata, mail formatting, the clients for the CV and agent services, the recovery roadmap | [`backend/tests`](backend/tests) | 157 with the integration tests below |
 | Unit | Chunking of the sources, retrieval and ranking, the recommendation rules and its escalation check, chat rules, literature sync, the retrieval and feedback evaluators | [`services/agent/tests`](services/agent/tests) | 209 |
 | Unit | Joint angles, repetition counting, quality gate, movement checks, evaluation metrics and reports, the fixture and the agreement report that hold live coaching to the service | [`services/cv-pipeline/tests`](services/cv-pipeline/tests) | 292 |
-| Unit | React components, formatting helpers, the API client, the sign-in state and live coaching (pose geometry, repetition and form tracking, cues, voice, recording, and its agreement with the CV service on a shared fixture) (Vitest, Testing Library) | `*.test.ts(x)` next to the code in [`frontend/src`](frontend/src) | 918 |
+| Unit | React components, formatting helpers, the API client, the sign-in state and live coaching (pose geometry, repetition and form tracking, cues, voice, recording, and its agreement with the CV service on a shared fixture) (Vitest, Testing Library) | `*.test.ts(x)` next to the code in [`frontend/src`](frontend/src) | 1113 |
 | Integration | Every backend route through FastAPI's test client on SQLite, with the CV and agent services replaced by stubs: accounts and sessions, the recording pipeline, chat, news, the therapist's access rules, the seed | [`backend/tests`](backend/tests) | see above |
 | Integration | The gateway: access code, cookie, proxying to the backend, static files and their caching | [`frontend/gateway/tests`](frontend/gateway/tests) | 23 |
 | Integration | The CV service's endpoints with the pose step replaced by synthetic landmarks | [`services/cv-pipeline/tests/test_service.py`](services/cv-pipeline/tests/test_service.py) | 10 of the 292 |
@@ -143,7 +143,7 @@ on every pull request. It needs no secret. Three jobs run in parallel:
 | Job | Steps |
 |---|---|
 | `python` (once per service: backend, agent, gateway, cv-pipeline) | Install from the lock file with `uv`, lint with `ruff`, run `pytest` with coverage, fail below the floor, put the coverage table in the run summary and upload `coverage.xml` |
-| `frontend` | `npm ci`, lint with `oxlint`, type-check with `tsc`, unit tests with coverage, production build |
+| `frontend` | `npm ci`, lint with `oxlint`, type-check with `tsc`, unit tests with coverage, production build, and the size of that build against its budget (`npm run size`, [`frontend/scripts/size-check.mjs`](frontend/scripts/size-check.mjs)) |
 | `e2e` | Build the four images and start the stack with `docker compose up --build --wait` (no `.env` file), run the Playwright tests against it, upload the HTML report and the container logs |
 
 The `e2e` job is also the automated build: a `Dockerfile` that no longer builds, or a

@@ -70,6 +70,14 @@ describe('the page frame', () => {
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
   })
 
+  it('has a background drawing behind the page that takes no clicks and is not read out', () => {
+    const { container } = show()
+    const drawing = container.querySelector('svg.fixed') as SVGSVGElement
+    expect(drawing).toHaveAttribute('aria-hidden', 'true')
+    expect(drawing).toHaveClass('pointer-events-none', '-z-10')
+    expect(screen.getByRole('main')).not.toContainElement(drawing as unknown as HTMLElement)
+  })
+
   it('says in the footer that ArcTrac is not clinical advice', () => {
     show()
     expect(screen.getByRole('contentinfo')).toHaveTextContent(

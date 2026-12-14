@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Exercise } from '../api/types'
+import { keyMove, pointerAngle, settle } from './dial'
 
 // The app's own artwork: a line figure doing one of the four exercises, with the
 // arc the arm travels drawn around the joint, as a physical therapist's
@@ -109,10 +110,69 @@ const spoke = (c: Point, r0: number, r1: number, deg: number) => {
 const DEFAULT_ANGLE: Record<Exercise, number> = { flexion: 140, abduction: 135, scaption: 125, external_rotation: 45 }
 const ARM = 40
 const SCALE = 50
+/** The smallest target a plan may have (backend schemas.py). */
+const MIN_TARGET = 5
+
+type Mark = 'target' | 'limit'
+
+/** A mark on the scale that can be dragged, or moved with the keys once it has
+ *  the focus: a slider to a screen reader. Its children are the mark itself. */
+function Handle({
+  label,
+  value,
+  min,
+  max,
+  at: [x, y],
+  onGrab,
+  onChange,
+  children,
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  at: Point
+  onGrab: (e: PointerEvent) => void
+  onChange: (deg: number) => void
+  children: ReactNode
+}) {
+  const onKeyDown = (e: KeyboardEvent) => {
+    const next = keyMove(e.key, value, min, max)
+    if (next === null) return
+    e.preventDefault() // the arrow keys would scroll the page
+    onChange(next)
+  }
+  return (
+    <g
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      aria-valuetext={`${value} degrees`}
+      onPointerDown={onGrab}
+      onKeyDown={onKeyDown}
+      className="group cursor-grab outline-none active:cursor-grabbing"
+    >
+      {/* room for a fingertip, and a halo that shows the mark has the focus or is under the pointer */}
+      <circle cx={n(x)} cy={n(y)} r="11" fill={BLUE} className="opacity-0 transition-opacity group-hover:opacity-15 group-focus-visible:opacity-25" />
+      {children}
+    </g>
+  )
+}
 
 /** `scale` adds the goniometer: a degree scale around the joint with the reached
  *  angle filled in, a ring at the target and a red mark at the limit. Without it
- *  the figure only shows the movement, with an arrow. */
+ *  the figure only shows the movement, with an arrow.
+ *
+ *  With `onTarget` the scale is also where the target is set: the ring can be
+ *  dragged along it (or the scale clicked to place it), and so can the limit
+ *  mark when `onLimit` is given and a limit is set. Both are sliders for the
+ *  keyboard and for screen readers. The target stays at or under the limit.
+ *
+ *  `travel` draws the arm part of the way from rest (0) to its angle (1), for
+ *  showing the movement (MovingFigure). */
 export default function ExerciseFigure({
   exercise,
   angle,
@@ -120,6 +180,9 @@ export default function ExerciseFigure({
   limit,
   scale = false,
   className = '',
+  onTarget,
+  onLimit,
+  travel = 1,
 }: {
   exercise: Exercise
   angle?: number | null
@@ -127,9 +190,16 @@ export default function ExerciseFigure({
   limit?: number | null
   scale?: boolean
   className?: string
+  onTarget?: (deg: number) => void
+  onLimit?: (deg: number) => void
+  travel?: number
 }) {
   const v = VIEWS[exercise]
-  const shown = Math.max(0, Math.min(angle ?? DEFAULT_ANGLE[exercise], v.max))
+  const svg = useRef<SVGSVGElement>(null)
+  const dragging = useRef<Mark | null>(null)
+  const pose = Math.max(0, Math.min(angle ?? DEFAULT_ANGLE[exercise], v.max))
+  const rest = v.rest ?? 0
+  const shown = rest + (pose - rest) * Math.max(0, Math.min(travel, 1))
   const hand = at(v.joint, ARM, shown)
   const elbow = at(v.joint, ARM / 2, shown)
   const isRotation = exercise === 'external_rotation'
@@ -148,12 +218,48 @@ export default function ExerciseFigure({
     .map(([x, y]) => `${n(x)} ${n(y)}`)
     .join(' ')
 
+  // Setting the marks by hand (below). The arm is then only posed at the target, so nothing was "reached".
+  const editable = scale && !!onTarget
   const label = scale
-    ? `${v.motion}, ${v.view}${angle != null ? `: reached ${Math.round(angle)}°` : ''}${target != null ? `, target ${target}°` : ''}${limit != null ? `, limit ${limit}°` : ''}`
+    ? `${v.motion}, ${v.view}${angle != null && !editable ? `: reached ${Math.round(angle)}°` : ''}${target != null ? `, target ${target}°` : ''}${limit != null ? `, limit ${limit}°` : ''}`
     : `${v.motion}, ${v.view}`
 
+  // The target may go up to the limit, the limit down to the target.
+  // A drag lands on the nearest step; the keys move by single degrees (Handle).
+  const targetMax = inScale(limit) ? limit : v.max
+  const limitMin = inScale(target) ? target : MIN_TARGET
+  const move = (mark: Mark, deg: number) => {
+    if (mark === 'target') onTarget?.(settle(deg, MIN_TARGET, targetMax))
+    else onLimit?.(settle(deg, limitMin, v.max))
+  }
+  const follow = (e: PointerEvent) => {
+    if (!dragging.current || !svg.current) return
+    move(dragging.current, pointerAngle(svg.current.getBoundingClientRect(), v.viewBox, v.joint, e.clientX, e.clientY))
+  }
+  const grab = (mark: Mark) => (e: PointerEvent) => {
+    dragging.current = mark
+    // The drawing keeps the pointer while it is down, so the drag carries on outside it.
+    if (svg.current && 'setPointerCapture' in svg.current) svg.current.setPointerCapture(e.pointerId)
+    follow(e)
+  }
+  const letGo = () => {
+    dragging.current = null
+  }
+
   return (
-    <svg viewBox={v.viewBox} role="img" aria-label={label[0].toUpperCase() + label.slice(1)} className={className} fill="none" strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      ref={svg}
+      viewBox={v.viewBox}
+      role={editable ? 'group' : 'img'}
+      aria-label={editable ? `Set the target on the scale: ${label}` : label[0].toUpperCase() + label.slice(1)}
+      className={`${className} ${editable ? 'touch-none select-none' : ''}`}
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      onPointerMove={editable ? follow : undefined}
+      onPointerUp={editable ? letGo : undefined}
+      onPointerCancel={editable ? letGo : undefined}
+    >
       {scale && (
         <g>
           <path d={arc(v.joint, SCALE, 0, v.max)} stroke={GHOST} strokeWidth="2" />
@@ -178,9 +284,25 @@ export default function ExerciseFigure({
       {scale ? (
         <>
           {angle != null && shown > 0 && <path d={arc(v.joint, SCALE, 0, shown)} stroke={BLUE} strokeWidth="4.5" />}
-          {inScale(limit) && <path d={spoke(v.joint, SCALE - 7, SCALE + 8, limit)} stroke={RED} strokeWidth="2.6" />}
-          {inScale(target) && (
-            <circle cx={n(at(v.joint, SCALE, target)[0])} cy={n(at(v.joint, SCALE, target)[1])} r="4.2" fill="#fff" stroke={INK} strokeWidth="2" />
+          {/* a click or a touch anywhere on the scale puts the target there */}
+          {editable && (
+            <path data-scale-track d={arc(v.joint, SCALE, 0, v.max)} stroke="transparent" strokeWidth="18" className="cursor-pointer" onPointerDown={grab('target')} />
+          )}
+          {editable && onLimit && inScale(limit) ? (
+            <Handle label="Limit on the scale" value={limit} min={limitMin} max={v.max} at={at(v.joint, SCALE, limit)} onGrab={grab('limit')} onChange={onLimit}>
+              <path d={spoke(v.joint, SCALE - 8, SCALE + 9, limit)} stroke={RED} strokeWidth="3.2" />
+            </Handle>
+          ) : (
+            inScale(limit) && <path d={spoke(v.joint, SCALE - 7, SCALE + 8, limit)} stroke={RED} strokeWidth="2.6" />
+          )}
+          {editable && inScale(target) ? (
+            <Handle label="Target on the scale" value={target} min={MIN_TARGET} max={targetMax} at={at(v.joint, SCALE, target)} onGrab={grab('target')} onChange={onTarget}>
+              <circle cx={n(at(v.joint, SCALE, target)[0])} cy={n(at(v.joint, SCALE, target)[1])} r="5.4" fill="#fff" stroke={INK} strokeWidth="2.2" />
+            </Handle>
+          ) : (
+            inScale(target) && (
+              <circle cx={n(at(v.joint, SCALE, target)[0])} cy={n(at(v.joint, SCALE, target)[1])} r="4.2" fill="#fff" stroke={INK} strokeWidth="2" />
+            )
           )}
         </>
       ) : (

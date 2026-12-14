@@ -28,12 +28,14 @@ vi.mock('../components/LiveCoach', () => ({
     preferredSide,
     guidance,
     onClip,
+    onActive,
   }: {
     plan: ExercisePlan
     tip: string
     preferredSide?: string | null
     guidance?: { check: string }[]
     onClip: (clip: File | null, live: LiveSummary | null) => void
+    onActive: (active: boolean) => void
   }) => (
     <>
       <p>
@@ -45,6 +47,12 @@ vi.mock('../components/LiveCoach', () => ({
       </button>
       <button type="button" onClick={() => onClip(null, null)}>
         Discard the live set
+      </button>
+      <button type="button" onClick={() => onActive(true)}>
+        Camera picture up
+      </button>
+      <button type="button" onClick={() => onActive(false)}>
+        Camera picture gone
       </button>
     </>
   ),
@@ -414,6 +422,23 @@ describe('live coaching', () => {
     await user.click(analyse())
     expect(upload.mock.calls[0][1].name).toBe('camera.webm')
     expect(upload.mock.calls[0][2]).toBeNull()
+  })
+
+  it('gives the camera picture the whole page while it is up, and brings the choices back after', async () => {
+    const { user } = show()
+    await loaded()
+    await user.click(liveTab())
+    const choices = screen.getByRole('heading', { name: '1. Choose the exercise' })
+    expect(choices).toBeVisible()
+    expect(screen.getByRole('heading', { name: '2. Set up' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Camera picture up' }))
+    expect(choices.closest('.hidden')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: '2. Set up', hidden: true }).closest('.hidden')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: '3. Record, practise live or upload' }).closest('.hidden')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Camera picture gone' }))
+    expect(choices.closest('.hidden')).toBeNull()
   })
 
   it('says so for the exercise it cannot follow', async () => {

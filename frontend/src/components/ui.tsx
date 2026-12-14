@@ -41,7 +41,8 @@ export function Card({
   tone?: 'plain' | 'danger'
   className?: string
 }) {
-  const surface = tone === 'danger' ? 'border-red-300 bg-red-50' : 'border-line bg-white shadow-card'
+  // Not quite opaque: the page's background drawing shows through faintly.
+  const surface = tone === 'danger' ? 'border-red-300 bg-red-50' : 'border-line bg-white/80 shadow-card'
   return (
     <section className={`rounded-2xl border p-5 sm:p-6 ${surface} ${className}`}>
       {(title || action) && (

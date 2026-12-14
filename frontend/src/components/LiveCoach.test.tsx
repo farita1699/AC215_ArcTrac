@@ -7,6 +7,7 @@ import { onVideoFrames } from '../live/frames'
 import type { Pose } from '../live/geometry'
 import { drawOverlay } from '../live/overlay'
 import { hasWebGL, loadPoseTracker } from '../live/pose'
+import { paintTrace } from '../live/trace'
 import { DONE_REST_MS, HOLD_MS, PAUSE_END_MS } from '../live/tracker'
 import { makePlan } from '../test/fixtures'
 import { makePose, type PoseSpec } from '../test/pose'
@@ -17,7 +18,8 @@ import LiveCoach from './LiveCoach'
 // stand-ins, and the real tracker turns made-up poses into what the screen says.
 vi.mock('../live/pose', () => ({ loadPoseTracker: vi.fn(), hasWebGL: vi.fn() }))
 vi.mock('../live/frames', () => ({ onVideoFrames: vi.fn() }))
-vi.mock('../live/overlay', () => ({ drawOverlay: vi.fn() }))
+vi.mock('../live/overlay', async (original) => ({ ...(await original<typeof import('../live/overlay')>()), drawOverlay: vi.fn() }))
+vi.mock('../live/trace', async (original) => ({ ...(await original<typeof import('../live/trace')>()), paintTrace: vi.fn() }))
 
 const STEP = 1000 / 15 // the rate the app tracks at
 
@@ -57,6 +59,7 @@ beforeEach(() => {
   vi.mocked(loadPoseTracker).mockReset().mockImplementation(() => Promise.resolve(model))
   vi.mocked(hasWebGL).mockReset().mockReturnValue(true)
   vi.mocked(drawOverlay).mockReset()
+  vi.mocked(paintTrace).mockReset()
   vi.mocked(onVideoFrames)
     .mockReset()
     .mockImplementation((_video, onFrame) => {
@@ -202,6 +205,39 @@ function leaningRep() {
 }
 
 const summary = () => screen.getByRole('region', { name: 'Live set summary' })
+/** What sits on the camera picture. */
+const picture = () => within(video().parentElement as HTMLElement)
+/** The live data beside it, and one of its figures by its label. */
+const panel = () => screen.getByRole('complementary', { name: 'Live data' })
+const figure = (label: string) => within(panel()).getByText(label).nextElementSibling
+/** The flash over the picture when a repetition is counted. */
+const tick = () => document.querySelector('[data-rep-tick]')
+/** The coaching points of the summary, without the bars of the repetitions. */
+const points = () =>
+  within(summary())
+    .getAllByRole('listitem')
+    .filter((item) => !item.closest('[aria-label="Top of each repetition"]'))
+    .map((item) => item.textContent)
+
+describe('telling the page', () => {
+  it('says when the picture comes up and when it goes, so the page can make room', async () => {
+    const onActive = vi.fn<(active: boolean) => void>()
+    const { unmount } = show({ onActive })
+    expect(onActive).toHaveBeenLastCalledWith(false)
+    await userEvent.click(startButton())
+    await screen.findByRole('list', { name: 'Getting into position' })
+    expect(onActive).toHaveBeenLastCalledWith(true)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+    expect(onActive).toHaveBeenLastCalledWith(false)
+
+    await userEvent.click(startButton())
+    await screen.findByRole('list', { name: 'Getting into position' })
+    onActive.mockClear()
+    unmount() // the page is left with the picture up
+    expect(onActive).toHaveBeenLastCalledWith(false)
+  })
+})
 
 describe('in a browser without a camera', () => {
   it('says so and points to uploading a file instead', () => {
@@ -377,19 +413,19 @@ describe('getting into position', () => {
   it('shows the angle of the arm as a live estimate', async () => {
     await start()
     hold(makePose({ right: 20, hidden: ['left'] }), 500)
-    expect(screen.getByText('20°')).toBeInTheDocument()
+    expect(picture().getByText('20°')).toBeInTheDocument()
     expect(screen.getByText('live estimate')).toBeInTheDocument()
   })
 
   it("watches the patient's affected arm when both are in view", async () => {
     const { unmount } = await start({ preferredSide: 'left' })
     hold(makePose({ left: 30, right: 10 }), 500)
-    expect(screen.getByText('30°')).toBeInTheDocument()
+    expect(picture().getByText('30°')).toBeInTheDocument()
     unmount()
 
     await start({ preferredSide: 'right' })
     hold(makePose({ left: 30, right: 10 }), 500)
-    expect(screen.getByText('10°')).toBeInTheDocument()
+    expect(picture().getByText('10°')).toBeInTheDocument()
   })
 })
 
@@ -399,19 +435,121 @@ describe('during the set', () => {
     getReady()
     raise(95)
     expect(screen.getByText('Target reached. Lower slowly.')).toBeInTheDocument()
-    expect(screen.getByText('95°')).toBeInTheDocument()
+    expect(picture().getByText('95°')).toBeInTheDocument()
     expect(counter()).toHaveTextContent('0 of 2 reps')
-    expect(screen.queryByText(/Last repetition/)).not.toBeInTheDocument()
+    expect(figure('Last')).toHaveTextContent('–')
+    expect(figure('Best')).toHaveTextContent('–')
 
     move(95, 10)
     hold(makePose(), 400)
     expect(counter()).toHaveTextContent('1 of 2 reps')
-    expect(screen.getByText('Last repetition 95° · best 95° (live estimates)')).toBeInTheDocument()
+    expect(figure('Last')).toHaveTextContent('95°')
+    expect(figure('Best')).toHaveTextContent('95°')
 
     rep(70)
     expect(counter()).toHaveTextContent('2 of 2 reps')
-    expect(screen.getByText('Last repetition 70° · best 95° (live estimates)')).toBeInTheDocument()
+    expect(figure('Last')).toHaveTextContent('70°')
+    expect(figure('Best')).toHaveTextContent('95°')
     expect(screen.getByText('That is your 2 repetitions. Rest your arm.')).toBeInTheDocument()
+  })
+
+  it('gives a tick for every repetition: the count pops and the frame flashes', async () => {
+    await start()
+    getReady()
+    // Nothing is counted yet, so nothing has ticked.
+    expect(tick()).toBeNull()
+    const zero = within(counter()).getByText('0')
+    expect(zero).not.toHaveClass('animate-pop')
+
+    rep(95)
+    const first = tick()
+    expect(first).toHaveAttribute('data-rep-tick', 'target') // green: it reached the target
+    expect(first).toHaveClass('animate-flash', 'ring-teal', 'pointer-events-none')
+    expect(first).toHaveAttribute('aria-hidden', 'true')
+    const one = within(counter()).getByText('1')
+    expect(one).toHaveClass('animate-pop')
+    expect(zero).not.toBeInTheDocument() // the number is drawn afresh, so it pops again
+
+    rep(70)
+    const second = tick()
+    expect(second).not.toBe(first) // a new flash for the new repetition
+    expect(second).toHaveAttribute('data-rep-tick', 'short')
+    expect(second).toHaveClass('ring-brand')
+    expect(document.querySelectorAll('[data-rep-tick]')).toHaveLength(1)
+  })
+
+  it('flashes red for a repetition that went past the limit', async () => {
+    await start()
+    getReady()
+    rep(130)
+    expect(tick()).toHaveAttribute('data-rep-tick', 'over')
+    expect(tick()).toHaveClass('ring-red-500')
+  })
+
+  it('flashes green past the target on a plan without a limit', async () => {
+    await start({ plan: { ...plan, max_rom_deg: null } })
+    getReady()
+    rep(130)
+    expect(tick()).toHaveAttribute('data-rep-tick', 'target')
+  })
+
+  it('shows the same numbers in the data panel beside the picture', async () => {
+    await start()
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuetext', 'Arm not in view') // nobody in the picture yet
+    getReady()
+    expect(figure('Reps')).toHaveTextContent('0/2')
+    expect(screen.getByText('A bar appears here for each repetition you finish.')).toBeInTheDocument()
+
+    rep(95)
+    rep(70)
+    expect(figure('Reps')).toHaveTextContent('2/2')
+    expect(figure('On target')).toHaveTextContent('1')
+    const bars = within(within(panel()).getByRole('list', { name: 'Top of each repetition' })).getAllByRole('listitem')
+    expect(bars.map((bar) => bar.querySelector('.sr-only')?.textContent)).toEqual([
+      'Repetition 1: 95°, target reached',
+      'Repetition 2: 70°',
+    ])
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '10')
+  })
+
+  it('times the set from the moment it begins', async () => {
+    await start()
+    hold(makePose({ right: 60 }), 3000) // not in position yet: the clock has not started
+    expect(figure('Time')).toHaveTextContent('0:00')
+    getReady()
+    expect(figure('Time')).toHaveTextContent('0:00')
+    hold(makePose(), 2100)
+    expect(figure('Time')).toHaveTextContent('0:02')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }))
+    expect(figure('Time')).toHaveTextContent('0:00')
+  })
+
+  it('draws the angle of the last seconds on the curve of the panel, on every tracked frame', async () => {
+    await start()
+    expect(paintTrace).not.toHaveBeenCalled()
+    hold(makePose({ right: 40, hidden: ['left'] }), 1000)
+    const frames = model.detect.mock.calls.length
+    expect(frames).toBeGreaterThanOrEqual(15)
+    expect(paintTrace).toHaveBeenCalledTimes(frames)
+    const [onCanvas, history, view] = vi.mocked(paintTrace).mock.lastCall!
+    expect(panel()).toContainElement(onCanvas)
+    expect(history).toHaveLength(frames)
+    expect(history[history.length - 1].angle).toBeCloseTo(40, 0)
+    expect(view).toEqual({ now: clock, targetDeg: 90, limitDeg: 120 })
+
+    // Another set starts with an empty curve.
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }))
+    see(makePose())
+    expect(vi.mocked(paintTrace).mock.lastCall![1]).toHaveLength(1)
+  })
+
+  it("names a coaching point in the panel, in the exercise guide's words", async () => {
+    await start({ guidance: [{ check: 'trunk_lean', title: 'Leaning to the side', cue: 'Stay tall.' }] })
+    getReady()
+    expect(within(panel()).getByText('None so far.')).toBeInTheDocument()
+    leaningRep()
+    expect(within(panel()).getByText(/Leaning to the side/)).toHaveTextContent('Leaning to the side (rep 1)')
   })
 
   it('says nothing while a repetition is simply under way', async () => {
@@ -451,7 +589,9 @@ describe('during the set', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start over' }))
     expect(checklist()).toBeInTheDocument()
     expect(screen.getByText('Step into the picture.')).toBeInTheDocument()
-    expect(screen.queryByText(/Last repetition/)).not.toBeInTheDocument()
+    expect(figure('Last')).toHaveTextContent('–')
+    expect(figure('Reps')).toHaveTextContent('0/2')
+    expect(figure('Time')).toHaveTextContent('0:00')
 
     getReady()
     expect(counter()).toHaveTextContent('0 of 2 reps')
@@ -636,6 +776,10 @@ describe('the end of a set', () => {
 
     expect(within(summary()).getByRole('heading', { name: 'Set complete' })).toBeInTheDocument()
     expect(summary()).toHaveTextContent('2 of 2 repetitions · best 95° · average 88° · target of 90° reached in 1 of 2')
+    // One bar for each repetition, against the target and the limit of the plan.
+    const bars = within(within(summary()).getByRole('list', { name: 'Top of each repetition' })).getAllByRole('listitem')
+    expect(bars.map((bar) => bar.querySelector('.sr-only')?.textContent)).toEqual(['Repetition 1: 95°, target reached', 'Repetition 2: 80°'])
+    expect(summary()).toHaveTextContent(/Each bar is one repetition\. The dashed line is your target of 90°/)
     expect(summary()).toHaveTextContent('No coaching points came up in this set.')
     expect(summary()).toHaveTextContent('These are live estimates and are not saved.')
     // The camera is off again.
@@ -699,8 +843,7 @@ describe('the end of a set', () => {
     getReady()
     leaningRep()
     await userEvent.click(screen.getByRole('button', { name: 'Finish set' }))
-    const points = within(summary()).getAllByRole('listitem').map((item) => item.textContent)
-    expect(points).toEqual(['Body stays upright (in repetition 1). Do not lean away from the arm.'])
+    expect(points()).toEqual(['Body stays upright (in repetition 1). Do not lean away from the arm.'])
     expect(summary()).not.toHaveTextContent('No coaching points')
   })
 
@@ -712,9 +855,7 @@ describe('the end of a set', () => {
     leaningRep()
     await userEvent.click(screen.getByRole('button', { name: 'Finish set' }))
     expect(within(summary()).getByRole('heading', { name: 'Worth working on' })).toBeInTheDocument()
-    expect(within(summary()).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Leaning the body (in repetitions 1, 2 and 3).',
-    ])
+    expect(points()).toEqual(['Leaning the body (in repetitions 1, 2 and 3).'])
   })
 
   it('starts another set from the summary', async () => {

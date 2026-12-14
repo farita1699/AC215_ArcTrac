@@ -4,6 +4,7 @@ import { useAuth } from '../auth/context'
 import ArcMotif from './ArcMotif'
 import Icon, { type IconName } from './Icon'
 import Logo from './Logo'
+import VitruvianFigure from './VitruvianFigure'
 
 export interface NavGroup {
   title?: string
@@ -146,8 +147,10 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
         )}
       </header>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <main id="main" className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+      <div className="relative isolate flex min-w-0 flex-1 flex-col">
+        {/* The page's background drawing: it stays in place while the page scrolls over it. */}
+        <VitruvianFigure className="pointer-events-none fixed -right-16 top-1/2 -z-10 h-[min(104vh,64rem)] w-auto -translate-y-1/2 text-sand-strong opacity-30 max-lg:-right-24 max-lg:opacity-20" />
+        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
         <footer className="px-4 pb-6 pt-2 text-center text-xs text-neutral-500">

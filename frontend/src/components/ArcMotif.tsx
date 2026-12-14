@@ -1,10 +1,9 @@
 /** Decoration for the navy surfaces: the rings and degree marks of a goniometer,
  *  centred on a corner, with one swept arc and its three joints as in the logo.
- *  Purely ornamental, so it is hidden from screen readers. `onLight` draws it in
- *  navy for a light background. */
-export default function ArcMotif({ className = '', onLight = false }: { className?: string; onLight?: boolean }) {
-  const line = onLight ? '#0f2a4a' : '#ffffff'
-  const accent = onLight ? '#2a78d6' : '#8fc0ff'
+ *  Purely ornamental, so it is hidden from screen readers. */
+export default function ArcMotif({ className = '' }: { className?: string }) {
+  const line = '#ffffff'
+  const accent = '#8fc0ff'
   const cx = 0
   const cy = 400
   const point = (r: number, deg: number) => {
@@ -21,14 +20,14 @@ export default function ArcMotif({ className = '', onLight = false }: { classNam
 
   return (
     <svg viewBox="0 0 400 400" aria-hidden="true" className={className} fill="none" strokeLinecap="round">
-      <g stroke={line} strokeOpacity={onLight ? 0.1 : 0.14} strokeWidth="1.5">
+      <g stroke={line} strokeOpacity="0.14" strokeWidth="1.5">
         {[150, 230, 310, 390].map((r) => (
           <path key={r} d={ring(r, 0, 90)} />
         ))}
         <path d={`M${f(point(60, 0)[0])} ${f(point(60, 0)[1])}L${f(point(390, 0)[0])} ${f(point(390, 0)[1])}`} />
         <path d={`M${f(point(60, 90)[0])} ${f(point(60, 90)[1])}L${f(point(390, 90)[0])} ${f(point(390, 90)[1])}`} />
       </g>
-      <g stroke={line} strokeOpacity={onLight ? 0.22 : 0.3} strokeWidth="1.5">
+      <g stroke={line} strokeOpacity="0.3" strokeWidth="1.5">
         {ticks.map((deg) => {
           const [x0, y0] = point(310, deg)
           const [x1, y1] = point(deg % 15 === 0 ? 326 : 318, deg)

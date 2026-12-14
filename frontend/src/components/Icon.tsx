@@ -86,6 +86,8 @@ const PATHS = {
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  play: <path d="M8 5.5v13l10.5-6.5z" />,
+  pause: <path d="M8.5 5.5v13M15.5 5.5v13" />,
   camera: (
     <>
       <path d="M4 8.5h3l1.5-2.5h7L17 8.5h3v10.5H4V8.5Z" />

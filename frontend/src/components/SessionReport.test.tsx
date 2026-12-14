@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import type { LiveSummary, MovementCheck } from '../api/types'
@@ -111,6 +111,32 @@ describe('the angle through the recording', () => {
     const chart = card('Shoulder angle through the recording')
     expect(within(chart).getByText('Target 150°')).toBeInTheDocument()
     expect(within(chart).getByText('Limit 160°')).toBeInTheDocument()
+  })
+
+  it('can be replayed: the repetitions are marked, and a flagged one says why in the words of the guide', async () => {
+    // Three raises, of which the analysis flagged the second.
+    const angle_series = [10, 10, 50, 100, 50, 10, 10, 50, 95, 50, 10, 10, 50, 120, 50, 10, 10]
+    const movement = { checks: [{ check: 'trunk_lean', status: 'flagged' as const, reps: [2] }] }
+    renderApp(<SessionReport s={makeSession({ metrics: makeMetrics({ rep_count: 3, raw: { angle_series, movement } }) })} plan={makePlan()} />)
+    const chart = card('Shoulder angle through the recording')
+    expect(within(chart).getByRole('button', { name: 'Play' })).toBeInTheDocument()
+    const reps = within(within(chart).getByRole('list', { name: 'Go to a repetition' })).getAllByRole('button')
+    expect(reps.map((rep) => rep.getAttribute('aria-label'))).toEqual(['Repetition 1', 'Repetition 2, needs attention', 'Repetition 3'])
+
+    fireEvent.click(reps[1])
+    expect(within(chart).getByText('Repetition 2 of 3 · top 95°')).toBeInTheDocument()
+    // The guide fixture names trunk lean "Body stays upright".
+    expect(await within(chart).findByText('Body stays upright')).toBeInTheDocument()
+  })
+
+  it('names a flagged check itself in the replay while the guide is loading', () => {
+    vi.spyOn(api, 'exerciseGuide').mockReturnValue(new Promise(() => {}))
+    const angle_series = [10, 10, 50, 100, 50, 10, 10]
+    const movement = { checks: [{ check: 'trunk_lean', status: 'flagged' as const, reps: [1] }] }
+    renderApp(<SessionReport s={makeSession({ metrics: makeMetrics({ rep_count: 1, raw: { angle_series, movement } }) })} />)
+    const chart = card('Shoulder angle through the recording')
+    fireEvent.click(within(chart).getByRole('button', { name: 'Repetition 1, needs attention' }))
+    expect(within(chart).getByText('Needs attention:').parentElement).toHaveTextContent('Needs attention: Trunk lean')
   })
 
   it('is left out when there is only one sample', () => {
@@ -257,6 +283,12 @@ describe('recommendation', () => {
     expect(summary.compareDocumentPosition(send) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
+  it('puts a card given as `after` under the recommendation', () => {
+    renderApp(<SessionReport s={makeSession()} after={<section aria-label="Reports by email">Email card</section>} />)
+    const after = screen.getByRole('region', { name: 'Reports by email' })
+    expect(card('Recommendation').compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('shows neither card when there is no recommendation', () => {
     renderApp(<SessionReport s={makeSession({ recommendation: null })}><button>Send report to my PT</button></SessionReport>)
     expect(screen.queryByRole('heading', { name: 'Recommendation' })).not.toBeInTheDocument()
@@ -278,6 +310,12 @@ describe('a recording made with live coaching', () => {
     faults: {},
   }
   const title = 'During the recording: live coaching'
+  /** The coaching points of the card, without the bars of the repetitions. */
+  const points = (notes: HTMLElement) =>
+    within(notes)
+      .getAllByRole('listitem')
+      .filter((item) => !item.closest('[aria-label="Top of each repetition"]'))
+      .map((item) => item.textContent)
 
   it('has no live coaching card when the recording was made another way', () => {
     renderApp(<SessionReport s={makeSession()} />)
@@ -293,6 +331,14 @@ describe('a recording made with live coaching', () => {
     expect(notes).toHaveTextContent('Live estimates from the device that made the recording.')
     expect(notes).toHaveTextContent('come from the recording itself')
     expect(within(notes).queryByText('Coaching points given')).not.toBeInTheDocument()
+    // One bar for each repetition as it was counted, against the target.
+    const bars = within(within(notes).getByRole('list', { name: 'Top of each repetition' })).getAllByRole('listitem')
+    expect(bars.map((bar) => bar.querySelector('.sr-only')?.textContent)).toEqual([
+      'Repetition 1: 118°',
+      'Repetition 2: 121°, target reached',
+      'Repetition 3: 123°, target reached',
+    ])
+    expect(notes).toHaveTextContent('The dashed line is the target of 120°.')
     // The measured numbers are the session's own, whatever the live count was.
     expect(stat('Repetitions')).toHaveTextContent(String(makeMetrics().rep_count))
   })
@@ -319,7 +365,7 @@ describe('a recording made with live coaching', () => {
     const notes = card(title)
     // The guide fixture names trunk lean "Body stays upright" and has no word on lowering.
     expect(await within(notes).findByText(/Body stays upright/)).toBeInTheDocument()
-    expect(within(notes).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
+    expect(points(notes)).toEqual([
       'Body stays upright (in repetitions 1, 2 and 3)',
       'Lowering too fast (in repetitions 2 and 3)',
       'Wobbling (in repetition 1)',
@@ -329,16 +375,51 @@ describe('a recording made with live coaching', () => {
   it('names the coaching points itself while the guide is loading', () => {
     vi.spyOn(api, 'exerciseGuide').mockReturnValue(new Promise(() => {}))
     renderApp(<SessionReport s={makeSession({ live_summary: { ...live, faults: { shoulder_hiking: [2] } } })} />)
-    expect(within(card(title)).getByRole('listitem')).toHaveTextContent('Shrugging the shoulder (in repetition 2)')
+    expect(points(card(title))).toEqual(['Shrugging the shoulder (in repetition 2)'])
   })
 
   it('shows a set with no repetitions without a best angle', () => {
     renderApp(<SessionReport s={makeSession({ live_summary: { ...live, ended: 'manual', reps: 0, peaks_deg: [], target_hits: 0 } })} />)
     expect(card(title)).toHaveTextContent('0 of 3 repetitions counted. The set was ended with the Finish button.')
+    expect(within(card(title)).queryByRole('list', { name: 'Top of each repetition' })).not.toBeInTheDocument()
   })
 
   it('still shows it when the recording needs a retake', () => {
     renderApp(<SessionReport s={makeSession({ status: 'needs_retake', metrics: null, recommendation: null, live_summary: live })} />)
     expect(card(title)).toHaveTextContent('3 of 3 repetitions counted')
+  })
+})
+
+describe('on a wide screen', () => {
+  /** The box that holds the cards of the report. */
+  const columns = () => card('Measurements').parentElement!.parentElement as HTMLElement
+
+  it('sets what was measured beside what it means, each side stacking by itself', () => {
+    renderApp(<SessionReport s={makeSession()} plan={makePlan()} />)
+    expect(columns()).toHaveClass('xl:grid', 'xl:grid-cols-2')
+    expect(card('Measurements').parentElement).toHaveClass('contents', 'xl:flex')
+    // The two sides are separate boxes: a long recommendation leaves no gap under the measurements.
+    expect(card('Recommendation').parentElement).not.toBe(card('Measurements').parentElement)
+    expect(card('Recommendation').parentElement!.parentElement).toBe(columns())
+  })
+
+  it('keeps the reading order of a phone: measurements, the curve, the checks, then the advice', () => {
+    const checks: MovementCheck[] = [{ check: 'trunk_lean', status: 'ok', value: 3, threshold: 12, unit: 'deg' }]
+    const metrics = makeMetrics({ raw: { angle_series: [10, 80, 10], movement: { checks } } })
+    renderApp(<SessionReport s={makeSession({ metrics })} />)
+    const order = (title: string) => [...card(title).classList].find((c) => c.startsWith('order-'))
+    expect(['Measurements', 'Shoulder angle through the recording', 'How the movement looked', 'Recommendation'].map(order)).toEqual([
+      'order-1',
+      'order-2',
+      'order-3',
+      'order-5',
+    ])
+  })
+
+  it('stays one column when there is only one side to show', () => {
+    renderApp(<SessionReport s={makeSession({ status: 'needs_retake', recommendation: null })} />)
+    expect(columns()).not.toHaveClass('xl:grid')
+    expect(card('Measurements').parentElement).toHaveClass('contents')
+    expect(card('Measurements').parentElement).not.toHaveClass('xl:flex')
   })
 })

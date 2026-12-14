@@ -7,10 +7,16 @@ import { drawOverlay } from '../live/overlay'
 import { hasWebGL, loadPoseTracker, type PoseTracker } from '../live/pose'
 import { createSpeaker, rememberVoice, voiceWanted } from '../live/speech'
 import { bestPeak, liveSummary } from '../live/summary'
+import { paintTrace, pushTrace, type TracePoint } from '../live/trace'
 import { LiveTracker, type Cue, type EndReason, type LiveState, type SetupChecks } from '../live/tracker'
 import { cameraProblem, cameraRequest, recordClip, type ClipRecorder, type Facing } from './camera'
 import Icon from './Icon'
+import LivePanel from './LivePanel'
+import RepBars from './RepBars'
 import { Button, ButtonLink, Notice } from './ui'
+
+/** The colour of the flash for a counted repetition. */
+const TICK_RING = { over: 'ring-red-500', target: 'ring-teal', short: 'ring-brand' } as const
 
 /** The CV service samples uploads at 15 frames a second (pose.py TARGET_FPS);
  *  tracking at the same rate keeps the smoothing, and so the numbers, alike. */
@@ -33,13 +39,17 @@ interface Hud {
   hold: number
   angle: number | null
   reps: number
-  lastPeak: number | null
-  bestPeak: number | null
+  /** The top of every finished repetition. */
+  peaks: number[]
+  targetHits: number
+  faults: LiveState['faults']
+  /** Whole seconds since the set began. */
+  seconds: number
 }
 
 const whole = (x: number | null) => (x === null ? null : Math.round(x))
 
-function toHud(s: LiveState): Hud {
+function toHud(s: LiveState, seconds: number): Hud {
   const { person, framed, joints, view, resting, hold } = s.checks
   return {
     phase: s.phase,
@@ -48,8 +58,10 @@ function toHud(s: LiveState): Hud {
     hold: Math.floor(hold * 10),
     angle: whole(s.angle),
     reps: s.reps,
-    lastPeak: whole(s.lastPeak),
-    bestPeak: whole(s.bestPeak),
+    peaks: s.peaks,
+    targetHits: s.targetHits,
+    faults: s.faults,
+    seconds,
   }
 }
 
@@ -135,6 +147,15 @@ function Summary({
           The counter showed {shown}. The repetition you were in when the set was stopped is counted too.
         </p>
       )}
+      {peaks.length > 0 && (
+        <div className="max-w-md">
+          <RepBars peaks={peaks} targetDeg={plan.target_rom_deg} limitDeg={plan.max_rom_deg} className="h-20" />
+          <p className="mt-1 font-ui text-[0.72rem] text-neutral-500">
+            Each bar is one repetition. The dashed line is your target of {plan.target_rom_deg}°
+            {plan.max_rom_deg !== null ? `, the dotted line your limit of ${plan.max_rom_deg}°` : ''}.
+          </p>
+        </div>
+      )}
 
       {points.length > 0 ? (
         <div>
@@ -190,19 +211,22 @@ function Summary({
  *  the clip with what was counted live (or nulls when there is none, or no
  *  longer one), so the page can offer to send it for a scored report. `tip` says
  *  how to stand for this exercise; `guidance` is the exercise guide's advice
- *  for each coaching point. */
+ *  for each coaching point. `onActive` is told when the camera picture comes
+ *  up and when it goes, so the page can give it the room. */
 export default function LiveCoach({
   plan,
   tip,
   preferredSide,
   guidance = NO_GUIDANCE,
   onClip,
+  onActive,
 }: {
   plan: ExercisePlan
   tip: string
   preferredSide?: Side | null
   guidance?: Guidance[]
   onClip?: (clip: File | null, live: LiveSummary | null) => void
+  onActive?: (active: boolean) => void
 }) {
   const [phase, setPhase] = useState<'off' | 'starting' | 'on' | 'done'>('off')
   const [result, setResult] = useState<LiveState | null>(null)
@@ -216,6 +240,9 @@ export default function LiveCoach({
 
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const traceCanvas = useRef<HTMLCanvasElement>(null) // the live curve in the data panel
+  const history = useRef<TracePoint[]>([]) // the angle over the last seconds, for that curve
+  const activeSince = useRef<number | null>(null) // when this set began
   const live = useRef<MediaStream | null>(null) // the same stream, for cleanup outside React's state
   const pose = useRef<PoseTracker | null>(null)
   const tracker = useRef<LiveTracker | null>(null)
@@ -235,6 +262,7 @@ export default function LiveCoach({
     () => Object.fromEntries(guidance.flatMap((g) => (g.live_cue ? [[g.check, g.live_cue]] : []))),
     [guidance],
   )
+  const titles = useMemo(() => Object.fromEntries(guidance.map((g) => [g.check, g.title])), [guidance])
 
   const { target_rom_deg: targetDeg, target_reps: targetReps, max_rom_deg: limitDeg, exercise } = plan
   const mirrored = facing === 'user' // a front camera is shown like a mirror
@@ -346,9 +374,11 @@ export default function LiveCoach({
     tracker.current = new LiveTracker({ exercise, targetDeg, targetReps, limitDeg, preferredSide })
     announcer.current = new Announcer(targetReps, words)
     announce(tracker.current.state)
+    history.current = []
+    activeSince.current = null
     setStream(media)
     setFacing(which)
-    setHud(toHud(tracker.current.state))
+    setHud(toHud(tracker.current.state, 0))
     setResult(null)
     setPhase('on')
     // Keep the screen on: the person is two metres away and not touching it.
@@ -382,7 +412,9 @@ export default function LiveCoach({
     dropClip() // the next set gets its own recording
     tracker.current.reset()
     announce(tracker.current.state)
-    setHud(toHud(tracker.current.state))
+    history.current = []
+    activeSince.current = null
+    setHud(toHud(tracker.current.state, 0))
   }
 
   const toggleVoice = () => {
@@ -438,7 +470,13 @@ export default function LiveCoach({
     const scale = c.clientWidth > 0 ? c.width / c.clientWidth : 1
     if (ctx) drawOverlay(ctx, c.width, c.height, { pose: found, state, targetDeg, limitDeg, mirrored, scale })
 
-    const next = toHud(state)
+    // The data panel: its curve is drawn here, its numbers go through the HUD.
+    pushTrace(history.current, { t: now, angle: state.angle })
+    if (traceCanvas.current) paintTrace(traceCanvas.current, history.current, { now, targetDeg, limitDeg })
+    if (state.phase === 'active') activeSince.current ??= now
+    const seconds = activeSince.current === null ? 0 : Math.floor((now - activeSince.current) / 1000)
+
+    const next = toHud(state, seconds)
     setHud((prev) => (prev && sameHud(prev, next) ? prev : next))
   }, [stopCamera, announce, end, targetDeg, limitDeg, mirrored])
 
@@ -449,6 +487,12 @@ export default function LiveCoach({
     v.srcObject = stream
     return onVideoFrames(v, onFrame)
   }, [phase, stream, onFrame])
+
+  // The page makes room for the picture while it is up.
+  useEffect(() => {
+    onActive?.(phase === 'on')
+    return () => onActive?.(false)
+  }, [phase, onActive])
 
   // The person is about to step back from the device: bring the whole picture into view first.
   useEffect(() => {
@@ -474,6 +518,9 @@ export default function LiveCoach({
   const message = hud ? cueMessage(hud.cue, targetReps, words) : null
   const inSetup = hud?.phase === 'setup'
   const inPosition = hud !== null && checklist.every(([key]) => hud.checks[key])
+  // How the repetition just counted went: past the limit, to the target, or short of it.
+  const lastPeak = hud?.peaks[hud.peaks.length - 1] ?? 0
+  const lastRep = limitDeg !== null && lastPeak >= limitDeg ? 'over' : lastPeak >= targetDeg ? 'target' : 'short'
 
   return (
     <div className="space-y-3">
@@ -508,105 +555,122 @@ export default function LiveCoach({
       )}
 
       {phase === 'on' && hud && (
-        <>
-          {/* What sits on the picture depends on how wide the picture is (container
-              queries): on a small one the numbers shrink and the checklist moves below it. */}
-          <div className="@container relative mx-auto w-full" style={{ maxWidth: `calc(75vh * ${aspect})` }}>
-            <div className="relative overflow-hidden rounded-lg bg-black" style={{ aspectRatio: String(aspect) }}>
-              <video ref={video} autoPlay playsInline muted className={`h-full w-full object-cover ${mirrored ? '-scale-x-100' : ''}`} />
-              <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
+        // The picture and its buttons, with the live data beside them where there is room and under them where there is not.
+        <div className="@container/live">
+          <div className="grid items-start gap-3 @4xl/live:grid-cols-[minmax(0,1fr)_17rem]">
+            <div className="min-w-0 space-y-3">
+              {/* What sits on the picture depends on how wide the picture is (container
+                  queries): on a small one the numbers shrink and the checklist moves below it. */}
+              <div className="@container relative mx-auto w-full" style={{ maxWidth: `calc(75vh * ${aspect})` }}>
+                <div className="relative overflow-hidden rounded-lg bg-black" style={{ aspectRatio: String(aspect) }}>
+                  <video ref={video} autoPlay playsInline muted className={`h-full w-full object-cover ${mirrored ? '-scale-x-100' : ''}`} />
+                  <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" />
 
-              {recording && (
-                <div className="absolute left-1/2 top-1.5 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 font-ui text-[0.7rem] font-medium text-white @lg:top-2">
-                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />
-                  Recording
-                </div>
-              )}
-
-              {inSetup ? (
-                // Framing guide: where the head-to-hips view should sit
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute inset-x-[18%] inset-y-[6%] rounded-2xl border-2 border-dashed ${inPosition ? 'border-teal' : 'border-white/70'}`}
-                />
-              ) : (
-                <div role="status" aria-label="Repetitions" className="absolute left-1.5 top-1.5 rounded-lg bg-black/70 px-2 py-1 font-ui text-xs text-white @lg:left-2 @lg:top-2 @lg:px-3 @lg:py-1.5 @lg:text-sm">
-                  <span className="text-xl font-semibold tabular-nums @lg:text-3xl">{hud.reps}</span> of {targetReps} reps
-                </div>
-              )}
-
-              {hud.angle !== null && (
-                <div className="absolute right-1.5 top-1.5 rounded-lg bg-black/70 px-2 py-1 text-right font-ui text-white @lg:right-2 @lg:top-2 @lg:px-3 @lg:py-1.5">
-                  <div className="text-xl font-semibold leading-none tabular-nums @lg:text-3xl">{hud.angle}°</div>
-                  <div className="mt-0.5 text-[0.65rem] text-white/80 @lg:text-[0.7rem]">live estimate</div>
-                </div>
-              )}
-
-              {message && (
-                <div className={`absolute inset-x-1.5 bottom-1.5 rounded-lg px-2.5 py-1.5 font-ui text-sm font-semibold @lg:inset-x-2 @lg:bottom-2 @lg:px-3 @lg:py-2 @lg:text-lg ${toneStyle[message.tone]}`}>
-                  <p role="status">{message.text}</p>
-                  {hud.cue === 'hold_still' && (
+                  {/* A repetition was counted: the frame lights up once, green when it reached the target
+                      and red when it went past the limit. It can be seen from across the room, where the
+                      numbers cannot. */}
+                  {hud.reps > 0 && (
                     <div
-                      role="progressbar"
-                      aria-label="Holding still"
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      aria-valuenow={hud.hold * 10}
-                      className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/25"
-                    >
-                      <div className="h-full rounded-full bg-teal" style={{ width: `${hud.hold * 10}%` }} />
+                      key={hud.reps}
+                      aria-hidden="true"
+                      data-rep-tick={lastRep}
+                      className={`pointer-events-none absolute inset-0 animate-flash rounded-lg opacity-0 ring-8 ring-inset ${TICK_RING[lastRep]}`}
+                    />
+                  )}
+
+                  {recording && (
+                    <div className="absolute left-1/2 top-1.5 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/70 px-2 py-0.5 font-ui text-[0.7rem] font-medium text-white @lg:top-2">
+                      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />
+                      Recording
+                    </div>
+                  )}
+
+                  {inSetup ? (
+                    // Framing guide: where the head-to-hips view should sit
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-x-[18%] inset-y-[6%] rounded-2xl border-2 border-dashed ${inPosition ? 'border-teal' : 'border-white/70'}`}
+                    />
+                  ) : (
+                    <div role="status" aria-label="Repetitions" className="absolute left-1.5 top-1.5 rounded-lg bg-black/70 px-2 py-1 font-ui text-xs text-white @lg:left-2 @lg:top-2 @lg:px-3 @lg:py-1.5 @lg:text-sm">
+                      {/* Drawn afresh for every count, so the number pops each time it goes up. */}
+                      <span key={hud.reps} className={`inline-block text-xl font-semibold tabular-nums @lg:text-3xl ${hud.reps > 0 ? 'animate-pop' : ''}`}>
+                        {hud.reps}
+                      </span>{' '}
+                      of {targetReps} reps
+                    </div>
+                  )}
+
+                  {hud.angle !== null && (
+                    <div className="absolute right-1.5 top-1.5 rounded-lg bg-black/70 px-2 py-1 text-right font-ui text-white @lg:right-2 @lg:top-2 @lg:px-3 @lg:py-1.5">
+                      <div className="text-xl font-semibold leading-none tabular-nums @lg:text-3xl">{hud.angle}°</div>
+                      <div className="mt-0.5 text-[0.65rem] text-white/80 @lg:text-[0.7rem]">live estimate</div>
+                    </div>
+                  )}
+
+                  {message && (
+                    <div className={`absolute inset-x-1.5 bottom-1.5 rounded-lg px-2.5 py-1.5 font-ui text-sm font-semibold @lg:inset-x-2 @lg:bottom-2 @lg:px-3 @lg:py-2 @lg:text-lg ${toneStyle[message.tone]}`}>
+                      <p role="status">{message.text}</p>
+                      {hud.cue === 'hold_still' && (
+                        <div
+                          role="progressbar"
+                          aria-label="Holding still"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={hud.hold * 10}
+                          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/25"
+                        >
+                          <div className="h-full rounded-full bg-teal transition-[width] duration-100 ease-linear" style={{ width: `${hud.hold * 10}%` }} />
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-              )}
+
+                {inSetup && (
+                  <ul
+                    aria-label="Getting into position"
+                    className="mt-2 flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-neutral-900 px-2.5 py-2 font-ui text-xs text-white @lg:absolute @lg:left-2 @lg:top-2 @lg:mt-0 @lg:block @lg:space-y-0.5 @lg:bg-black/70"
+                  >
+                    {checklist.map(([key, label]) => (
+                      <li key={key} className={`flex items-center gap-1.5 ${hud.checks[key] ? '' : 'text-white/75'}`}>
+                        <span aria-hidden="true" className="inline-flex w-3.5 justify-center">
+                          {hud.checks[key] ? <Icon name="check" size={14} /> : <span className="h-1.5 w-1.5 rounded-full bg-white/60" />}
+                        </span>
+                        {label}
+                        <span className="sr-only">{hud.checks[key] ? ': done' : ': not yet'}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="danger" onClick={stopForPain} className="w-full sm:w-auto">
+                  Stop, I feel pain
+                </Button>
+                <Button variant="secondary" onClick={finish}>{hud.reps > 0 ? 'Finish set' : 'Turn off'}</Button>
+                <Button variant="secondary" onClick={startOver}>Start over</Button>
+                <Button variant="secondary" onClick={() => void start(mirrored ? 'environment' : 'user')}>
+                  Switch camera
+                </Button>
+                {speaker && (
+                  <Button variant="quiet" onClick={toggleVoice} pressed={voice}>
+                    {voice ? 'Voice on' : 'Voice off'}
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs leading-relaxed text-neutral-500">
+                {tip} The set ends by itself after your {targetReps} repetitions, or after a long pause.{' '}
+                {recording
+                  ? 'It is being recorded on this device; afterwards you choose whether to send it for a scored report.'
+                  : 'For a scored report, record with the camera tab or upload a video.'}
+              </p>
             </div>
-
-            {inSetup && (
-              <ul
-                aria-label="Getting into position"
-                className="mt-2 flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-neutral-900 px-2.5 py-2 font-ui text-xs text-white @lg:absolute @lg:left-2 @lg:top-2 @lg:mt-0 @lg:block @lg:space-y-0.5 @lg:bg-black/70"
-              >
-                {checklist.map(([key, label]) => (
-                  <li key={key} className={`flex items-center gap-1.5 ${hud.checks[key] ? '' : 'text-white/75'}`}>
-                    <span aria-hidden="true" className="inline-flex w-3.5 justify-center">
-                      {hud.checks[key] ? <Icon name="check" size={14} /> : <span className="h-1.5 w-1.5 rounded-full bg-white/60" />}
-                    </span>
-                    {label}
-                    <span className="sr-only">{hud.checks[key] ? ': done' : ': not yet'}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <LivePanel data={hud} targetDeg={targetDeg} targetReps={targetReps} limitDeg={limitDeg} titles={titles} trace={traceCanvas} />
           </div>
-
-          {hud.lastPeak !== null && (
-            <p className="font-ui text-sm text-neutral-700">
-              Last repetition {hud.lastPeak}° · best {hud.bestPeak}° (live estimates)
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="danger" onClick={stopForPain} className="w-full sm:w-auto">
-              Stop, I feel pain
-            </Button>
-            <Button variant="secondary" onClick={finish}>{hud.reps > 0 ? 'Finish set' : 'Turn off'}</Button>
-            <Button variant="secondary" onClick={startOver}>Start over</Button>
-            <Button variant="secondary" onClick={() => void start(mirrored ? 'environment' : 'user')}>
-              Switch camera
-            </Button>
-            {speaker && (
-              <Button variant="quiet" onClick={toggleVoice} pressed={voice}>
-                {voice ? 'Voice on' : 'Voice off'}
-              </Button>
-            )}
-          </div>
-          <p className="text-xs leading-relaxed text-neutral-500">
-            {tip} The set ends by itself after your {targetReps} repetitions, or after a long pause.{' '}
-            {recording
-              ? 'It is being recorded on this device; afterwards you choose whether to send it for a scored report.'
-              : 'For a scored report, record with the camera tab or upload a video.'}
-          </p>
-        </>
+        </div>
       )}
     </div>
   )

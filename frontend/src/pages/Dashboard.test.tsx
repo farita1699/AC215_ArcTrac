@@ -190,7 +190,7 @@ describe('recent sessions', () => {
     const sessions = [
       makeSummary({ id: 16, exercise: 'abduction', recorded_at: '2026-12-02T14:00:00Z', escalated: true }),
       makeSummary({ id: 15, status: 'needs_retake', recorded_at: null, created_at: '2026-12-01T15:00:00Z' }),
-      makeSummary({ id: 14, status: 'processing' }),
+      makeSummary({ id: 14, status: 'processing', recovery_score: null }),
       makeSummary({ id: 13 }),
       makeSummary({ id: 12 }),
       makeSummary({ id: 11, exercise: 'scaption' }),
@@ -203,6 +203,9 @@ describe('recent sessions', () => {
     expect(rows[0]).toHaveTextContent(`Abduction${fmtDate('2026-12-02T14:00:00Z')}`)
     expect(within(rows[0]).getByText('Contact PT')).toBeInTheDocument()
     expect(within(rows[0]).getByText('Complete')).toBeInTheDocument()
+    expect(rows[0]).toHaveTextContent(/82\s*score/)
+    // A session that has no score yet shows none.
+    expect(rows[2]).not.toHaveTextContent('score')
 
     // Without a recording time, the upload time is shown.
     expect(rows[1]).toHaveTextContent(fmtDate('2026-12-01T15:00:00Z'))
