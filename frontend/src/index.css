@@ -1,74 +1,75 @@
-@import "@fontsource-variable/stix-two-text";
-@import "@fontsource-variable/stix-two-text/wght-italic.css";
-@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
 @import "tailwindcss";
 
-/* The look in one place: typefaces, colours, shadows. Tailwind turns these into
+/* The look in one place: typeface, colours, shadows. Tailwind turns these into
    utilities (font-ui, bg-frame, text-teal-strong, border-line, shadow-card ...). */
 @theme {
-  /* Reading face: STIX Two Text, a Times-style serif made for scientific
-     publishing, with Times New Roman behind it. Used for headings, text and numbers. */
-  --font-sans: "STIX Two Text Variable", "Times New Roman", Times, serif;
-  --font-serif: "STIX Two Text Variable", "Times New Roman", Times, serif;
-  /* Controls face: small things that are clicked or typed in (buttons, fields,
-     badges, chart axes) stay in a plain sans so they read at small sizes. */
-  --font-ui: "Figtree Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* One typeface for everything, Bricolage Grotesque: a grotesque with an
+     optical-size axis, so the same family is tight and heavy in a headline and
+     open in small text. The three names stay because the pages use all three. */
+  --font-sans: "Bricolage Grotesque Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Bricolage Grotesque Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ui: "Bricolage Grotesque Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  /* The palette is that of a Renaissance drawing, after the page's background
-     (Leonardo's Vitruvian Man): parchment and sepia ink for the surfaces, with
-     the pigments of the time for meaning: lapis blue, verdigris green, ochre
-     and the red of red chalk. */
+  /* The palette is that of the dashboard's scene ("First light"): the violet of
+     the sky before sunrise for the surfaces and the ink, and the colours of the
+     sunrise for meaning: coral and gold for what is measured and aimed at, rose
+     for a limit. */
 
-  /* Lapis blue: links, primary actions, the measured angle. `light` is the
-     same blue for the dark frame. */
-  --color-brand: #2c5a9c;
-  --color-brand-strong: #214680;
-  --color-brand-soft: #e7edf7;
-  --color-brand-light: #a9c6f2;
+  /* Violet: links, primary actions, the measured angle. `light` is the same
+     violet for the dark surfaces. */
+  --color-brand: #5b3df5;
+  --color-brand-strong: #4a2fd0;
+  --color-brand-soft: #f3efff;
+  --color-brand-light: #b6a4f7;
 
-  /* Umber, the dark of the ink: the frame of the app (sidebar, sign-in panel)
-     and the live data panel. */
-  --color-frame: #2b2420;
-  --color-frame-soft: #3b322c;
-  --color-frame-line: #4c423a;
+  /* Night sky: the dark surfaces (the sign-in panel, the live data panel). */
+  --color-frame: #1b1240;
+  --color-frame-soft: #2a1d63;
+  --color-frame-line: #3b2d88;
 
-  /* Verdigris: things going well (goal met, stage done). */
-  --color-teal: #2a8273;
-  --color-teal-strong: #1e655a;
-  --color-teal-soft: #e2f0ec;
+  /* Green of the hills: things going well (goal met, stage done). */
+  --color-teal: #1f7a63;
+  --color-teal-strong: #0f5a46;
+  --color-teal-soft: #e2f4ec;
 
-  /* Vellum: a deeper paper tint for panels that carry reading material. */
-  --color-sand: #f1e6d0;
-  --color-sand-line: #e2d3b3;
-  --color-sand-strong: #7a5a1e;
+  /* Morning light: a warm tint for panels that carry reading material. */
+  --color-sand: #fff4db;
+  --color-sand-line: #ffdda8;
+  --color-sand-strong: #8a4b00;
+
+  /* The accents of the sunrise. */
+  --color-coral: #ff6b4a;
+  --color-gold: #ffb020;
+  --color-rose: #e11d48;
 
   /* The live coaching view, over a camera picture and on the dark panel.
      The same values as src/live/colors.ts, which the canvas drawing reads. */
-  --color-live: #f6cf6b;
-  --color-live-target: #34d3b4;
-  --color-live-limit: #ff6b66;
+  --color-live: #ffc24a;
+  --color-live-target: #3dd6a8;
+  --color-live-limit: #ff5c7a;
 
-  /* Surfaces and text: parchment, and ink that is not quite black. */
-  --color-page: #f4eee2;
-  --color-line: #e5dccb;
-  --color-ink: #211b14;
+  /* Surfaces and text. */
+  --color-page: #f6f3ff;
+  --color-line: #e7e1f8;
+  --color-ink: #1b1240;
 
-  /* Greys with a little of the ink's brown in them, so text and borders sit on
-     the parchment. Replaces Tailwind's neutral scale everywhere it is used. */
-  --color-neutral-50: #faf8f4;
-  --color-neutral-100: #f3efe8;
-  --color-neutral-200: #e7e0d4;
-  --color-neutral-300: #d5cbba;
-  --color-neutral-400: #a69c8b;
-  --color-neutral-500: #6f6557;
-  --color-neutral-600: #5b5246;
-  --color-neutral-700: #443d33;
-  --color-neutral-800: #2e2922;
-  --color-neutral-900: #1e1a15;
-  --color-neutral-950: #120f0b;
+  /* Greys with the violet of the ink in them, so text and borders sit on the
+     page. Replaces Tailwind's neutral scale everywhere it is used. */
+  --color-neutral-50: #faf9ff;
+  --color-neutral-100: #f3f0fb;
+  --color-neutral-200: #e7e1f8;
+  --color-neutral-300: #d2c9ec;
+  --color-neutral-400: #a89fc9;
+  --color-neutral-500: #6f6394;
+  --color-neutral-600: #54487a;
+  --color-neutral-700: #3f3466;
+  --color-neutral-800: #2b2152;
+  --color-neutral-900: #1b1240;
+  --color-neutral-950: #120b2e;
 
-  --shadow-card: 0 1px 2px rgb(60 42 20 / 0.06), 0 6px 18px rgb(60 42 20 / 0.06);
-  --shadow-raised: 0 2px 6px rgb(60 42 20 / 0.1), 0 16px 40px rgb(60 42 20 / 0.14);
+  --shadow-card: 0 1px 2px rgb(27 18 64 / 0.06), 0 6px 18px rgb(27 18 64 / 0.07);
+  --shadow-raised: 0 2px 6px rgb(27 18 64 / 0.1), 0 16px 40px rgb(27 18 64 / 0.16);
 
   /* Motion, used sparingly: each moves only transform and opacity, which the
      browser animates without laying the page out again, and each plays once.
@@ -109,14 +110,13 @@
   --chart-grid: var(--color-line);
   --chart-ink: var(--color-neutral-600);
   --good: var(--color-teal);
-  --warning: #c98b1e;
-  /* Red chalk: a limit, something past it. */
-  --critical: #cf4a3f;
+  --warning: #b45309;
+  /* Rose: a limit, something past it. */
+  --critical: var(--color-rose);
 }
 
-/* A serif reads smaller than a sans at the same size, so everything is one step up. */
 html {
-  font-size: 106.25%;
+  font-size: 100%;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -125,6 +125,7 @@ body {
   background: var(--surface);
   color: var(--text-primary);
   font-family: var(--font-sans);
+  font-optical-sizing: auto;
   font-variant-numeric: lining-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -154,11 +155,11 @@ body {
 
 /* One visible focus style for keyboard users, on every control. */
 :focus-visible {
-  outline: 2px solid var(--series-1);
-  outline-offset: 2px;
+  outline: 3px solid var(--series-1);
+  outline-offset: 3px;
 }
 
-/* Text fields and selects show focus as a blue border with a soft ring instead. */
+/* Text fields and selects show focus as a violet border with a soft ring instead. */
 input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"]),
 select,
 textarea {
@@ -168,7 +169,7 @@ input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"]):focu
 select:focus,
 textarea:focus {
   border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px rgb(44 90 156 / 0.18);
+  box-shadow: 0 0 0 3px rgb(91 61 245 / 0.18);
   outline: none;
 }
 input[type="range"],

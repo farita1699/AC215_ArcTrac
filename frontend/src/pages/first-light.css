@@ -1,0 +1,492 @@
+/* =============================================================================
+   First light: the scroll-driven patient dashboard for ArcTrac.
+
+   How it works, in one paragraph. Three numbers run from 0 to 1 as the page
+   scrolls: --h while the opening scene is pinned (dawn turns to day, the arm
+   rises), --m while the content cards pass, --f while the closing scene is
+   pinned (the camera closes in for live coaching, the arm comes down). They
+   are registered custom properties animated by scroll-driven animations, so
+   there is no script. Everything else is calc() on those three numbers: the
+   camera zoom, each landscape layer's scale (far layers move less, which gives
+   the depth), the arm's rotation, the length of the arc, the whole-number
+   readout, and when each piece of text shows.
+
+   Three presentations share one markup:
+     static      phones, short windows, reduced motion, and browsers without
+                 scroll-driven animations: nothing is pinned, the scene rests on
+                 the finished sunrise, everything is readable top to bottom.
+     reveals     cards rise into place as they scroll in (any width).
+     cinematic   900px and wider: the two pinned scenes and the camera move.
+
+   Set from data, inline on .fl-world:
+     --rise   whole degrees the arm rises to (latest peak; the target when
+              nothing is recorded yet; 90 when there is no target either)
+     --len    number of characters in the patient's name (sizes the greeting)
+   ========================================================================== */
+
+@property --h { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --m { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --f { syntax: '<number>'; inherits: true; initial-value: 0; }
+/* The arm's angle as a whole number. A calc() in an <integer> rounds, which is
+   what lets a CSS counter print it. */
+@property --deg { syntax: '<integer>'; inherits: true; initial-value: 0; }
+
+/* ---------------------------------------------------------------- the world */
+.fl-world {
+  position: relative;
+  isolation: isolate;
+  --rise: 90;
+  --len: 10;
+  --pad: clamp(20px, 4.4vw, 72px);
+  --vh: 100vh;
+  /* Screen pixels per scene unit: the scene is 1600 x 900 and always covers the window. */
+  --k: max(100vw / 1600, var(--vh) / 900);
+  /* The clear column to the left of the figure. */
+  --col: calc(50vw - 30 * var(--k) - var(--pad));
+
+  /* Static values: the finished sunrise. The cinematic block animates these. */
+  --h: 1;
+  --m: 0;
+  --f: 0;
+
+  /* Camera: starting zoom, what the opening adds, what the cards take away, what the closing adds. */
+  --c0: 1.06;
+  --c1: 0.44;
+  --c2: 0.5;
+  --c3: 1.6;
+  --cam: calc(var(--c0) + var(--c1) * var(--h) - var(--c2) * var(--m) + var(--c3) * var(--f));
+  /* In the closing scene the arm comes back down to 8 degrees, between 18% and 43% of it. */
+  --lower: clamp(0, (var(--f) - 0.18) * 4, 1);
+  --arm: calc(var(--rise) * var(--h) - (var(--rise) - 8) * var(--lower));
+  --deg: calc(var(--arm));
+  --day: clamp(0, (var(--h) - 0.3) * 1.6, 1);
+
+  color: #1b1240;
+  font-family: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  font-optical-sizing: auto;
+}
+@supports (height: 100lvh) {
+  .fl-world { --vh: 100lvh; }
+}
+
+.fl-stage {
+  position: sticky;
+  top: 0;
+  height: var(--vh);
+  overflow: hidden;
+  z-index: 0;
+  background: #24155f;
+}
+.fl-tracks {
+  position: relative;
+  z-index: 1;
+  margin-top: calc(-1 * var(--vh));
+}
+
+/* ---------------------------------------------------------------- the scene */
+.fl-sky { position: absolute; inset: 0; }
+.fl-sky-dawn { background: linear-gradient(180deg, #24155f 0%, #4a1f86 14%, #93308f 30%, #d8497c 44%, #ff7a5c 55%, #ffb066 62%, #ffe2a0 67%, #ffe2a0 100%); }
+.fl-sky-day { background: linear-gradient(180deg, #2f6fe0 0%, #4f93ec 20%, #8fc4f7 42%, #cbe6fb 58%, #fff3da 67%, #fff3da 100%); }
+.fl-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  font-family: inherit;
+}
+.fl-wash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(36, 21, 95, 0) 30%, rgba(74, 31, 134, 0.42) 62%, rgba(36, 21, 95, 0.7) 100%);
+  opacity: clamp(0, 1 - var(--h) * 1.3, 1);
+}
+.fl-day { opacity: var(--day); }
+
+/* Every layer scales about the shoulder (900, 388): the nearer the layer, the more it moves. */
+.fl-L { transform-origin: 900px 388px; }
+.fl-L-cloud { scale: calc(1 + (var(--cam) - 1) * 0.08); translate: calc(var(--m) * -110px) 0; }
+.fl-L-sun { scale: calc(1 + (var(--cam) - 1) * 1.15); }
+.fl-L-mtn { scale: calc(1 + (var(--cam) - 1) * 0.25); }
+.fl-L-mid { scale: calc(1 + (var(--cam) - 1) * 0.5); }
+.fl-L-near { scale: calc(1 + (var(--cam) - 1) * 0.75); }
+.fl-L-fore { scale: var(--cam); }
+.fl-L-leaf { scale: calc(1 + (var(--cam) - 1) * 1.9); opacity: calc(1 - var(--f) * 3); }
+/* --px slides the whole picture sideways, in scene units (narrow windows use it to keep the figure and the sun in view). */
+.fl-pan { translate: calc(var(--px, 0px) + var(--f) * -120px) calc(var(--f) * 110px); }
+
+/* The sun travels the same arc as the hand, further out. It stops at 132 degrees so it never leaves the top of the window. */
+.fl-sun { transform-origin: 900px 388px; rotate: calc(var(--h) * min(var(--rise), 132) * -1deg); }
+.fl-arm { transform-origin: 900px 388px; rotate: calc(var(--arm) * -1deg); }
+/* The measured arc is a half circle with pathLength 180: one unit of dash per degree. */
+.fl-arc { stroke-dasharray: 180; stroke-dashoffset: calc((180 - var(--arm)) * 1px); }
+.fl-stars { opacity: clamp(0, 1 - var(--h) * 3.2, 1); }
+.fl-hglow { opacity: calc(1 - var(--day) * 0.65); }
+.fl-mist { opacity: calc((1 - var(--h)) * 0.75); }
+.fl-rim { opacity: clamp(0, (var(--h) - 0.3) * 2.2, 1); }
+.fl-lit { opacity: var(--h); }
+.fl-birds { opacity: calc(clamp(0, (var(--h) - 0.6) * 4, 1) - clamp(0, var(--f) * 5, 1)); translate: calc(var(--m) * -240px) calc(var(--m) * -70px); }
+.fl-refl {
+  translate: calc(250px * sin(var(--h) * min(var(--rise), 132) * 1deg) * (1 + (var(--cam) - 1) * 1.15) / (1 + (var(--cam) - 1) * 0.25)) 0;
+  opacity: clamp(0, (var(--h) - 0.42) * 6, 1);
+}
+/* Target and limit spokes with their labels: only in the closing scene. */
+.fl-live { opacity: clamp(0, (var(--f) - 0.45) * 5, 1); }
+.fl-lbl { scale: min(1, calc(1.4 / var(--cam))); }
+
+/* ------------------------------------------------- content: static layout */
+.fl-t-hero { box-sizing: border-box; min-height: 100vh; min-height: 100svh; padding: 100px var(--pad) 40px; }
+.fl-hero-in { display: flex; flex-direction: column; gap: 14px; width: min(540px, 100%); }
+.fl-notices { display: flex; flex-direction: column; gap: 8px; }
+.fl-notices:empty { display: none; }
+.fl-notice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 20px 12px 16px; border-radius: 22px; font-size: 15px; line-height: 1.45; font-weight: 500; box-shadow: 0 18px 44px -22px rgba(27, 18, 64, 0.6); }
+.fl-notice a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.fl-notice-warn { background: #fff4db; color: #5c3600; }
+.fl-notice-danger { background: #ffe4ea; color: #7a0c2a; }
+
+/* Static: greeting and readout are one white card. */
+.fl-swap {
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  box-sizing: border-box;
+  border-radius: clamp(24px, 3vw, 40px);
+  padding: clamp(20px, 2.6vw, 34px);
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 40px 100px -40px rgba(35, 15, 90, 0.65), inset 0 1px 0 #fff;
+}
+.fl-week { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 16px; border-radius: 18px; background: #f3efff; font-size: 15px; font-weight: 600; }
+.fl-week-dot { width: 9px; height: 9px; border-radius: 5px; background: #ffb020; }
+/* The greeting sizes itself to its column: --len characters must fit on one line. */
+.fl-hello { container-type: inline-size; }
+.fl-h1 {
+  margin: 16px 0 0;
+  --h1max: clamp(44px, 7vw, 76px);
+  font-size: clamp(34px, calc(100cqw / (var(--len) * 0.58)), var(--h1max));
+  line-height: 0.9;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+.fl-name { display: block; }
+.fl-lede { margin: 20px 0 0; max-width: 26em; font-size: clamp(17px, 1.5vw, 21px); line-height: 1.45; font-weight: 500; text-wrap: pretty; }
+.fl-lede a { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.fl-cine { display: none; } /* words that only make sense while the scene is scroll-driven */
+
+.fl-peak-title { font-size: 16px; font-weight: 600; color: #54487a; }
+.fl-num { margin-top: 6px; min-height: 0.86em; font-size: clamp(84px, 12vw, 176px); line-height: 0.86; font-weight: 800; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.fl-num::after { counter-reset: fl-d var(--deg); content: counter(fl-d) '\00B0'; }
+.fl-bar { position: relative; margin-top: 22px; height: 14px; border-radius: 7px; background: #ece7fa; }
+.fl-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: linear-gradient(90deg, #5b3df5, #ff6b4a 70%, #ffc24a); width: calc(var(--deg) / var(--scale, 180) * 100%); }
+.fl-mark { position: absolute; top: -5px; width: 4px; height: 24px; margin-left: -2px; border-radius: 2px; box-shadow: 0 0 0 2px #fff; }
+.fl-mark-target { background: #ffb020; }
+.fl-mark-limit { background: #e11d48; }
+.fl-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 14.5px; font-weight: 600; color: #54487a; }
+.fl-key span { display: flex; align-items: center; gap: 7px; }
+.fl-key i { width: 4px; height: 14px; border-radius: 2px; }
+.fl-more p { margin: 18px 0 0; font-size: clamp(16px, 1.3vw, 18px); line-height: 1.45; font-weight: 500; text-wrap: pretty; }
+.fl-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.fl-btn { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 22px; border-radius: 26px; background: #f3efff; color: #1b1240; font-size: 17px; font-weight: 700; text-decoration: none; }
+.fl-btn-primary { padding: 0 24px; background: linear-gradient(135deg, #ff7a45, #ffb72e); font-weight: 800; box-shadow: 0 14px 30px -12px rgba(255, 122, 69, 0.9); }
+.fl-btn-lg { min-height: 60px; padding: 0 30px; border-radius: 30px; font-size: 19px; }
+.fl-hint, .fl-rail { display: none; }
+
+.fl-t-mid { display: flex; flex-direction: column; align-items: center; gap: 16vh; padding: 12vh var(--pad) 16vh; }
+.fl-card {
+  box-sizing: border-box;
+  width: min(1080px, 100%);
+  border-radius: clamp(24px, 3vw, 40px);
+  background: rgba(255, 255, 255, 0.93);
+  box-shadow: 0 50px 120px -50px rgba(35, 15, 90, 0.6), inset 0 1px 0 #fff;
+  padding: clamp(22px, 3.4vw, 48px);
+}
+.fl-h2 { margin: 0; font-size: clamp(32px, 4.2vw, 58px); line-height: 1; font-weight: 800; letter-spacing: -0.04em; }
+.fl-h2-sm { font-size: clamp(28px, 3.2vw, 44px); }
+.fl-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 700; color: #4a2fd0; text-decoration: underline; text-underline-offset: 4px; }
+.fl-pair { display: flex; flex-wrap: wrap; align-items: stretch; gap: 24px; width: min(1080px, 100%); }
+
+/* Recovery roadmap: one column per stage. Each stage draws its own piece of the
+   line (--frac of it filled: 1 when done, part-way for the current stage). */
+.fl-rm { position: relative; list-style: none; margin: clamp(56px, 6vw, 76px) 0 0; padding: 0; display: grid; grid-template-columns: repeat(var(--stages, 4), minmax(0, 1fr)); }
+.fl-rm li { position: relative; padding: 44px 14px 0 0; --a: #ff8a4d; --b: #ffb020; }
+.fl-rm li:nth-child(1) { --a: #5b3df5; --b: #8a4fe0; }
+.fl-rm li:nth-child(2) { --a: #8a4fe0; --b: #e0527a; }
+.fl-rm li:nth-child(3) { --a: #e0527a; --b: #ff8a4d; }
+.fl-rm-track { position: absolute; left: 0; right: 0; top: 11px; height: 6px; background: #e7e1f8; }
+.fl-rm li:first-child .fl-rm-track { border-radius: 3px 0 0 3px; }
+.fl-rm li:last-child .fl-rm-track { border-radius: 0 3px 3px 0; }
+.fl-rm-line { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--frac, 0) * 100%); background: linear-gradient(90deg, var(--a), var(--b)); transform-origin: left center; }
+.fl-rm li[data-state='here'] .fl-rm-line { border-radius: 0 3px 3px 0; background: linear-gradient(90deg, var(--a), #ffb020); }
+.fl-rm-dot { position: absolute; left: 0; top: 0; box-sizing: border-box; width: 28px; height: 28px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: #fff; border: 3px solid #c9bfea; }
+.fl-rm li[data-state='done'] .fl-rm-dot { border: 0; background: var(--a); }
+.fl-rm li[data-state='here'] .fl-rm-dot { border: 6px solid var(--a); }
+.fl-rm-here { position: absolute; left: calc(var(--frac, 0) * 100%); top: -29px; translate: -50% 0; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fl-rm-here b { white-space: nowrap; height: 28px; box-sizing: border-box; display: flex; align-items: center; padding: 0 14px; border-radius: 14px; background: #1b1240; color: #fff; font-size: 14px; font-weight: 700; }
+.fl-rm-here i { width: 18px; height: 18px; border-radius: 9px; background: #ffb020; box-shadow: 0 0 0 4px #fff, 0 0 0 6px #1b1240; }
+.fl-rm-weeks { font-size: 14px; font-weight: 600; color: #54487a; }
+.fl-rm-title { margin-top: 2px; font-size: clamp(16px, 1.55vw, 21px); line-height: 1.2; font-weight: 700; }
+.fl-rm li[data-state='here'] .fl-rm-weeks { font-weight: 700; color: #b4235a; }
+.fl-rm li[data-state='here'] .fl-rm-title { font-weight: 800; }
+.fl-rm li[data-state='ahead'] .fl-rm-title { color: #54487a; }
+
+.fl-stat-n { font-size: clamp(56px, 6.2vw, 88px); line-height: 0.9; font-weight: 800; letter-spacing: -0.05em; }
+.fl-stat-n small { font-size: 0.32em; letter-spacing: -0.02em; color: #54487a; }
+.fl-stat-l { margin-top: 6px; font-size: 15px; font-weight: 600; color: #54487a; }
+.fl-seg { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 26px; background: #f3efff; }
+.fl-seg button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: transparent; color: #54487a; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.fl-seg button[aria-pressed='true'] { background: #1b1240; color: #fff; }
+.fl-chart { display: block; width: 100%; height: auto; font-family: inherit; }
+
+.fl-cells { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 20px); grid-auto-columns: 20px; gap: 6px; }
+.fl-cell { border-radius: 6px; background: #ece7fa; }
+.fl-cell[data-n='1'] { background: #b6a4f7; }
+.fl-cell[data-n='2'] { background: #5b3df5; }
+.fl-cell[data-today] { box-shadow: 0 0 0 2.5px #1b1240; }
+.fl-cell[data-future] { background: transparent; }
+.fl-week-dots { list-style: none; margin: 18px 0 0; padding: 0; display: flex; gap: 10px; }
+.fl-week-dots li { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 13px; font-weight: 600; color: #54487a; }
+.fl-week-dots i { box-sizing: border-box; width: 26px; height: 26px; border-radius: 13px; border: 2px solid #c9bfea; background: #fff; }
+.fl-week-dots li[data-done] i { border: 0; background: #e0527a; }
+.fl-week-dots li[data-future] i { border-style: dashed; }
+.fl-week-dots li[data-today] i { box-shadow: 0 0 0 3px #fff, 0 0 0 5px #1b1240; }
+
+.fl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; min-height: 76px; padding: 10px 0; border-top: 2px solid #f0ecfb; color: #1b1240; text-decoration: none; }
+.fl-badge { display: inline-flex; align-items: center; white-space: nowrap; min-height: 28px; padding: 0 12px; border-radius: 14px; font-size: 13.5px; font-weight: 700; background: #f3efff; color: #3f3466; }
+.fl-badge-ok { background: #e2f4ec; color: #0f5a46; }
+.fl-badge-info { background: #ebe6ff; color: #3a22b8; }
+.fl-badge-warn { background: #fff4db; color: #6b3d00; }
+.fl-badge-danger { background: #ffe4ea; color: #8a0f2e; }
+
+/* Static closing section: a plain card. */
+.fl-t-fin { padding: 0 var(--pad) 16vh; display: flex; justify-content: center; }
+.fl-t-fin .fl-pin { box-sizing: border-box; width: min(1080px, 100%); display: flex; flex-direction: column; align-items: flex-start; gap: 18px; border-radius: clamp(24px, 3vw, 40px); background: rgba(255, 255, 255, 0.93); box-shadow: 0 50px 120px -50px rgba(35, 15, 90, 0.6), inset 0 1px 0 #fff; padding: clamp(22px, 3.4vw, 48px); }
+.fl-fhead { margin: 0; font-size: clamp(36px, 7vw, 112px); line-height: 0.92; font-weight: 800; letter-spacing: -0.045em; color: #1b1240; }
+.fl-vf, .fl-hud.fl-hud-angle, .fl-cue-wrap { display: none; }
+.fl-hud { display: flex; align-items: center; gap: 16px; }
+.fl-hud-ring { position: relative; width: 84px; height: 84px; flex: none; }
+.fl-hud-ring b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 800; letter-spacing: -0.04em; }
+.fl-hud-t { font-size: 19px; font-weight: 700; }
+.fl-hud-s { margin-top: 2px; font-size: 14.5px; font-weight: 500; color: #54487a; }
+.fl-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* Narrow windows: the figure sits in the middle of the first screen, the readout under it. */
+@media (max-width: 899px) {
+  .fl-world { --c0: 0.6; --c1: 0.4; --px: -180px; }
+  .fl-t-hero { padding-top: 92px; }
+  .fl-hero-in { width: 100%; }
+  .fl-swap { display: contents; }
+  .fl-hello, .fl-peak { box-sizing: border-box; border-radius: 28px; padding: 20px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 30px 80px -40px rgba(35, 15, 90, 0.65), inset 0 1px 0 #fff; }
+  .fl-peak { margin-top: max(28svh, 200px); }
+  .fl-t-mid { gap: 12vh; }
+  .fl-rm { margin-top: 26px; grid-template-columns: 1fr; }
+  .fl-rm li { padding: 0 0 24px 44px; }
+  .fl-rm li:last-child { padding-bottom: 0; }
+  .fl-rm-track { left: 11px; right: auto; top: 0; bottom: 0; width: 6px; height: auto; }
+  .fl-rm li:first-child .fl-rm-track { border-radius: 3px 3px 0 0; }
+  .fl-rm li:last-child .fl-rm-track { display: none; }
+  .fl-rm-line { right: 0; bottom: auto; width: auto; height: calc(var(--frac, 0) * 100%); background: linear-gradient(180deg, var(--a), var(--b)); transform-origin: center top; }
+  .fl-rm li[data-state='here'] .fl-rm-line { border-radius: 0 0 3px 3px; background: linear-gradient(180deg, var(--a), #ffb020); }
+  .fl-rm-here { position: static; translate: none; align-items: flex-start; margin: 8px 0 0; }
+  .fl-rm-here i { display: none; }
+}
+
+/* --------------------------------------------- reveals (scroll-driven, any width) */
+@keyframes fl-rise { from { opacity: 0; translate: 0 120px; scale: 0.9; } to { opacity: 1; translate: 0 0; scale: 1; } }
+@keyframes fl-tilt { from { opacity: 0; transform: perspective(1400px) rotateX(24deg) translateY(160px) scale(0.88); } to { opacity: 1; transform: perspective(1400px) rotateX(0deg) translateY(0) scale(1); } }
+@keyframes fl-slide { from { opacity: 0; translate: -60px 0; } to { opacity: 1; translate: 0 0; } }
+@keyframes fl-grow { from { scale: 0 1; } to { scale: 1 1; } }
+@keyframes fl-pop { from { opacity: 0; scale: 0.2; } to { opacity: 1; scale: 1; } }
+@keyframes fl-wipe { from { clip-path: inset(-20px 100% -20px -20px); } to { clip-path: inset(-20px -20px -20px -20px); } }
+@keyframes fl-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fl-rail { to { translate: 0 148px; } }
+@keyframes fl-ping { from { scale: 1; opacity: 0.9; } to { scale: 3.2; opacity: 0; } }
+@keyframes fl-bob { 50% { translate: 0 6px; } }
+@keyframes fl-kh { from { --h: 0; } to { --h: 1; } }
+@keyframes fl-km { from { --m: 0; } to { --m: 1; } }
+@keyframes fl-kf { from { --f: 0; } to { --f: 1; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fl-ping { transform-box: fill-box; transform-origin: center; animation: fl-ping 2.4s ease-out infinite; }
+
+  @supports (animation-timeline: view()) {
+    .fl-rv { animation: fl-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+    .fl-rv-tilt { animation: fl-tilt linear both; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+    .fl-row { animation: fl-slide linear both; animation-timeline: view(); animation-range: entry 0% cover 28%; }
+
+    .fl-card-rm { view-timeline: --fl-rm block; }
+    .fl-rm-line { animation: fl-grow linear both; animation-timeline: --fl-rm; animation-range: cover calc(20% + var(--i, 0) * 6%) cover calc(26% + var(--i, 0) * 6%); }
+    .fl-rm-dot { animation: fl-pop linear both; animation-timeline: --fl-rm; animation-range: cover calc(20% + var(--i, 0) * 6%) cover calc(26% + var(--i, 0) * 6%); }
+    .fl-rm-here { animation: fl-pop linear both; animation-timeline: --fl-rm; animation-range: cover 42% cover 48%; }
+
+    .fl-card-mv { view-timeline: --fl-mv block; }
+    /* The plotted line and its area wipe in from the left; the newest point pops last. */
+    .fl-mv-plot { animation: fl-wipe linear both; animation-timeline: --fl-mv; animation-range: cover 22% cover 47%; }
+    .fl-mv-dot { transform-box: fill-box; transform-origin: center; animation: fl-pop linear both; animation-timeline: --fl-mv; animation-range: cover 44% cover 50%; }
+
+    .fl-card-pr { view-timeline: --fl-pr block; }
+    .fl-pr-bar { transform-origin: left center; animation: fl-grow linear both; animation-timeline: --fl-pr; animation-range: cover 20% cover 42%; }
+    .fl-cell { animation: fl-pop linear both; animation-timeline: --fl-pr; animation-range: cover calc(16% + var(--c) * 1.8%) cover calc(26% + var(--c) * 1.8%); }
+  }
+}
+
+/* The roadmap runs top to bottom on narrow windows, so its left-to-right reveal is off there. */
+@media (max-width: 899px) {
+  .fl-rm-line, .fl-rm-dot, .fl-rm-here { animation: none; }
+}
+
+/* ------------------------------------------- cinematic: pinned scenes, camera */
+@media (min-width: 900px) and (min-height: 620px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) and (timeline-scope: --a) {
+    .fl-world {
+      timeline-scope: --fl-hero, --fl-mid, --fl-fin;
+      animation: fl-kh linear both, fl-km linear both, fl-kf linear both;
+      animation-timeline: --fl-hero, --fl-mid, --fl-fin;
+      animation-range: contain 0% contain 100%, cover 0% cover 100%, contain 0% contain 100%;
+    }
+    .fl-t-hero { view-timeline: --fl-hero block; height: 300vh; min-height: 0; padding: 0; }
+    .fl-t-mid { view-timeline: --fl-mid block; gap: 42vh; padding: 34vh var(--pad) 46vh; }
+    .fl-t-fin { view-timeline: --fl-fin block; height: 320vh; padding: 0; display: block; }
+    .fl-pin, .fl-t-fin .fl-pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; width: auto; display: block; border-radius: 0; background: none; box-shadow: none; padding: 0; }
+
+    /* Opening: the greeting gives way to the readout as the arm rises. */
+    .fl-hero-in { position: absolute; inset: 92px var(--pad) 0; width: auto; align-items: flex-start; }
+    .fl-notices { align-self: stretch; }
+    .fl-swap { display: grid; width: var(--col); margin-top: clamp(4px, 16vh - 92px, 78px); padding: 0; border-radius: 0; background: none; box-shadow: none; }
+    .fl-hello, .fl-peak { grid-area: 1 / 1; align-self: start; }
+    .fl-hello { color: #fff; opacity: clamp(0, 1 - var(--h) * 7, 1); translate: 0 calc(var(--h) * -140px); }
+    .fl-week { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.4); }
+    .fl-week-dot { background: #ffc24a; box-shadow: 0 0 14px 3px rgba(255, 194, 74, 0.9); }
+    .fl-h1 { --h1max: clamp(56px, 9.4vw, 150px); font-size: clamp(48px, calc(100cqw / (var(--len) * 0.58)), var(--h1max)); text-shadow: 0 8px 50px rgba(36, 21, 95, 0.5); }
+    /* White text over the brightest part of the dawn sky needs a darker ground to stay readable. */
+    .fl-lede { box-sizing: border-box; margin-left: -16px; padding: 12px 16px; border-radius: 18px; background: rgba(27, 18, 64, 0.4); color: #fff; }
+    .fl-cine { display: inline; }
+    .fl-peak {
+      box-sizing: border-box;
+      width: min(520px, 100%);
+      border-radius: clamp(24px, 3vw, 40px);
+      padding: clamp(20px, 2.6vw, 34px);
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 40px 100px -40px rgba(35, 15, 90, 0.65), inset 0 1px 0 #fff;
+      opacity: clamp(0, (var(--h) - 0.1) * 8, 1);
+      translate: 0 calc((1 - clamp(0, (var(--h) - 0.1) * 8, 1)) * 48px);
+    }
+    .fl-more { overflow: hidden; max-height: calc(clamp(0, (var(--h) - 0.8) * 6, 1) * 280px); opacity: clamp(0, (var(--h) - 0.86) * 8, 1); }
+    .fl-hint { position: absolute; left: 0; right: 0; bottom: 26px; display: flex; justify-content: center; pointer-events: none; opacity: clamp(0, 1 - var(--h) * 14, 1); }
+    .fl-hint span { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 18px; border-radius: 20px; background: rgba(27, 18, 64, 0.55); color: #fff; font-size: 15px; font-weight: 600; }
+    .fl-bob { animation: fl-bob 1.6s ease-in-out infinite; }
+    .fl-rail { display: block; position: fixed; z-index: 5; right: clamp(8px, 1.4vw, 20px); top: calc(50vh - 80px); width: 4px; height: 160px; border-radius: 2px; background: rgba(255, 255, 255, 0.45); }
+    .fl-rail i { position: absolute; left: -4px; top: 0; width: 12px; height: 12px; border-radius: 6px; background: #ffb020; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.9), 0 0 16px 4px rgba(255, 176, 32, 0.8); animation: fl-rail linear both; animation-timeline: scroll(root); }
+
+    /* Keyboard focus never lands on something faded out: whatever holds focus shows. */
+    .fl-hello:focus-within, .fl-peak:focus-within { opacity: 1; translate: 0 0; }
+    .fl-peak:focus-within .fl-more { max-height: none; opacity: 1; }
+    .fl-swap:has(.fl-peak:focus-within) .fl-hello, .fl-swap:has(.fl-hello:focus-within) .fl-peak { opacity: 0; }
+
+    /* Closing: the camera closes in and the live-coaching frame assembles. */
+    .fl-fhead { position: absolute; left: var(--pad); top: clamp(120px, 22vh, 220px); transform-origin: left center; font-size: clamp(44px, 7vw, 112px); text-shadow: 0 2px 40px rgba(255, 255, 255, 0.75); opacity: calc(clamp(0, var(--f) * 7, 1) - clamp(0, (var(--f) - 0.26) * 7, 1)); translate: 0 calc((1 - clamp(0, var(--f) * 7, 1)) * 70px); scale: calc(1 + var(--f) * 0.5); }
+    .fl-vf { display: block; position: absolute; left: clamp(14px, 2.6vw, 40px); right: clamp(14px, 2.6vw, 40px); top: 92px; bottom: clamp(14px, 2.6vw, 40px); opacity: clamp(0, (var(--f) - 0.42) * 6, 1); scale: calc(1.12 - 0.12 * clamp(0, (var(--f) - 0.42) * 6, 1)); }
+    .fl-vf i { position: absolute; width: 64px; height: 64px; border: 6px solid #fff; }
+    .fl-vf i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; border-radius: 26px 0 0 0; }
+    .fl-vf i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; border-radius: 0 26px 0 0; }
+    .fl-vf i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 26px; }
+    .fl-vf i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; border-radius: 0 0 26px 0; }
+    .fl-hud { position: absolute; left: calc(clamp(14px, 2.6vw, 40px) + 24px); top: 118px; box-sizing: border-box; min-width: 270px; padding: 12px 24px 12px 12px; border-radius: 30px; background: rgba(255, 255, 255, 0.94); box-shadow: 0 30px 70px -30px rgba(35, 15, 90, 0.6); opacity: clamp(0, (var(--f) - 0.56) * 6, 1); translate: 0 calc((1 - clamp(0, (var(--f) - 0.56) * 6, 1)) * -28px); }
+    .fl-hud.fl-hud-angle { display: block; top: 238px; padding: 16px 24px 18px; }
+    .fl-hud-angle .fl-num { margin: 0; font-size: clamp(64px, 7.4vw, 108px); }
+    .fl-cue-wrap { display: flex; position: absolute; left: 0; right: 0; bottom: clamp(140px, 19vh, 182px); justify-content: center; padding: 0 var(--pad); }
+    .fl-cue { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 18px; padding: 16px 28px; border-radius: 28px; background: #1b1240; color: #fff; box-shadow: 0 30px 70px -24px rgba(27, 18, 64, 0.8); opacity: clamp(0, (var(--f) - 0.64) * 6, 1); translate: 0 calc((1 - clamp(0, (var(--f) - 0.64) * 6, 1)) * 40px); }
+    .fl-cta .fl-btn:not(.fl-btn-primary) { background: rgba(255, 255, 255, 0.94); }
+    /* Room is left under the buttons for the frame's footer line, which lies over the end of the scene. */
+    .fl-cta-wrap { position: absolute; left: 0; right: 0; bottom: clamp(60px, 8vh, 76px); display: flex; justify-content: center; padding: 0 var(--pad); }
+    .fl-cta { justify-content: center; opacity: clamp(0, (var(--f) - 0.76) * 7, 1); translate: 0 calc((1 - clamp(0, (var(--f) - 0.76) * 7, 1)) * 40px); }
+    .fl-cta:focus-within { opacity: 1; translate: 0 0; }
+  }
+}
+
+/* =============================================================================
+   App additions. Everything above is the design's style sheet, unchanged.
+   Below: what the app needs that the reference page did not.
+   ========================================================================== */
+
+/* The reference page has no CSS reset; the app has Tailwind's, which makes
+   every box border-box and every line 1.5 high. Inside the dashboard boxes and
+   lines are as on the reference page. (:where() gives these no weight, so any
+   rule above that sets box-sizing still wins.) */
+:where(.fl-world, .fl-world *) { box-sizing: content-box; }
+.fl-world { line-height: normal; }
+
+/* The landscape is put in as markup (landscape.svg), inside a box of no size of its own. */
+.fl-art { display: contents; }
+
+/* Until the patient's numbers are there (or when they cannot be had), the scene
+   rests at dawn with the greeting: nothing is driven by the scroll. */
+.fl-world[data-state='loading'], .fl-world[data-state='error'] { animation: none; --h: 0; --m: 0; --f: 0; }
+.fl-status { margin: 0; font-size: 17px; line-height: 1.45; font-weight: 500; color: #54487a; }
+
+/* What the reference page styles on the element itself. */
+.fl-notice svg { flex: none; margin-top: 1px; }
+.fl-notice button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fl-lede strong { font-weight: 800; }
+.fl-none { margin-top: 8px; font-size: clamp(34px, 4.4vw, 60px); line-height: 0.95; font-weight: 800; letter-spacing: -0.04em; }
+.fl-key-target { background: #ffb020; }
+.fl-key-limit { background: #e11d48; }
+
+.fl-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 24px; }
+.fl-head-mid { align-items: center; gap: 12px 24px; }
+
+.fl-rm-note { margin-top: clamp(26px, 3vw, 40px); padding: clamp(16px, 2vw, 26px); border-radius: 24px; background: #f3efff; }
+.fl-rm-note p { margin: 0; max-width: 46em; font-size: clamp(17px, 1.5vw, 20px); line-height: 1.5; font-weight: 500; text-wrap: pretty; }
+.fl-rm-note p + p { margin-top: 12px; max-width: 54em; font-size: 15px; font-weight: 400; color: #54487a; }
+
+.fl-mv { display: flex; flex-wrap: wrap; align-items: stretch; gap: 20px 40px; margin-top: clamp(22px, 3vw, 36px); }
+.fl-mv-stats { flex: 1 1 200px; display: flex; flex-wrap: wrap; flex-direction: column; justify-content: space-between; gap: 18px; }
+.fl-mv-chart { flex: 3 1 420px; min-width: 0; }
+.fl-stat-peak { color: #4a2fd0; }
+.fl-stat-target { color: #b45309; }
+.fl-stat-limit { margin-top: 4px; font-size: 14.5px; font-weight: 600; color: #be123c; }
+.fl-mv-h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: #54487a; }
+.fl-mv-latest { margin-top: 4px; font-size: 15px; color: #54487a; }
+.fl-chart-box { min-width: 0; }
+.fl-empty { height: 100%; min-height: 200px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; border-radius: 24px; border: 2px dashed #d2c9ec; text-align: center; }
+.fl-empty-t { font-size: 18px; font-weight: 700; }
+.fl-empty-s { font-size: 16px; color: #54487a; }
+
+.fl-pair > .fl-card { width: auto; }
+.fl-pair > .fl-card-pr { flex: 1 1 320px; display: flex; flex-direction: column; }
+.fl-pair > .fl-card-rs { flex: 1.6 1 420px; }
+.fl-pr-count { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 18px; }
+.fl-pr-n { font-size: clamp(80px, 9vw, 128px); line-height: 0.8; font-weight: 800; letter-spacing: -0.05em; color: #e0527a; }
+.fl-pr-of { font-size: 18px; font-weight: 600; }
+.fl-pr-track { margin-top: 20px; height: 12px; border-radius: 6px; background: #ece7fa; }
+.fl-pr-bar { height: 12px; border-radius: 6px; background: linear-gradient(90deg, #e0527a, #ff8a4d 70%, #ffb020); }
+.fl-pr-streak { margin-top: 16px; font-size: 16px; font-weight: 500; }
+.fl-pr-foot { margin-top: auto; padding-top: 26px; }
+.fl-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 14px; font-size: 14px; font-weight: 500; color: #54487a; }
+.fl-legend span { display: flex; align-items: center; gap: 6px; }
+.fl-legend i { width: 13px; height: 13px; border-radius: 4px; background: #ece7fa; }
+.fl-legend i[data-n='1'] { background: #b6a4f7; }
+.fl-legend i[data-n='2'] { background: #5b3df5; }
+.fl-pr-note { margin: 14px 0 0; font-size: 14px; line-height: 1.45; color: #54487a; }
+
+.fl-rows { list-style: none; margin: 10px 0 0; padding: 0; }
+.fl-row-what { flex: 1 1 150px; min-width: 0; }
+.fl-row-name { display: block; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.fl-row-date { display: block; font-size: 14.5px; font-weight: 500; color: #54487a; }
+.fl-row-score { flex: 2 1 190px; min-width: 0; font-size: 14.5px; font-weight: 500; color: #54487a; }
+.fl-row-track { position: relative; display: block; height: 10px; border-radius: 5px; background: #ece7fa; }
+.fl-row-fill { position: absolute; left: 0; top: 0; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #5b3df5, #ff6b4a); }
+.fl-row-words { display: block; margin-top: 8px; }
+.fl-row-words strong { font-size: 17px; font-weight: 800; color: #1b1240; }
+.fl-row-badges { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.fl-first { margin-top: 18px; padding: 32px 20px; border-radius: 24px; border: 2px dashed #d2c9ec; text-align: center; }
+.fl-first p { margin: 0 auto; max-width: 26em; font-size: 16px; line-height: 1.5; color: #54487a; }
+.fl-first div { display: flex; justify-content: center; margin-top: 18px; }
+.fl-card > .fl-status { margin-top: 18px; }
+
+.fl-hud-ring svg { display: block; }
+.fl-hud-angle .fl-hud-s { margin-top: 8px; }
+.fl-cue-tag { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: #ffd27a; }
+.fl-cue-tag i { width: 10px; height: 10px; border-radius: 5px; background: #ffb020; }
+.fl-cue-text { font-size: clamp(22px, 2.5vw, 34px); line-height: 1.15; font-weight: 700; letter-spacing: -0.02em; }
+.fl-btn-lg.fl-btn-alt { padding: 0 24px; font-size: 17px; }

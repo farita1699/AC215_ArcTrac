@@ -52,8 +52,15 @@ function show(route: string, auth: Partial<AuthState>) {
   return { ...renderApp(<App />, { route, auth: state }), auth: state }
 }
 
+// The navigation of a wide window, in the pill at the top. Its first links are
+// always there; those of a group are in the page while the group's menu is open.
 const menu = () => screen.getAllByRole('navigation', { name: 'Main' })[0]
-const menuLinks = () => within(menu()).getAllByRole('link').map((link) => link.textContent)
+/** Every link of the navigation, as the sheet behind the Menu button lists them. The sheet is left open. */
+async function menuLinks(user: ReturnType<typeof show>['user']) {
+  await user.click(screen.getByRole('button', { name: 'Menu' }))
+  const sheet = screen.getAllByRole('navigation', { name: 'Main' })[1]
+  return within(sheet).getAllByRole('link').map((link) => link.textContent)
+}
 
 describe('before the app knows who is signed in', () => {
   it('says it is loading', () => {
@@ -95,8 +102,8 @@ describe('signed out', () => {
 
 describe('a patient', () => {
   it('sees the patient navigation and lands on the dashboard', async () => {
-    show('/', { account: patientAccount })
-    expect(menuLinks()).toEqual([
+    const { user } = show('/', { account: patientAccount })
+    expect(await menuLinks(user)).toEqual([
       'Dashboard',
       'Record an exercise',
       'Sessions',
@@ -127,8 +134,9 @@ describe('a patient', () => {
   })
 
   it('has no way to the therapist pages', async () => {
-    show('/pt', { account: patientAccount })
-    expect(within(menu()).queryByRole('link', { name: 'Patients' })).not.toBeInTheDocument()
+    const { user } = show('/pt', { account: patientAccount })
+    expect(await menuLinks(user)).not.toContain('Patients')
+    expect(screen.queryByRole('link', { name: 'Patients' })).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to the start page' })).toHaveAttribute('href', '/')
   })
@@ -153,9 +161,10 @@ describe('a patient', () => {
 
 describe('a physical therapist', () => {
   it('sees the therapist navigation and lands on the patient list', async () => {
-    show('/', { account: therapistAccount })
-    expect(menuLinks()).toEqual(['Patients', 'Exercise guide', 'Recovery technology', 'Official handbooks', 'Profile'])
+    const { user } = show('/', { account: therapistAccount })
+    // "/" sends a therapist on to the patient list; a menu opened before that would close with the move.
     expect(await screen.findByRole('heading', { level: 1, name: 'Patients' }, SOON)).toBeInTheDocument()
+    expect(await menuLinks(user)).toEqual(['Patients', 'Exercise guide', 'Recovery technology', 'Official handbooks', 'Profile'])
     expect(within(menu()).getByRole('link', { name: 'Patients' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('Physical therapist · dr.chen')).toBeInTheDocument()
   })

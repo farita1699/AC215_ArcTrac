@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { exerciseLabel, fmtDate, fmtDay, phaseLabel, plural, weeksSince } from './format'
+import { STATUS, exerciseLabel, fmtDate, fmtDay, fmtShortDay, phaseLabel, plural, stageWeeks, weeksSince } from './format'
 
 describe('exerciseLabel', () => {
   it('writes an exercise key as words with a capital', () => {
@@ -82,5 +82,34 @@ describe('plural', () => {
     expect(plural(1, 'day')).toBe('1 day')
     expect(plural(0, 'day')).toBe('0 days')
     expect(plural(3, 'session')).toBe('3 sessions')
+  })
+})
+
+describe('fmtShortDay', () => {
+  it('shows the day of a moment as month and day, in the local zone', () => {
+    expect(fmtShortDay('2026-12-02T20:30:00Z')).toBe('Dec 2')
+    // Three in the morning in UTC is still the evening before in New York.
+    expect(fmtShortDay('2026-12-02T03:00:00Z')).toBe('Dec 1')
+  })
+})
+
+describe('stageWeeks', () => {
+  const stage = { key: 'active_motion', title: 'Active motion', summary: '' }
+
+  it('names the weeks a stage runs over', () => {
+    expect(stageWeeks({ ...stage, from_week: 6, to_week: 12 })).toBe('Weeks 6 to 12')
+  })
+
+  it('names only the start of a stage with no end', () => {
+    expect(stageWeeks({ ...stage, from_week: 20, to_week: null })).toBe('From week 20')
+  })
+})
+
+describe('STATUS', () => {
+  it('has a name and a tone for every status a session can have', () => {
+    expect(Object.keys(STATUS).sort()).toEqual(['complete', 'failed', 'needs_retake', 'processing', 'queued'])
+    for (const { label } of Object.values(STATUS)) expect(label).toMatch(/^[A-Z]/)
+    expect(STATUS.needs_retake).toEqual({ tone: 'warn', label: 'Retake needed' })
+    expect(STATUS.complete).toEqual({ tone: 'ok', label: 'Complete' })
   })
 })

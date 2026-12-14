@@ -65,11 +65,25 @@ export async function signIn(page: Page, username: string, password = PASSWORD) 
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
-/** Opens a page from the sidebar (or from the menu at phone width). */
+/** Opens a page from the navigation at the top of the window. At phone width
+ *  every link is behind the Menu button. On a wide window a link is either in
+ *  the bar itself or in the menu of one of its groups ("Learn", "Reference"),
+ *  which is opened to reach it. */
 export async function openFromMenu(page: Page, label: string) {
+  // The bar is there once the signed-in frame is; before that, nothing below can tell which layout it is.
+  await expect(page.getByRole('link', { name: 'ArcTrac home' })).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  const link = nav.getByRole('link', { name: label, exact: true })
   const menu = page.getByRole('button', { name: /menu/i })
-  if (await menu.isVisible()) await menu.click()
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: label, exact: true }).click()
+  if (await menu.isVisible()) {
+    await menu.click()
+  } else if (!(await link.isVisible())) {
+    // Open the menu of each group in turn until the link shows. Opening one closes the one before.
+    const groups = nav.locator('button[aria-expanded]')
+    const count = await groups.count()
+    for (let i = 0; i < count && !(await link.isVisible()); i++) await groups.nth(i).click()
+  }
+  await link.click()
 }
 
 export async function signOut(page: Page) {

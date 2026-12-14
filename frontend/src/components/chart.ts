@@ -32,6 +32,30 @@ export function smoothPath(pts: readonly XY[]): string {
   return d
 }
 
+/** A line through the points that leaves and reaches every point level, like a
+ *  step with its corners eased: between two points the curve is steepest half-way.
+ *  For a chart of a few readings, where each reading is a place the line rests. */
+export function easePath(pts: readonly XY[]): string {
+  if (pts.length === 0) return ''
+  let d = `M${n(pts[0][0])} ${n(pts[0][1])}`
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1]
+    const [x1, y1] = pts[i]
+    const half = (x0 + x1) / 2
+    d += `C${n(half)} ${n(y0)} ${n(half)} ${n(y1)} ${n(x1)} ${n(y1)}`
+  }
+  return d
+}
+
+/** The range of a scale of angles that holds every value given: from the
+ *  multiple of `step` at or under the lowest to the one at or over the highest,
+ *  never under 0 and never empty. */
+export function angleRange(values: readonly number[], step = 30): { low: number; high: number } {
+  const low = Math.max(0, Math.floor(Math.min(...values) / step) * step)
+  const high = Math.ceil(Math.max(...values) / step) * step
+  return { low, high: Math.max(high, low + step) }
+}
+
 /** Which of `count` points get a label when there is room for `most`: spread
  *  evenly, always with the first and the last. Asking for 4 gives a subset of
  *  asking for 7, so a narrow chart shows some of the labels of a wide one. */

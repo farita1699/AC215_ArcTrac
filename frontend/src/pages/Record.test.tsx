@@ -80,7 +80,7 @@ const plans = [
   makePlan({ id: 3, exercise: 'scaption', phase: 'phase_1', target_rom_deg: 80, target_reps: 8, max_rom_deg: null }),
 ]
 
-function show({ plan = plans, me = makePatient() }: { plan?: ExercisePlan[]; me?: Patient } = {}) {
+function show({ plan = plans, me = makePatient(), route = '/record' }: { plan?: ExercisePlan[]; me?: Patient; route?: string } = {}) {
   vi.spyOn(api, 'plan').mockResolvedValue(plan)
   vi.spyOn(api, 'exerciseGuide').mockResolvedValue(guide)
   vi.spyOn(api, 'me').mockResolvedValue(me)
@@ -89,7 +89,7 @@ function show({ plan = plans, me = makePatient() }: { plan?: ExercisePlan[]; me?
       <Route path="/record" element={<Record />} />
       <Route path="/sessions/:id" element={<p>The page of the new session</p>} />
     </Routes>,
-    { route: '/record' },
+    { route },
   )
 }
 
@@ -450,6 +450,68 @@ describe('live coaching', () => {
     expect(screen.getByText(/Live coaching cannot follow this exercise yet\./)).toHaveTextContent(
       'Record it with the camera or upload a video.',
     )
+    expect(screen.queryByText(/^Live coach:/)).not.toBeInTheDocument()
+  })
+})
+
+describe('arriving with a choice already made', () => {
+  const liveTab = () => screen.getByRole('tab', { name: 'Live coaching' })
+
+  it('starts on the way of recording the address asks for', async () => {
+    show({ route: '/record?source=file' })
+    await loaded()
+    expect(screen.getByRole('tab', { name: 'Upload a video file' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('Video file')).toBeInTheDocument()
+    expect(screen.queryByText(/^Camera says/)).not.toBeInTheDocument()
+  })
+
+  it('starts on live coaching for the exercise the address asks for', async () => {
+    show({ route: '/record?source=live&exercise=abduction' })
+    await loaded()
+    expect(liveTab()).toHaveAttribute('aria-selected', 'true')
+    expect(exercise(/Abduction/)).toHaveAttribute('aria-pressed', 'true')
+    expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'false')
+    expect(await screen.findByText('Live coach: abduction to 90°, right arm. Face the camera squarely.')).toBeInTheDocument()
+  })
+
+  it('starts on the camera when the address asks for it by name', async () => {
+    show({ route: '/record?source=camera&exercise=scaption' })
+    await loaded()
+    expect(screen.getByRole('tab', { name: 'Use the camera' })).toHaveAttribute('aria-selected', 'true')
+    expect(exercise(/Scaption/)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('lets the patient choose something else afterwards', async () => {
+    const { user } = show({ route: '/record?source=live&exercise=abduction' })
+    await loaded()
+    await user.click(exercise(/Flexion/))
+    await user.click(screen.getByRole('tab', { name: 'Use the camera' }))
+    expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'true')
+    expect(exercise(/Abduction/)).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('tab', { name: 'Use the camera' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('ignores a way of recording and an exercise that do not exist', async () => {
+    show({ route: '/record?source=telepathy&exercise=handstand' })
+    await loaded()
+    expect(screen.getByRole('tab', { name: 'Use the camera' })).toHaveAttribute('aria-selected', 'true')
+    expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('ignores an exercise that has no targets', async () => {
+    show({ route: '/record?source=live&exercise=external_rotation' })
+    await loaded()
+    expect(liveTab()).toHaveAttribute('aria-selected', 'true')
+    expect(exercise(/External rotation/)).toHaveAttribute('aria-pressed', 'false')
+    expect(exercise(/Flexion/)).toHaveAttribute('aria-pressed', 'true')
+    expect(await screen.findByText(/^Live coach: flexion to 150°/)).toBeInTheDocument()
+  })
+
+  it('offers nothing to record when no targets are set, whatever the address asks for', async () => {
+    show({ plan: [], route: '/record?source=live&exercise=flexion' })
+    await loaded()
+    expect(screen.getByText(/No exercise has targets yet, and a recording is scored against its targets\./)).toBeInTheDocument()
+    for (const button of within(card('1. Choose the exercise')).getAllByRole('button')) expect(button).toBeDisabled()
     expect(screen.queryByText(/^Live coach:/)).not.toBeInTheDocument()
   })
 })

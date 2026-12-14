@@ -1,8 +1,11 @@
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { patientAccount, therapistAccount } from '../test/fixtures'
 import { fakeAuth, renderApp } from '../test/render'
 import Layout, { type NavGroup } from './Layout'
+import { useFullWidth } from './pageFrame'
 
 const nav: NavGroup[] = [
   {
@@ -11,44 +14,68 @@ const nav: NavGroup[] = [
       { to: '/sessions', label: 'Sessions', icon: 'sessions' },
     ],
   },
-  { title: 'Learn', items: [{ to: '/guide', label: 'Exercise guide', icon: 'guide' }] },
+  {
+    title: 'Learn',
+    items: [
+      { to: '/guide', label: 'Exercise guide', icon: 'guide' },
+      { to: '/news', label: 'Recovery technology', icon: 'news' },
+    ],
+  },
+  { title: 'Account', items: [{ to: '/profile', label: 'Profile', icon: 'profile' }] },
 ]
 
-function show({ route = '/', auth = fakeAuth({ account: patientAccount }) } = {}) {
-  return { auth, ...renderApp(<Layout nav={nav} home="/"><p>Page content</p></Layout>, { route, auth }) }
+/** A page that says where the app is. */
+function Where() {
+  return <p>Page at {useLocation().pathname}</p>
 }
 
-// jsdom applies no stylesheet, so the sidebar and the phone's top bar are both
-// there. Until the phone menu is opened, the only navigation is the sidebar's.
-const sidebar = () => screen.getAllByRole('navigation', { name: 'Main' })[0]
+interface Options {
+  route?: string
+  auth?: ReturnType<typeof fakeAuth>
+  page?: ReactNode
+}
 
-describe('navigation', () => {
-  it('lists the links of every group under its title', () => {
+function show({ route = '/', auth = fakeAuth({ account: patientAccount }), page = <Where /> }: Options = {}) {
+  return { auth, ...renderApp(<Layout nav={nav} home="/">{page}</Layout>, { route, auth }) }
+}
+
+// jsdom applies no stylesheet, so the wide window's links and the narrow
+// window's Menu button are both there. The pill's navigation comes first; the
+// sheet's is in the page only while the sheet is open.
+const navigations = () => screen.getAllByRole('navigation', { name: 'Main' })
+const pill = () => navigations()[0]
+const sheet = () => navigations()[1]
+const group = (title: string) => within(pill()).getByRole('button', { name: title })
+const menuButton = () => screen.getByRole('button', { name: 'Menu' })
+
+describe('the links in the pill', () => {
+  it('shows the links of the first group, and a closed menu for a group with a title', () => {
     show()
-    expect(within(sidebar()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/')
-    expect(within(sidebar()).getByRole('link', { name: 'Sessions' })).toHaveAttribute('href', '/sessions')
-    expect(within(sidebar()).getByRole('link', { name: 'Exercise guide' })).toHaveAttribute('href', '/guide')
-    expect(within(sidebar()).getByText('Learn')).toBeInTheDocument()
+    expect(within(pill()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/')
+    expect(within(pill()).getByRole('link', { name: 'Sessions' })).toHaveAttribute('href', '/sessions')
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'Exercise guide' })).not.toBeInTheDocument()
   })
 
   it('marks the link of the page the user is on', () => {
     show({ route: '/sessions' })
-    expect(within(sidebar()).getByRole('link', { name: 'Sessions' })).toHaveAttribute('aria-current', 'page')
+    expect(within(pill()).getByRole('link', { name: 'Sessions' })).toHaveAttribute('aria-current', 'page')
     // The start page is only current at exactly "/".
-    expect(within(sidebar()).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current')
+    expect(within(pill()).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current')
   })
 
   it('moves the mark when another link is followed', async () => {
     const { user } = show()
-    expect(within(sidebar()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
-    await user.click(within(sidebar()).getByRole('link', { name: 'Exercise guide' }))
-    expect(within(sidebar()).getByRole('link', { name: 'Exercise guide' })).toHaveAttribute('aria-current', 'page')
-    expect(within(sidebar()).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current')
+    expect(within(pill()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
+    await user.click(within(pill()).getByRole('link', { name: 'Sessions' }))
+    expect(screen.getByText('Page at /sessions')).toBeInTheDocument()
+    expect(within(pill()).getByRole('link', { name: 'Sessions' })).toHaveAttribute('aria-current', 'page')
+    expect(within(pill()).getByRole('link', { name: 'Dashboard' })).not.toHaveAttribute('aria-current')
   })
 
   it('links the logo to the start page', () => {
-    show()
-    for (const logo of screen.getAllByRole('link', { name: 'ArcTrac home' })) expect(logo).toHaveAttribute('href', '/')
+    show({ route: '/sessions' })
+    expect(screen.getByRole('link', { name: 'ArcTrac home' })).toHaveAttribute('href', '/')
   })
 
   it('starts every new page at its top', async () => {
@@ -56,49 +83,168 @@ describe('navigation', () => {
     scrollTo.mockClear()
     const { user } = show()
     expect(scrollTo).toHaveBeenCalledTimes(1)
-    await user.click(within(sidebar()).getByRole('link', { name: 'Sessions' }))
+    await user.click(within(pill()).getByRole('link', { name: 'Sessions' }))
     expect(scrollTo).toHaveBeenCalledTimes(2)
     expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
   })
 })
 
-describe('the page frame', () => {
-  it('puts the page in the main region, with a link that skips to it', () => {
-    show()
-    expect(within(screen.getByRole('main')).getByText('Page content')).toBeInTheDocument()
-    expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
-    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
+describe('the menu of a group', () => {
+  it('opens with the links of the group, and closes when its button is pressed again', async () => {
+    const { user } = show()
+    await user.click(group('Learn'))
+
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'true')
+    const guide = within(pill()).getByRole('link', { name: 'Exercise guide' })
+    expect(guide).toHaveAttribute('href', '/guide')
+    expect(within(pill()).getByRole('link', { name: 'Recovery technology' })).toHaveAttribute('href', '/news')
+    // The button names the list it opened.
+    expect(guide.parentElement).toHaveAttribute('id', group('Learn').getAttribute('aria-controls'))
+
+    await user.click(group('Learn'))
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'Exercise guide' })).not.toBeInTheDocument()
   })
 
-  it('has a background drawing behind the page that takes no clicks and is not read out', () => {
-    const { container } = show()
-    const drawing = container.querySelector('div.fixed') as HTMLElement
-    expect(drawing).toHaveAttribute('aria-hidden', 'true')
-    expect(drawing).toHaveClass('pointer-events-none', '-z-10')
-    expect(screen.getByRole('main')).not.toContainElement(drawing)
+  it('closes on Escape and hands the focus back to its button', async () => {
+    const { user } = show()
+    await user.click(group('Learn'))
+    await user.tab()
+    expect(screen.getByRole('link', { name: 'Exercise guide' })).toHaveFocus()
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('link', { name: 'Exercise guide' })).not.toBeInTheDocument()
+    expect(group('Learn')).toHaveFocus()
   })
 
-  it('says in the footer that ArcTrac is not clinical advice', () => {
-    show()
-    expect(screen.getByRole('contentinfo')).toHaveTextContent(
-      'ArcTrac is a research prototype and not a substitute for clinical advice.',
-    )
+  it('stays open for any other key', async () => {
+    const { user } = show()
+    await user.click(group('Learn'))
+    await user.keyboard('a{ArrowDown}')
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('closes on a press anywhere outside it, and not on one inside it', async () => {
+    const { user } = show()
+    await user.click(group('Learn'))
+    fireEvent.pointerDown(screen.getByRole('link', { name: 'Exercise guide' }))
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(screen.getByText('Page at /'))
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'false')
+
+    // A press that lands on no element at all, such as the window's edge.
+    await user.click(group('Learn'))
+    fireEvent.pointerDown(document)
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('closes after one of its links is followed', async () => {
+    const { user } = show()
+    await user.click(group('Learn'))
+    await user.click(screen.getByRole('link', { name: 'Exercise guide' }))
+
+    expect(screen.getByText('Page at /guide')).toBeInTheDocument()
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'Exercise guide' })).not.toBeInTheDocument()
+  })
+
+  it('closes when the Menu button is used instead', async () => {
+    const { user } = show()
+    await user.click(group('Learn'))
+    await user.click(menuButton())
+    expect(group('Learn')).toHaveAttribute('aria-expanded', 'false')
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true')
   })
 })
 
-describe('the account box', () => {
-  it('shows the name, role and username of a patient', () => {
+describe('the Menu button of a narrow window', () => {
+  it('is closed at first, and is the only button named after a menu', () => {
     show()
-    expect(screen.getByText('Maria Lopez')).toBeInTheDocument()
-    expect(screen.getByText('Patient · maria')).toBeInTheDocument()
-    expect(screen.getByText('ML')).toBeInTheDocument()
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getAllByRole('button', { name: /menu/i })).toHaveLength(1)
+    expect(navigations()).toHaveLength(1)
   })
 
-  it('shows a therapist as one, and leaves a title out of the initials', () => {
-    show({ auth: fakeAuth({ account: therapistAccount }) })
+  it('opens a sheet with every group under its title, the account and Sign out, and closes again', async () => {
+    const { user } = show()
+    await user.click(menuButton())
+
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getAllByRole('button', { name: /menu/i })).toHaveLength(1)
+    expect(sheet().parentElement).toHaveAttribute('id', menuButton().getAttribute('aria-controls'))
+    expect(within(sheet()).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['Dashboard', '/'],
+      ['Sessions', '/sessions'],
+      ['Exercise guide', '/guide'],
+      ['Recovery technology', '/news'],
+      ['Profile', '/profile'],
+    ])
+    expect(within(sheet()).getByText('Learn')).toBeInTheDocument()
+    expect(within(sheet()).getByText('Account')).toBeInTheDocument()
+    expect(within(sheet()).getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Maria Lopez')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(2)
+
+    await user.click(menuButton())
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(navigations()).toHaveLength(1)
+    expect(screen.queryByText('Maria Lopez')).not.toBeInTheDocument()
+  })
+
+  it('closes when one of its links is followed', async () => {
+    const { user } = show()
+    await user.click(menuButton())
+    await user.click(within(sheet()).getByRole('link', { name: 'Recovery technology' }))
+
+    expect(screen.getByText('Page at /news')).toBeInTheDocument()
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(navigations()).toHaveLength(1)
+  })
+
+  it('closes on Escape and hands the focus back to the button', async () => {
+    const { user } = show()
+    await user.click(menuButton())
+    await user.tab()
+    await user.keyboard('{Escape}')
+    expect(navigations()).toHaveLength(1)
+    expect(menuButton()).toHaveFocus()
+  })
+
+  it('closes on a press outside it', async () => {
+    const { user } = show()
+    await user.click(menuButton())
+    fireEvent.pointerDown(screen.getByText('Maria Lopez'))
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByText('Page at /'))
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+describe('the account', () => {
+  it('has its link in the pill as a chip with the initials', () => {
+    show({ route: '/profile' })
+    const chip = within(pill()).getByRole('link', { name: 'Profile' })
+    expect(chip).toHaveAttribute('href', '/profile')
+    expect(chip).toHaveAttribute('aria-current', 'page')
+    expect(chip).toHaveAttribute('title', 'Maria Lopez')
+    expect(within(chip).getByText('ML')).toBeInTheDocument()
+  })
+
+  it('shows the name, role and username of a patient in the sheet', async () => {
+    const { user } = show()
+    await user.click(menuButton())
+    expect(screen.getByText('Maria Lopez')).toBeInTheDocument()
+    expect(screen.getByText('Patient · maria')).toBeInTheDocument()
+    expect(screen.getAllByText('ML')).toHaveLength(2)
+  })
+
+  it('shows a therapist as one, and leaves a title out of the initials', async () => {
+    const { user } = show({ auth: fakeAuth({ account: therapistAccount }) })
+    expect(screen.getByText('AC')).toBeInTheDocument()
+    await user.click(menuButton())
     expect(screen.getByText('Dr. Alex Chen')).toBeInTheDocument()
     expect(screen.getByText('Physical therapist · dr.chen')).toBeInTheDocument()
-    expect(screen.getByText('AC')).toBeInTheDocument()
   })
 
   it('uses at most two initials', () => {
@@ -111,51 +257,85 @@ describe('the account box', () => {
     expect(screen.getByText('0')).toBeInTheDocument()
   })
 
-  it('signs out, and says so while it happens', async () => {
+  it('signs out from the pill, and says so while it happens', async () => {
     const { user, auth } = show()
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(auth.signOut).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Signing out…' })).toBeDisabled()
   })
 
-  it('is not shown when nobody is signed in', () => {
-    show({ auth: fakeAuth() })
+  it('signs out from the sheet, and says so while it happens', async () => {
+    const { user, auth } = show()
+    await user.click(menuButton())
+    await user.click(screen.getAllByRole('button', { name: 'Sign out' })[1])
+    expect(auth.signOut).toHaveBeenCalledTimes(1)
+    const leaving = screen.getAllByRole('button', { name: 'Signing out…' })
+    expect(leaving).toHaveLength(2)
+    for (const button of leaving) expect(button).toBeDisabled()
+    expect(leaving[1]).toHaveTextContent('Signing out…')
+  })
+
+  it('is not shown when nobody is signed in', async () => {
+    const { user } = show({ auth: fakeAuth() })
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
+    await user.click(menuButton())
+    expect(within(sheet()).getByRole('link', { name: 'Profile' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Patient · /)).not.toBeInTheDocument()
   })
 })
 
-describe('the phone menu', () => {
-  it('is closed at first', () => {
+describe('the page frame', () => {
+  it('puts the page in the main region, with a link that skips to it', () => {
     show()
-    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(1)
+    expect(within(screen.getByRole('main')).getByText('Page at /')).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveAttribute('id', 'main')
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main')
   })
 
-  it('opens with the navigation and the account box, and closes again', async () => {
-    const { user } = show()
-    await user.click(screen.getByRole('button', { name: 'Menu' }))
-
-    const toggle = screen.getByRole('button', { name: 'Close' })
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    const [, menu] = screen.getAllByRole('navigation', { name: 'Main' })
-    expect(menu.closest('#mobile-menu')).toBeInTheDocument()
-    expect(toggle).toHaveAttribute('aria-controls', 'mobile-menu')
-    expect(within(menu).getByRole('link', { name: 'Sessions' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(2)
-
-    await user.click(toggle)
-    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(1)
+  it('keeps the page within a column, with the footer after it', () => {
+    show()
+    expect(screen.getByRole('main')).toHaveClass('sh-main')
+    expect(screen.getByRole('contentinfo')).not.toHaveClass('sh-foot-over')
   })
 
-  it('closes when one of its links is followed', async () => {
-    const { user } = show()
-    await user.click(screen.getByRole('button', { name: 'Menu' }))
-    const [, menu] = screen.getAllByRole('navigation', { name: 'Main' })
-    await user.click(within(menu).getByRole('link', { name: 'Sessions' }))
+  it('gives the whole window to a page that asks for it, and takes it back when the page is left', async () => {
+    function Wide() {
+      useFullWidth()
+      return <p>Wide page</p>
+    }
+    const { user } = show({
+      page: (
+        <Routes>
+          <Route path="/" element={<Wide />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      ),
+    })
+    expect(screen.getByRole('main')).toHaveClass('sh-main-full')
+    expect(screen.getByRole('main')).not.toHaveClass('sh-main')
+    // The footer lies over the end of such a page.
+    expect(screen.getByRole('contentinfo')).toHaveClass('sh-foot', 'sh-foot-over')
 
-    expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument()
-    expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(1)
-    expect(within(sidebar()).getByRole('link', { name: 'Sessions' })).toHaveAttribute('aria-current', 'page')
+    await user.click(within(pill()).getByRole('link', { name: 'Sessions' }))
+    expect(screen.getByText('Page at /sessions')).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveClass('sh-main')
+    expect(screen.getByRole('contentinfo')).not.toHaveClass('sh-foot-over')
+  })
+
+  it('does nothing for a page that asks outside a frame', () => {
+    function Wide() {
+      useFullWidth()
+      return <p>Wide page</p>
+    }
+    renderApp(<Wide />)
+    expect(screen.getByText('Wide page')).toBeInTheDocument()
+  })
+
+  it('says in the footer that ArcTrac is not clinical advice', () => {
+    show()
+    expect(screen.getByRole('contentinfo')).toHaveTextContent(
+      'ArcTrac is a research prototype and not a substitute for clinical advice.',
+    )
   })
 })

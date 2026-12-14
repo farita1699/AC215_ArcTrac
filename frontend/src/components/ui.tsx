@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { SessionStatus } from '../api/types'
+import { STATUS, type Tone } from './format'
 import Icon from './Icon'
 
 // ---- layout pieces ------------------------------------------------------------
@@ -41,7 +42,7 @@ export function Card({
   tone?: 'plain' | 'danger'
   className?: string
 }) {
-  // Not quite opaque: the page's background drawing shows through, faintly.
+  // Not quite opaque, so a little of the page's tint comes through.
   const surface = tone === 'danger' ? 'border-red-300 bg-red-50' : 'border-line bg-white/72 shadow-card'
   return (
     <section className={`rounded-2xl border p-5 sm:p-6 ${surface} ${className}`}>
@@ -67,8 +68,6 @@ export function Stat({ label, value, unit }: { label: string; value: string | nu
     </div>
   )
 }
-
-type Tone = 'neutral' | 'info' | 'ok' | 'warn' | 'danger'
 
 const toneStyle: Record<Tone, string> = {
   neutral: 'bg-neutral-100 text-neutral-700 ring-neutral-200',
@@ -134,16 +133,8 @@ export function Empty({ children, action, art }: { children: ReactNode; action?:
 
 // ---- status ---------------------------------------------------------------------
 
-const statusStyle: Record<SessionStatus, { tone: Tone; label: string }> = {
-  queued: { tone: 'neutral', label: 'Queued' },
-  processing: { tone: 'info', label: 'Processing' },
-  needs_retake: { tone: 'warn', label: 'Retake needed' },
-  complete: { tone: 'ok', label: 'Complete' },
-  failed: { tone: 'danger', label: 'Failed' },
-}
-
 export function StatusBadge({ status }: { status: SessionStatus }) {
-  const s = statusStyle[status]
+  const s = STATUS[status]
   return <Badge tone={s.tone}>{s.label}</Badge>
 }
 

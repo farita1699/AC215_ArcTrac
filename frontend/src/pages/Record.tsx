@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import { EXERCISES, type Exercise, type LiveSummary } from '../api/types'
 import CameraRecorder from '../components/CameraRecorder'
@@ -18,12 +18,19 @@ const SOURCES: { value: Source; label: string; icon: 'camera' | 'record' | 'uplo
   { value: 'file', label: 'Upload a video file', icon: 'upload' },
 ]
 
+/** One of `allowed`, or null: for a value that came in with the address. */
+const oneOf = <T extends string>(allowed: readonly T[], value: string | null): T | null => allowed.find((a) => a === value) ?? null
+
 export default function Record() {
   const plan = useQuery({ queryKey: ['plan'], queryFn: api.plan })
   const guide = useQuery({ queryKey: ['guide'], queryFn: api.exerciseGuide, staleTime: Infinity })
   const me = useQuery({ queryKey: ['me'], queryFn: api.me })
+  // A link here can say where the video comes from and which exercise it is
+  // (?source=live&exercise=flexion, from the dashboard). Anything else in the
+  // address is ignored, and so is an exercise that has no targets.
+  const [asked] = useSearchParams()
   const [picked, setPicked] = useState<Exercise | null>(null)
-  const [source, setSource] = useState<Source>('camera')
+  const [source, setSource] = useState<Source>(() => oneOf(SOURCES.map((s) => s.value), asked.get('source')) ?? 'camera')
   const [clip, setClip] = useState<File | null>(null)
   const [live, setLive] = useState<LiveSummary | null>(null) // what live coaching counted in `clip`
   const [coaching, setCoaching] = useState(false) // the live picture is up: it gets the whole width
@@ -31,7 +38,8 @@ export default function Record() {
   const nav = useNavigate()
 
   const planned = new Map((plan.data ?? []).map((p) => [p.exercise, p]))
-  const exercise = picked ?? plan.data?.[0]?.exercise ?? null
+  const wanted = oneOf(EXERCISES, asked.get('exercise'))
+  const exercise = picked ?? (wanted && planned.has(wanted) ? wanted : null) ?? plan.data?.[0]?.exercise ?? null
   const target = exercise ? planned.get(exercise) : undefined
   const how = guide.data?.exercises.find((e) => e.exercise === exercise)
   const cameraTip = how?.camera ?? 'Face the camera.'

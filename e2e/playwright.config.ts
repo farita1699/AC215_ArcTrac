@@ -31,7 +31,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /live\.spec\.ts/ },
-    // The same flows at phone width, where the sidebar becomes a menu.
+    // The same flows at phone width, where the navigation is behind a Menu button.
     { name: 'phone', use: { ...devices['Pixel 7'] }, testMatch: /smoke\.spec\.ts/ },
     // Live coaching needs a camera. Chromium's fake device stands in for one (a
     // test pattern, nobody in it) and its permission prompt is answered for us.

@@ -1,5 +1,5 @@
 import type { ProgressPoint } from '../api/types'
-import { LOCALE } from './format'
+import { fmtShortDay } from './format'
 import LineChart from './LineChart'
 
 /** Single-series line: recovery score per session for one exercise.
@@ -12,7 +12,7 @@ export default function ProgressChart({ points }: { points: ProgressPoint[] }) {
       : [
           {
             value: p.recovery_score,
-            label: new Date(p.recorded_at).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' }),
+            label: fmtShortDay(p.recorded_at),
             text: `Recovery score ${p.recovery_score.toFixed(0)}`,
             detail: `Top angle ${p.peak_angle_deg.toFixed(0)}°`,
           },

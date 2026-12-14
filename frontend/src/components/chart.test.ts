@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { across, linePath, nearest, pickLabels, smoothPath, spread } from './chart'
+import { across, angleRange, easePath, linePath, nearest, pickLabels, smoothPath, spread } from './chart'
 
 describe('linePath', () => {
   it('goes straight from point to point', () => {
@@ -129,5 +129,39 @@ describe('spread', () => {
 
   it('moves labels at the same height apart too', () => {
     expect(spread([50, 50], 10)).toEqual([45, 55])
+  })
+})
+
+describe('easePath', () => {
+  it('leaves and reaches every point level, turning half-way between them', () => {
+    expect(easePath([[0, 40], [100, 20], [300, 30]])).toBe('M0 40C50 40 50 20 100 20C200 20 200 30 300 30')
+  })
+
+  it('is one move for a single point', () => {
+    expect(easePath([[12, 34.567]])).toBe('M12 34.57')
+  })
+
+  it('is empty for no points', () => {
+    expect(easePath([])).toBe('')
+  })
+})
+
+describe('angleRange', () => {
+  it('runs from the step at or under the lowest value to the one at or over the highest', () => {
+    expect(angleRange([84, 112, 140])).toEqual({ low: 60, high: 150 })
+    expect(angleRange([60, 150])).toEqual({ low: 60, high: 150 })
+  })
+
+  it('is never empty', () => {
+    expect(angleRange([90])).toEqual({ low: 90, high: 120 })
+    expect(angleRange([95, 100])).toEqual({ low: 90, high: 120 })
+  })
+
+  it('does not go under zero', () => {
+    expect(angleRange([-12, 20])).toEqual({ low: 0, high: 30 })
+  })
+
+  it('takes another step', () => {
+    expect(angleRange([84, 112], 20)).toEqual({ low: 80, high: 120 })
   })
 })

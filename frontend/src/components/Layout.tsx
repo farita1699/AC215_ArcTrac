@@ -1,52 +1,19 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/context'
-import ArcMotif from './ArcMotif'
-import Icon, { type IconName } from './Icon'
-import Logo from './Logo'
-import VitruvianFigure from './VitruvianFigure'
+import type { IconName } from './Icon'
+import { LogoMark } from './Logo'
+import { PageFrameContext } from './pageFrame'
+import './shell.css'
 
 export interface NavGroup {
   title?: string
   items: { to: string; label: string; icon: IconName; end?: boolean }[]
 }
+type NavItem = NavGroup['items'][number]
 
-function NavList({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () => void }) {
-  return (
-    <nav aria-label="Main" className="space-y-6">
-      {groups.map((group, i) => (
-        <div key={group.title ?? i}>
-          {group.title && (
-            <div className="px-3 pb-1.5 font-ui text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-white/45">{group.title}</div>
-          )}
-          <ul className="space-y-0.5">
-            {group.items.map((item) => (
-              <li key={item.to}>
-                <NavLink
-                  to={item.to}
-                  end={item.end}
-                  onClick={onNavigate}
-                  className={({ isActive }) =>
-                    `group flex items-center gap-3 rounded-lg px-3 py-2 text-[0.95rem] no-underline transition-colors ${
-                      isActive ? 'bg-white/12 font-semibold text-white' : 'text-white/75 hover:bg-white/8 hover:text-white'
-                    }`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <Icon name={item.icon} className={isActive ? 'text-brand-light' : 'text-white/50 group-hover:text-white/80'} />
-                      {item.label}
-                    </>
-                  )}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </nav>
-  )
-}
+/** The title of the group whose link is the account chip at the right of the pill. */
+const ACCOUNT = 'Account'
 
 const initials = (name: string) =>
   name
@@ -56,107 +23,174 @@ const initials = (name: string) =>
     .map((part) => part[0].toUpperCase())
     .join('') || name.slice(0, 1).toUpperCase()
 
-function AccountBox() {
-  const { account, signOut } = useAuth()
-  const [leaving, setLeaving] = useState(false)
-  if (!account) return null
-  return (
-    <div className="border-t border-frame-line pt-4">
-      <div className="flex items-center gap-3 px-2">
-        <span
-          aria-hidden="true"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/12 font-ui text-[0.8rem] font-semibold text-white ring-1 ring-white/20"
-        >
-          {initials(account.display_name)}
-        </span>
-        <div className="min-w-0">
-          <div className="truncate text-[0.95rem] font-semibold text-white">{account.display_name}</div>
-          <div className="truncate font-ui text-[0.72rem] text-white/55">
-            {account.role === 'therapist' ? 'Physical therapist' : 'Patient'} · {account.username}
-          </div>
-        </div>
-      </div>
-      <button
-        type="button"
-        disabled={leaving}
-        onClick={() => {
-          setLeaving(true)
-          void signOut()
-        }}
-        className="mt-3 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left font-sans text-[0.95rem] text-white/75 transition-colors hover:bg-white/8 hover:text-white disabled:opacity-50"
-      >
-        <Icon name="signout" className="text-white/50" />
-        {leaving ? 'Signing out…' : 'Sign out'}
-      </button>
-    </div>
-  )
-}
+const Chevron = () => (
+  <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M5 8l5 5 5-5" />
+  </svg>
+)
 
-/** The signed-in frame: a sidebar on wide screens, a top bar with a menu on phones. */
+/** The signed-in frame: a navigation pill that floats over the top of the page,
+ *  and the footer. On a wide window the pill holds the links of the first group,
+ *  a small menu for each titled group, the account's link as a chip and Sign
+ *  out; below 1020px it holds one Menu button, and the sheet that opens lists
+ *  everything. A page can ask for the whole window (pageFrame.ts). */
 export default function Layout({ nav, home, children }: { nav: NavGroup[]; home: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+  const { account, signOut } = useAuth()
   const { pathname } = useLocation()
+  /** The menu that was opened, and the page it was opened on: a group's title,
+   *  or "sheet" for the Menu button's. It counts as open only on that page, so
+   *  every way of leaving the page (a link, Back) closes it. */
+  const [menu, setMenu] = useState<{ name: string; at: string } | null>(null)
+  const open = menu?.at === pathname ? menu.name : null
+  const close = () => setMenu(null)
+  const [leaving, setLeaving] = useState(false)
+  const [full, setFull] = useState(false)
+  /** The button that opened the menu, so that Escape can hand the focus back. */
+  const opener = useRef<HTMLButtonElement | null>(null)
+  const ids = useId()
+
   useEffect(() => {
     window.scrollTo(0, 0) // a new page starts at its top
   }, [pathname])
 
+  // An open menu closes on Escape and on a click anywhere outside it.
+  useEffect(() => {
+    if (open === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setMenu(null)
+      opener.current?.focus()
+    }
+    const onDown = (e: Event) => {
+      if (!(e.target instanceof Element) || !e.target.closest('[data-open-menu]')) setMenu(null)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onDown)
+    }
+  }, [open])
+
+  const toggle = (name: string, button: HTMLButtonElement) => {
+    opener.current = button
+    setMenu(open === name ? null : { name, at: pathname })
+  }
+  const leave = () => {
+    setLeaving(true)
+    void signOut()
+  }
+  const link = (item: NavItem) => (
+    <NavLink key={item.to} to={item.to} end={item.end} onClick={close}>
+      {item.label}
+    </NavLink>
+  )
+
+  const badge = account && (
+    <span className="sh-av" aria-hidden="true">
+      {initials(account.display_name)}
+    </span>
+  )
+
   return (
-    <div className="min-h-screen lg:flex">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow-raised">
+    <div className="flex min-h-screen flex-col">
+      <a href="#main" className="sh-skip">
         Skip to content
       </a>
 
-      {/* Wide screens: fixed sidebar */}
-      <aside className="hidden w-64 shrink-0 bg-frame lg:block">
-        <div className="sticky top-0 h-screen overflow-hidden">
-          <ArcMotif className="pointer-events-none absolute bottom-[7.5rem] -left-4 w-[18rem] opacity-45" />
-          <div className="relative flex h-full flex-col gap-7 overflow-y-auto px-4 py-6">
-            <Link to={home} className="px-2 no-underline" aria-label="ArcTrac home">
-              <Logo onDark />
-            </Link>
-            <div className="flex-1">
-              <NavList groups={nav} />
-            </div>
-            <AccountBox />
-          </div>
-        </div>
-      </aside>
-
-      {/* Phones: top bar and a menu that opens under it */}
-      <header className="sticky top-0 z-30 bg-frame lg:hidden">
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <Link to={home} className="no-underline" aria-label="ArcTrac home">
-            <Logo size={28} onDark />
+      <header className="sh-bar">
+        <div className="sh-pill">
+          <Link to={home} className="sh-logo" aria-label="ArcTrac home">
+            <LogoMark size={30} />
+            <span>
+              <b>Arc</b>Trac
+            </span>
           </Link>
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls="mobile-menu"
-            onClick={() => setOpen((v) => !v)}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/25 px-3 py-1.5 text-[0.8rem] font-semibold text-white hover:bg-white/10"
-          >
-            <Icon name={open ? 'close' : 'menu'} size={16} />
-            {open ? 'Close' : 'Menu'}
-          </button>
-        </div>
-        {open && (
-          <div id="mobile-menu" className="max-h-[calc(100vh-3.5rem)] space-y-5 overflow-y-auto border-t border-frame-line bg-frame px-3 py-4 shadow-raised">
-            <NavList groups={nav} onNavigate={() => setOpen(false)} />
-            <AccountBox />
+
+          {/* Wide windows */}
+          <nav className="sh-links" aria-label="Main">
+            {nav.map((group, g) => {
+              if (!group.title) return group.items.map(link)
+              if (group.title === ACCOUNT) {
+                return group.items.map((item) => (
+                  <NavLink key={item.to} to={item.to} end={item.end} className="sh-chip" aria-label={item.label} title={account?.display_name}>
+                    {badge}
+                    <span className="sh-chip-t" aria-hidden="true">
+                      {item.label}
+                    </span>
+                  </NavLink>
+                ))
+              }
+              const shown = open === group.title
+              return (
+                <div key={group.title} className="sh-group" data-open-menu={shown || undefined}>
+                  <button type="button" aria-expanded={shown} aria-controls={`${ids}g${g}`} onClick={(e) => toggle(group.title!, e.currentTarget)}>
+                    {group.title}
+                    <Chevron />
+                  </button>
+                  {shown && (
+                    <div id={`${ids}g${g}`} className="sh-pop">
+                      {group.items.map(link)}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+            {account && (
+              <button type="button" className="sh-out" disabled={leaving} onClick={leave} aria-label={leaving ? 'Signing out…' : 'Sign out'} title="Sign out">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4" />
+                  <path d="M14 8l4 4-4 4M18 12H9" />
+                </svg>
+              </button>
+            )}
+          </nav>
+
+          {/* Narrow windows: one button, and a sheet with everything in it */}
+          <div className="sh-menu" data-open-menu={open === 'sheet' || undefined}>
+            <button type="button" aria-expanded={open === 'sheet'} aria-controls={`${ids}sheet`} onClick={(e) => toggle('sheet', e.currentTarget)}>
+              Menu
+            </button>
+            {open === 'sheet' && (
+              <div id={`${ids}sheet`} className="sh-sheet">
+                <nav aria-label="Main">
+                  {nav.map((group, g) => (
+                    <div key={group.title ?? g}>
+                      {group.title && <div className="sh-sheet-h">{group.title}</div>}
+                      {group.items.map(link)}
+                    </div>
+                  ))}
+                </nav>
+                {account && (
+                  <>
+                    <div className="sh-acct">
+                      {badge}
+                      <div>
+                        <div className="sh-acct-n">{account.display_name}</div>
+                        <div className="sh-acct-s">
+                          {account.role === 'therapist' ? 'Physical therapist' : 'Patient'} · {account.username}
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" className="sh-signout" disabled={leaving} onClick={leave}>
+                      {leaving ? 'Signing out…' : 'Sign out'}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </header>
 
-      <div className="relative isolate flex min-w-0 flex-1 flex-col">
-        {/* The page's background drawing: it stays in place while the page scrolls over it, and moves its arms with the scrolling. */}
-        <VitruvianFigure moving className="pointer-events-none fixed left-1/2 top-1/2 -z-10 h-[min(96vh,62rem)] w-auto max-w-none -translate-x-1/2 -translate-y-1/2 opacity-25 lg:left-[calc(50%+8rem)]" />
-        <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <PageFrameContext.Provider value={setFull}>
+        <main id="main" className={full ? 'sh-main-full' : 'sh-main'}>
           {children}
         </main>
-        <footer className="px-4 pb-6 pt-2 text-center text-xs text-neutral-500">
-          ArcTrac is a research prototype and not a substitute for clinical advice.
-        </footer>
-      </div>
+      </PageFrameContext.Provider>
+      <footer className={full ? 'sh-foot sh-foot-over' : 'sh-foot'}>
+        <span>ArcTrac is a research prototype and not a substitute for clinical advice.</span>
+      </footer>
     </div>
   )
 }

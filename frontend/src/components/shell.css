@@ -1,0 +1,61 @@
+/* The signed-in frame around every page (Layout.tsx): a floating navigation pill
+   and the footer. The values are those of the "First light" design reference;
+   its menus were <details> elements, here they are buttons with aria-expanded.
+
+   Nothing in here sets overflow, transform, filter or contain on an ancestor of
+   the page: the dashboard's pinned scenes and scroll timelines need the document
+   to be what scrolls. */
+
+.sh-skip { position: fixed; left: 12px; top: -80px; z-index: 60; padding: 10px 16px; border-radius: 14px; background: #fff; color: #1b1240; font-weight: 700; line-height: normal; box-shadow: 0 14px 44px -16px rgba(27, 18, 64, 0.55); }
+.sh-skip:focus { top: 12px; }
+
+.sh-bar { position: fixed; top: 16px; left: 0; right: 0; z-index: 40; display: flex; justify-content: center; pointer-events: none; color: #1b1240; line-height: normal; }
+.sh-pill { pointer-events: auto; position: relative; box-sizing: border-box; width: min(1180px, calc(100vw - 32px)); min-height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 20px; border-radius: 30px; background: rgba(255, 255, 255, 0.92); box-shadow: 0 14px 44px -16px rgba(27, 18, 64, 0.55); }
+.sh-logo { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 23px; font-weight: 800; letter-spacing: -0.03em; color: inherit; text-decoration: none; }
+.sh-logo b { font-weight: 800; color: #5b3df5; }
+
+.sh-links { flex: 1; display: flex; align-items: center; gap: 2px; font-size: 15px; font-weight: 600; }
+.sh-links > a, .sh-group > button, .sh-menu > button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: inherit; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.sh-links > a:hover, .sh-group > button:hover { background: #f3efff; }
+.sh-links > a[aria-current='page'], .sh-links > a[aria-current='page']:hover { padding: 0 16px; background: #1b1240; color: #fff; }
+.sh-links > a:first-child { margin-left: auto; }
+.sh-group { position: relative; }
+.sh-group > button[aria-expanded='true'] { background: #f3efff; }
+.sh-group > button[aria-expanded='true'] svg { rotate: 180deg; }
+.sh-pop { position: absolute; top: calc(100% + 14px); left: 50%; translate: -50% 0; box-sizing: border-box; min-width: 250px; padding: 8px; border-radius: 24px; background: #fff; box-shadow: 0 30px 70px -24px rgba(27, 18, 64, 0.6); }
+.sh-pop a, .sh-sheet nav a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 16px; color: inherit; font-size: 16px; font-weight: 600; text-decoration: none; }
+.sh-pop a:hover, .sh-sheet nav a:hover { background: #f3efff; }
+.sh-pop a[aria-current='page'], .sh-pop a[aria-current='page']:hover { background: #1b1240; color: #fff; }
+.sh-links > a.sh-chip { margin-left: auto; gap: 10px; padding: 0 16px 0 6px; background: #f3efff; }
+.sh-links > a.sh-chip[aria-current='page'] { padding: 0 16px 0 6px; background: #1b1240; color: #fff; }
+.sh-av { width: 34px; height: 34px; border-radius: 17px; background: linear-gradient(135deg, #ff7a45, #ffb72e); color: #1b1240; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800; flex: none; }
+.sh-out { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: #1b1240; cursor: pointer; }
+.sh-out:hover { background: #f3efff; }
+.sh-out:disabled { opacity: 0.5; cursor: default; }
+
+.sh-menu { display: none; margin-left: auto; }
+.sh-menu > button { padding: 0 16px; background: #f3efff; font-size: 15px; font-weight: 700; }
+.sh-sheet { position: absolute; top: calc(100% + 10px); left: 0; right: 0; box-sizing: border-box; max-height: calc(100vh - 110px); overflow-y: auto; padding: 14px; border-radius: 28px; background: #fff; box-shadow: 0 30px 70px -24px rgba(27, 18, 64, 0.6); }
+.sh-sheet-h { margin: 14px 14px 4px; font-size: 14px; font-weight: 700; color: #54487a; }
+.sh-sheet nav a[aria-current='page'] { background: #1b1240; color: #fff; }
+.sh-acct { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 14px; border-top: 2px solid #f0ecfb; }
+.sh-acct-n { font-size: 16px; font-weight: 700; }
+.sh-acct-s { font-size: 14px; color: #54487a; }
+.sh-sheet .sh-signout { width: 100%; min-height: 48px; border: 0; border-radius: 24px; background: #f3efff; color: #1b1240; font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.sh-sheet .sh-signout:disabled { opacity: 0.5; cursor: default; }
+
+@media (max-width: 1159px) { .sh-chip-t { display: none; } .sh-links > a.sh-chip { padding: 0 6px; } }
+@media (max-width: 1019px) { .sh-links { display: none; } .sh-menu { display: block; } }
+
+/* An ordinary page: as wide as it was beside the old sidebar, and clear of the pill. */
+.sh-main { box-sizing: border-box; flex: 1; width: 100%; max-width: 80rem; margin: 0 auto; padding: 108px 16px 24px; }
+@media (min-width: 640px) { .sh-main { padding-left: 24px; padding-right: 24px; } }
+@media (min-width: 1024px) { .sh-main { padding-left: 32px; padding-right: 32px; padding-bottom: 32px; } }
+/* A page that asked for the whole window (the patient dashboard): no width limit and no padding, under the pill. */
+.sh-main-full { flex: 1; }
+
+.sh-foot { padding: 22px 16px 30px; text-align: center; font-size: 13.5px; line-height: normal; color: #54487a; }
+/* On a full-width page the footer lies over the end of the page, so nothing follows the pinned
+   closing scene and it stays put when the page reaches its end. */
+.sh-foot-over { position: relative; z-index: 2; margin-top: -52px; padding: 0 16px 14px; pointer-events: none; }
+.sh-foot-over span { display: inline-block; pointer-events: auto; padding: 7px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.9); color: #3f3466; }
