@@ -10,9 +10,9 @@ stages:
       nfiles: 3
     - path: data/literature
       hash: md5
-      md5: e955ff08c1c0bac81a82bd09cee4b9d7.dir
-      size: 17481521
-      nfiles: 40
+      md5: 5d77ff25cc33c4455239159e6eb8c420.dir
+      size: 18037000
+      nfiles: 60
     - path: scripts/data_version.py
       hash: md5
       md5: 78a88a4753841d7d071ffe31d24cecec
@@ -20,8 +20,8 @@ stages:
     outs:
     - path: data/version_manifest.json
       hash: md5
-      md5: ebf97c0d68bc01d703ca123e6f5ba844
-      size: 8448
+      md5: bf1aa2c184a131a2a921b820e38e0ad6
+      size: 12350
   uco-poses@lite:
     cmd: uv run --locked --project services/cv-pipeline --extra eval python 
       services/cv-pipeline/eval/uco_poses.py --model lite

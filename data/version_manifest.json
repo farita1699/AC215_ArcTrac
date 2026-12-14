@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "data_version": "a849e3ab81d92a1aeef8720ae25e9174ce17f00263701d6f5b2ada048da5877a",
+  "data_version": "dd517d4dbc46d9be3130f7410ca9386dca4469e86ae6fbd46e8ec0dfa4373a41",
   "files": [
     {
       "path": "data/literature/A Comparison of Rehabilitation Methods.pdf",
@@ -93,6 +93,11 @@
       "sha256": "ed452cec5725479a6dc05e77f28c95be73f45a1272edd6abda34676a68e71c0d"
     },
     {
+      "path": "data/literature/pmc/aquatic2022_vs_standard_rehab.md",
+      "size_bytes": 16541,
+      "sha256": "990ca8c99f01eb4aa7769987377856ec33aa7c95eb0e6c0686ff9dd55973c4ef"
+    },
+    {
       "path": "data/literature/pmc/audige2015_complications.md",
       "size_bytes": 30341,
       "sha256": "f953baf5d07851fd98e1cd4ab18778b006251b9c6b67be1b58658e0ab301463e"
@@ -116,6 +121,16 @@
       "path": "data/literature/pmc/burns2021_adherence.md",
       "size_bytes": 31656,
       "sha256": "8116ec1bd51cdd9e49534d0c82b6a0b047f72abf0d9c8de0842cfb4f5b2b4c7b"
+    },
+    {
+      "path": "data/literature/pmc/chen2024_rehab_timing_recovery.md",
+      "size_bytes": 33614,
+      "sha256": "5828a0c6042ca879b9ad81d70a47556557a7689f30f973caba82ff498a6ac4a6"
+    },
+    {
+      "path": "data/literature/pmc/edwards2021_early_exercise_emg.md",
+      "size_bytes": 31871,
+      "sha256": "f9a15deb6e901656ada0d068ee415829509f7fc366a142ad896a62d0e65ca6b5"
     },
     {
       "path": "data/literature/pmc/gao2023_sling_vs_brace.md",
@@ -143,6 +158,16 @@
       "sha256": "a73dde49cebd34436286a62b99bb2337608ebd15abb559b23ae5ffe2afadc167"
     },
     {
+      "path": "data/literature/pmc/hopewell2021_grasp_progressive_exercise.md",
+      "size_bytes": 52175,
+      "sha256": "eac3ca247bfc8a3d73e541e6f1f2db1c00252c3d7766d88690758e8dcfed7682"
+    },
+    {
+      "path": "data/literature/pmc/jung2018_dvse_rehab_recommendations.md",
+      "size_bytes": 58467,
+      "sha256": "f8e4824bcd4a14c4726cb3ffe90ef67994ee87e07e4bab0442ac904eb1b0895d"
+    },
+    {
       "path": "data/literature/pmc/khazzam2020_age_retear.md",
       "size_bytes": 18953,
       "sha256": "25cd628a82ca29d12b7efed677abdab2b2a6a4f78bea48c6558f5ec7a3b5f380"
@@ -158,9 +183,24 @@
       "sha256": "6ccbd3e62417e5019d38fc12d156b610677f44317ac27b476e05a4007dc378ed"
     },
     {
+      "path": "data/literature/pmc/littlewood2021_racer_early_mobilisation.md",
+      "size_bytes": 28888,
+      "sha256": "674c2700947a395ecee952e3361459ec3b4a73322e6d60ea9e1ab0fd32df52df"
+    },
+    {
       "path": "data/literature/pmc/longo2019_sleep_disturbance.md",
       "size_bytes": 21204,
       "sha256": "c0f7eeebcebd1017f056489ae0c4dd324ec94a7c71ca1b1dd0f0549871c89104"
+    },
+    {
+      "path": "data/literature/pmc/longo2020_supervised_vs_unsupervised.md",
+      "size_bytes": 18170,
+      "sha256": "73f9b5cf9d607cb9818920497e3d5b4c4f1b2e542dd09708d3b8e5387620de71"
+    },
+    {
+      "path": "data/literature/pmc/longo2021_conservative_vs_accelerated.md",
+      "size_bytes": 25442,
+      "sha256": "f6a6ce4193ceddacf972ef07d3fa85bd27f8cc05e73be2bac50f393ac55c15ed"
     },
     {
       "path": "data/literature/pmc/longo2021_retear_rates.md",
@@ -168,14 +208,74 @@
       "sha256": "710886ea0cd5b53783bbc8c5091c50582eb104085a5a0674c4f64b2f8b6acc17"
     },
     {
+      "path": "data/literature/pmc/mazuquin2021_early_vs_delayed.md",
+      "size_bytes": 28334,
+      "sha256": "d131a8ad908eb876877606cba973a33f02e21bc9dbd40ed315f1ce040a172493"
+    },
+    {
+      "path": "data/literature/pmc/nakamura2018_recovery_by_3_months.md",
+      "size_bytes": 20633,
+      "sha256": "285e0c5e4b21bfbae64b5e18db97de3887f7395201cd71a164159c49aaeb4b90"
+    },
+    {
+      "path": "data/literature/pmc/nikolaidou2017_rehab_review.md",
+      "size_bytes": 29723,
+      "sha256": "56f6836e44da5871353193d1153a95d18f1516a7737474277e1dc79b4b88239e"
+    },
+    {
+      "path": "data/literature/pmc/pain2021_early_pain_stiffness.md",
+      "size_bytes": 16987,
+      "sha256": "d3d8e5a66b9626962c572f366ad0da5eaa4a10b434699d60ded2e05f07ffaead"
+    },
+    {
+      "path": "data/literature/pmc/polce2023_time_to_clinical_outcomes.md",
+      "size_bytes": 27312,
+      "sha256": "e33619bd7f4fe6d555c8d2e668348112740939690892767e5bfcbc34fedfe032"
+    },
+    {
+      "path": "data/literature/pmc/rom2024_passive_abduction_3_months.md",
+      "size_bytes": 34631,
+      "sha256": "c5e463bd40e9636d45a7beba09282ed95c50b2a12a5e00d5cfb8826c8cd51ea8"
+    },
+    {
+      "path": "data/literature/pmc/rtp2022_return_to_play_criteria.md",
+      "size_bytes": 22304,
+      "sha256": "634d8ef537acb6f1e68b0b33e65e94ebf68b6156da4827ffa1bc7baa5f7c173f"
+    },
+    {
+      "path": "data/literature/pmc/shim2023_digital_rehab_rct.md",
+      "size_bytes": 30522,
+      "sha256": "5b35470bfac7ae880e660e1180480cdf404db57c3e7ef2166b8f3216ca954081"
+    },
+    {
       "path": "data/literature/pmc/smith2017_painful_exercise.md",
       "size_bytes": 37482,
       "sha256": "2cd66771106ad2e594ec8e352e9585d6775b481ae9e072ebbfb1e812eba78b02"
     },
     {
+      "path": "data/literature/pmc/stiffness2023_incidence.md",
+      "size_bytes": 16814,
+      "sha256": "857d926b86cba440fc4055634015513d092ec4760f7ff6a50770a56dcfda8391"
+    },
+    {
+      "path": "data/literature/pmc/stiffness2023_management.md",
+      "size_bytes": 17560,
+      "sha256": "c3895c29224f8b3fabb2784c8feb6a356c9a78198fd747845917c7427fc2bedd"
+    },
+    {
       "path": "data/literature/pmc/tirefort2019_sling_vs_no_sling.md",
       "size_bytes": 2621,
       "sha256": "44686d37df99ae3b97e99056416265dd399ef723d958ca8837b70ec9368e0716"
+    },
+    {
+      "path": "data/literature/pmc/wang2022_kinesiophobia.md",
+      "size_bytes": 20600,
+      "sha256": "f125165594a806798259d9c02b56ed36ea35a13cb462ef43c2807a1dd93b3a51"
+    },
+    {
+      "path": "data/literature/pmc/work2023_return_to_work_predictors.md",
+      "size_bytes": 23340,
+      "sha256": "c85c2f866ddcd9f0e071076abd5ea88d7a1528e66c6c04ebb5b242214007c864"
     },
     {
       "path": "data/literature/pmc/wylie2018_healing_rom_strength.md",
@@ -184,8 +284,8 @@
     },
     {
       "path": "data/literature/pmc_sources.csv",
-      "size_bytes": 1468,
-      "sha256": "a2fd7e122033d96126cfaa162e53f29e65c3c36ea86acb7493c1fe3c7f3ad276"
+      "size_bytes": 3019,
+      "sha256": "b72b88e488b8ba46e76b70c68ba43dd0b7b958d7d51a50d47107e3d2f389d056"
     },
     {
       "path": "data/literature/rehabilitation-protocol-for-rotator-cuff-tear-large-to-massive-tear.pdf",
