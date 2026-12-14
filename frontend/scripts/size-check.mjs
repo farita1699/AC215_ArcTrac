@@ -11,7 +11,8 @@
 //   live coaching    vision_bundle-*.js (MediaPipe) and Record-*.js, loaded
 //                    only on the Record page
 //   every other page its own small file, loaded when the page is opened
-//   the background   vitruvian-*.webp, the one picture the app loads, once
+//   the background   vitruvian-*.webp, the only pictures the app loads: the
+//                    drawing's body and its two arms
 //
 // The charts are drawn by the app (src/components/LineChart.tsx). A chart
 // library would be a file of about 100 kB here, which "another page" forbids.
@@ -30,7 +31,7 @@ const BUDGETS = [
   { what: 'the Record page', pattern: /^Record-.*\.js$/, kb: 20 },
   { what: 'another page or part', pattern: /\.js$/, kb: 6 },
   { what: 'the styles', pattern: /\.css$/, kb: 22 },
-  { what: 'the background drawing', pattern: /^vitruvian-.*\.webp$/, kb: 100 },
+  { what: 'the background drawing', pattern: /^vitruvian-.*\.webp$/, kb: 85 },
 ]
 /** All script together: what someone who opens every page has downloaded. */
 const ALL_SCRIPT_KB = 215

@@ -142,6 +142,16 @@ body {
   }
 }
 
+/* An arm of the background drawing (VitruvianFigure): turned about its
+   shoulder by --raise degrees above level, which the drawing sets as the page
+   scrolls. --turn is 1 or -1, the direction that raises this arm. The short
+   transition evens out the steps of a mouse wheel. */
+.vitruvian-arm {
+  transform: rotate(calc(var(--raise, 25) * var(--turn, 1) * 1deg));
+  transition: transform 180ms ease-out;
+  will-change: transform;
+}
+
 /* One visible focus style for keyboard users, on every control. */
 :focus-visible {
   outline: 2px solid var(--series-1);

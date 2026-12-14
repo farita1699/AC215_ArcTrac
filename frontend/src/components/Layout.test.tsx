@@ -72,7 +72,7 @@ describe('the page frame', () => {
 
   it('has a background drawing behind the page that takes no clicks and is not read out', () => {
     const { container } = show()
-    const drawing = container.querySelector('img.fixed') as HTMLImageElement
+    const drawing = container.querySelector('div.fixed') as HTMLElement
     expect(drawing).toHaveAttribute('aria-hidden', 'true')
     expect(drawing).toHaveClass('pointer-events-none', '-z-10')
     expect(screen.getByRole('main')).not.toContainElement(drawing)

@@ -80,7 +80,7 @@ settings: demo sign-ins and Gemini.
 | Unit | Scoring, video metadata, mail formatting, the clients for the CV and agent services, the recovery roadmap | [`backend/tests`](backend/tests) | 157 with the integration tests below |
 | Unit | Chunking of the sources, retrieval and ranking, the recommendation rules and its escalation check, chat rules, literature sync, the retrieval and feedback evaluators | [`services/agent/tests`](services/agent/tests) | 209 |
 | Unit | Joint angles, repetition counting, quality gate, movement checks, evaluation metrics and reports, the fixture and the agreement report that hold live coaching to the service | [`services/cv-pipeline/tests`](services/cv-pipeline/tests) | 292 |
-| Unit | React components, formatting helpers, the API client, the sign-in state and live coaching (pose geometry, repetition and form tracking, cues, voice, recording, and its agreement with the CV service on a shared fixture) (Vitest, Testing Library) | `*.test.ts(x)` next to the code in [`frontend/src`](frontend/src) | 1111 |
+| Unit | React components, formatting helpers, the API client, the sign-in state and live coaching (pose geometry, repetition and form tracking, cues, voice, recording, and its agreement with the CV service on a shared fixture) (Vitest, Testing Library) | `*.test.ts(x)` next to the code in [`frontend/src`](frontend/src) | 1125 |
 | Integration | Every backend route through FastAPI's test client on SQLite, with the CV and agent services replaced by stubs: accounts and sessions, the recording pipeline, chat, news, the therapist's access rules, the seed | [`backend/tests`](backend/tests) | see above |
 | Integration | The gateway: access code, cookie, proxying to the backend, static files and their caching | [`frontend/gateway/tests`](frontend/gateway/tests) | 23 |
 | Integration | The CV service's endpoints with the pose step replaced by synthetic landmarks | [`services/cv-pipeline/tests/test_service.py`](services/cv-pipeline/tests/test_service.py) | 10 of the 292 |
@@ -174,8 +174,10 @@ service stays on that version until the next `bash deploy/deploy.sh`.
 
 The drawing behind the pages is Leonardo da Vinci's *Vitruvian Man* (about 1490, Gallerie
 dell'Accademia, Venice), from the photograph by Luc Viatour on Wikimedia Commons, which is in the
-public domain ([`frontend/src/assets/vitruvian.webp`](frontend/src/assets/vitruvian.webp): the
-paper and the handwriting removed, the ink kept).
+public domain. Only the ink is kept: the paper and the handwriting are removed, the private area
+is blank, and the arms are cut out as their own pictures so they turn about the shoulders as the
+page scrolls ([`frontend/src/assets/`](frontend/src/assets),
+[`VitruvianFigure.tsx`](frontend/src/components/VitruvianFigure.tsx)).
 
 With accounts, every API call except the health checks and `/api/v1/auth/*` needs a
 signed-in session. From a script, sign in once and keep the cookie:

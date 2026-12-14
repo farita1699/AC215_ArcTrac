@@ -148,8 +148,8 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
       </header>
 
       <div className="relative isolate flex min-w-0 flex-1 flex-col">
-        {/* The page's background drawing: it stays in place while the page scrolls over it. */}
-        <VitruvianFigure className="pointer-events-none fixed left-1/2 top-1/2 -z-10 h-[min(96vh,62rem)] w-auto max-w-none -translate-x-1/2 -translate-y-1/2 opacity-25 lg:left-[calc(50%+8rem)]" />
+        {/* The page's background drawing: it stays in place while the page scrolls over it, and moves its arms with the scrolling. */}
+        <VitruvianFigure moving className="pointer-events-none fixed left-1/2 top-1/2 -z-10 h-[min(96vh,62rem)] w-auto max-w-none -translate-x-1/2 -translate-y-1/2 opacity-25 lg:left-[calc(50%+8rem)]" />
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
