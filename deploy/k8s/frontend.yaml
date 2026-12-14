@@ -1,0 +1,93 @@
+# The React app behind the gateway (frontend/gateway/app.py): asks for the access code
+# and forwards /api to the backend. The only service reachable from outside, through the
+# load balancer of ingress.yaml. Stateless (the access cookie is derived from the code),
+# so any replica answers any request.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: arctrac-frontend
+  namespace: arctrac
+  labels: {app: arctrac-frontend}
+spec:
+  replicas: 2
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: arctrac-frontend}
+  template:
+    metadata:
+      labels: {app: arctrac-frontend}
+    spec:
+      initContainers:
+        - name: fetch-secrets
+          image: __REGISTRY__/frontend:__TAG__
+          command: ["python", "/scripts/fetch_secrets.py", "__ACCESS_SECRET__=/run/arctrac/access-code"]
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: secrets, mountPath: /run/arctrac}
+      containers:
+        - name: frontend
+          image: __REGISTRY__/frontend:__TAG__
+          command: ["sh", "-c"]
+          # --proxy-headers: behind the HTTPS load balancer, so the access cookie is Secure.
+          args:
+            - >-
+              export ACCESS_CODE="$(cat /run/arctrac/access-code)" &&
+              exec uv run --no-sync uvicorn app:app --host 0.0.0.0 --port 80
+              --proxy-headers --forwarded-allow-ips '*'
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          ports:
+            - {name: http, containerPort: 80}
+          startupProbe:
+            httpGet: {path: /gateway/health, port: http}
+            periodSeconds: 3
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /gateway/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /gateway/health, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/arctrac, readOnly: true}
+      volumes:
+        - name: scripts
+          configMap: {name: arctrac-scripts}
+        - name: secrets
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+---
+# The load balancer's settings for this service: its health check, and a timeout long
+# enough for a chat answer or a slow upload (the default is 30 s).
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: arctrac-frontend
+  namespace: arctrac
+spec:
+  timeoutSec: 300
+  healthCheck:
+    type: HTTP
+    requestPath: /gateway/health
+    port: 80
+    checkIntervalSec: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: arctrac-frontend
+  namespace: arctrac
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'   # the load balancer sends to the pods directly
+    cloud.google.com/backend-config: '{"default": "arctrac-frontend"}'
+spec:
+  type: ClusterIP
+  selector: {app: arctrac-frontend}
+  ports:
+    - {name: http, port: 80, targetPort: http}

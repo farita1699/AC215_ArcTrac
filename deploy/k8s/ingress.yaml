@@ -1,0 +1,30 @@
+# The public entry point: a Google Cloud HTTP(S) load balancer on the reserved address
+# __IP_NAME__, with a certificate Google issues and renews for __DOMAIN__.
+#
+# HTTPS matters here: browsers give a page the camera only over HTTPS, and recording and
+# live coaching need the camera. Until the certificate is issued (15 to 60 minutes after
+# the first deploy; `kubectl -n arctrac get managedcertificate`) only http:// answers.
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata:
+  name: arctrac-cert
+  namespace: arctrac
+spec:
+  domains:
+    - __DOMAIN__
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: arctrac
+  namespace: arctrac
+  annotations:
+    kubernetes.io/ingress.class: gce
+    kubernetes.io/ingress.global-static-ip-name: __IP_NAME__
+    networking.gke.io/managed-certificates: arctrac-cert
+spec:
+  defaultBackend:
+    service:
+      name: arctrac-frontend
+      port:
+        number: 80

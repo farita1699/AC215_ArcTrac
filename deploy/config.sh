@@ -26,3 +26,18 @@ SQL_CONNECTION="$PROJECT:$REGION:$SQL_INSTANCE"
 # top (granted once by a project owner, docs/DEPLOYMENT.md).
 project_number() { "$GCLOUD" projects describe "$PROJECT" --format='value(projectNumber)'; }
 runtime_sa() { echo "$(project_number)-compute@developer.gserviceaccount.com"; }
+
+# Kubernetes (GKE) deployment: deploy/k8s/cluster.sh and deploy/k8s/deploy.sh
+# (docs/KUBERNETES.md). It uses the same images, Cloud SQL instance, bucket and secrets
+# as the Cloud Run deployment above.
+CLUSTER=${CLUSTER:-arctrac}
+ZONE=${ZONE:-us-central1-a}                # a zonal cluster: one control plane, no fee for the first one
+NODE_MACHINE=${NODE_MACHINE:-e2-standard-4}
+NODE_COUNT=${NODE_COUNT:-2}                # nodes at the start; the pool grows to NODE_MAX under load
+NODE_MAX=${NODE_MAX:-3}
+NAMESPACE=arctrac                          # fixed: the manifests in deploy/k8s name it
+IP_NAME=${IP_NAME:-arctrac-ip}             # the reserved public address of the load balancer
+# The host name the certificate is issued for. Empty = <address>.sslip.io, a public DNS
+# name that resolves to the address in it, so no domain has to be bought.
+DOMAIN=${DOMAIN:-}
+KUBECTL=${KUBECTL:-kubectl}

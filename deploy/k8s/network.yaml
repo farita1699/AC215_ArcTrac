@@ -1,0 +1,51 @@
+# Who may call whom inside the cluster (the cluster runs Dataplane V2, which enforces
+# these). Same shape as on Cloud Run: only the frontend is public, the backend answers
+# only the frontend, the CV and agent services answer only the backend. Health probes
+# come from the node itself and are always allowed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: backend-from-frontend
+  namespace: arctrac
+spec:
+  podSelector:
+    matchLabels: {app: arctrac-backend}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: arctrac-frontend}
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cv-from-backend
+  namespace: arctrac
+spec:
+  podSelector:
+    matchLabels: {app: arctrac-cv}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: arctrac-backend}
+      ports:
+        - {protocol: TCP, port: 8001}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agent-from-backend
+  namespace: arctrac
+spec:
+  podSelector:
+    matchLabels: {app: arctrac-agent}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: arctrac-backend}
+      ports:
+        - {protocol: TCP, port: 8002}

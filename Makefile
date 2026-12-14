@@ -1,7 +1,7 @@
 .PHONY: up down logs seed ingest sync-literature eval eval-feedback eval-cv eval-rehab24 eval-live live-parity finetune-yolo finetune-yolo-smoke test coverage e2e lint dev-backend dev-frontend dev-cv dev-agent clean
 
 DVC = uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc
-.PHONY: data-version data-check data-status data-add data-push data-pull
+.PHONY: data-version data-check data-status data-add data-push data-pull model-gate k8s-cluster k8s-deploy k8s-status
 
 data-version:  ## refresh the Git-managed corpus inventory and DVC dependency lock
 	$(DVC) repro version-corpus
@@ -91,6 +91,19 @@ finetune-yolo: ## fine-tune YOLO26n-pose on UCO in a Vertex AI GPU job (team spl
 
 finetune-yolo-smoke: ## check the Vertex AI image, GPU, W&B key and outputs on random images (no UCO data; a few minutes)
 	uv run --locked --project services/cv-pipeline --extra eval python services/cv-pipeline/eval/vertex_finetune.py --smoke
+
+model-gate:    ## fail unless the serving pose model and the fine-tuned candidate meet the thresholds in params.yaml (model_gate); CI and deploy/k8s/deploy.sh run the same check
+	uv run --no-project --with pyyaml python scripts/model_gate.py
+
+# ---- Kubernetes (GKE; docs/KUBERNETES.md) ---------------------------------------
+k8s-cluster:   ## once: create the GKE cluster and its public address (about 8 minutes)
+	bash deploy/k8s/cluster.sh
+
+k8s-deploy:    ## model gate, build the images, roll out to the cluster (SKIP_BUILD=1 TAG=<tag> to reuse images)
+	bash deploy/k8s/deploy.sh
+
+k8s-status:    ## deployments, pods and the load balancer
+	kubectl -n arctrac get deployments,pods,ingress,managedcertificate -o wide
 
 # ---- tests --------------------------------------------------------------------
 # The same commands .github/workflows/ci.yml runs on every commit.

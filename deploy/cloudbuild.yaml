@@ -7,6 +7,9 @@
 substitutions:
   _REGISTRY: us-central1-docker.pkg.dev/arctrac-team/arctrac
   _TAG: manual
+  # The pose model inside the CV image: lite | full | heavy. deploy/k8s/deploy.sh passes
+  # the model that passed the gate (params.yaml, model_gate.serving_model).
+  _POSE_MODEL: full
 options:
   machineType: E2_HIGHCPU_8
   logging: CLOUD_LOGGING_ONLY
@@ -18,7 +21,7 @@ steps:
     waitFor: ["-"]
   - id: cv
     name: gcr.io/cloud-builders/docker
-    args: [build, --tag, "${_REGISTRY}/cv:${_TAG}", services/cv-pipeline]
+    args: [build, --build-arg, "POSE_MODEL=${_POSE_MODEL}", --tag, "${_REGISTRY}/cv:${_TAG}", services/cv-pipeline]
     waitFor: ["-"]
   - id: agent
     name: gcr.io/cloud-builders/docker

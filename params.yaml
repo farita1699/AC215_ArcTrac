@@ -110,3 +110,39 @@ rehab24_split:              # REHAB24-6 arm abduction (exercise 1), 9 subjects
   test_subjects: 2          # held out for the final comparison only
   folds: 3                  # the other 7 subjects (3 / 2 / 2); 7 = leave-one-subject-out
   seed: 0
+
+# Model gate (scripts/model_gate.py, `make model-gate`, docs/ML_WORKFLOW.md): the
+# thresholds a pose model must meet before it is deployed. The numbers are read from
+# the committed metrics files, which the evaluation stages above write. CI runs the gate
+# on every commit and deploy/k8s/deploy.sh runs it before a rollout: a failed check
+# stops both. No DVC stage depends on this section, so editing it re-runs nothing.
+# In a path, {model} is the model being checked.
+model_gate:
+  # The MediaPipe Pose Landmarker the CV image is built with (POSE_MODEL in
+  # services/cv-pipeline/Dockerfile): lite | full | heavy.
+  serving_model: full
+  # Every check must hold for the serving model. Each bound leaves a margin below the
+  # value `full` scored when it was set (in brackets), so a real drop fails and
+  # run-to-run noise does not.
+  serving:
+    # UCO shoulder flexion, 27 subjects, against motion capture (docs/cv/eval_uco.md).
+    - {file: metrics/uco_pose_eval.json, path: "{model}.pck_0_2", min: 0.50}                 # keypoints within 0.2 of the torso (0.563)
+    - {file: metrics/uco_pose_eval.json, path: "{model}.arm_angle_error_deg", max: 8.0}      # median error of the arm angle (6.5)
+    - {file: metrics/uco_pose_eval.json, path: "{model}.as_is.gate_pass_rate", min: 0.85}    # usable videos the quality gate lets through (0.911)
+    - {file: metrics/uco_pose_eval.json, path: "{model}.as_is.rep_exact_rate", min: 0.80}    # videos with the exact repetition count (0.868)
+    - {file: metrics/uco_pose_eval.json, path: "{model}.as_is.side_correct_rate", min: 0.85} # videos with the right arm side (0.904)
+    # One frame must fit twice into the 67 ms between sampled frames (15 per second).
+    - {file: metrics/uco_pose_eval.json, path: "{model}.cpu_total_ms_per_frame", max: 33.0}  # CPU time per frame (10.09)
+    # REHAB24-6 arm abduction, 9 subjects (docs/cv/eval_rehab24.md).
+    - {file: metrics/rehab24_pose_eval.json, path: "{model}.frame_mae_deg", max: 18.0}       # per-frame angle error (14.9)
+    - {file: metrics/rehab24_pose_eval.json, path: "{model}.gate_pass_rate", min: 0.80}      # (0.885)
+  # The fine-tuned YOLO26n-pose (stage uco-finetune) must pass these before the ML
+  # workflow pushes its weights to the model store and proposes the new metrics.
+  # `ref` compares with another number of the same file: the model it started from.
+  candidate:
+    - {file: metrics/uco_finetune.json, path: val_check.finetuned.pck_0_2, min: 0.80}                 # validation fold (0.914)
+    - {file: metrics/uco_pose_eval.json, path: finetune.unseen.finetuned.pck_0_2, min: 0.80}          # the 6 held-out subjects (0.94)
+    - {file: metrics/uco_pose_eval.json, path: finetune.unseen.finetuned.pck_0_2,
+       min_ref: finetune.unseen.base.pck_0_2, margin: 0.05}                                           # better than its base model by 0.05 (0.568)
+    - {file: metrics/uco_pose_eval.json, path: finetune.unseen.finetuned.arm_angle_error_deg,
+       max_ref: finetune.unseen.base.arm_angle_error_deg}                                             # and no worse on the angle (4.9 against 7.0)

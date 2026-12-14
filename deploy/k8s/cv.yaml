@@ -1,0 +1,52 @@
+# Pose estimation and movement checks (MediaPipe). Stateless and the heaviest service
+# per request, so it is the one the scaling demonstration scales:
+#   kubectl -n arctrac scale deployment/arctrac-cv --replicas=3
+# Private: only the backend calls it (network.yaml). The pose model is inside the image;
+# which one is decided by the model gate (scripts/model_gate.py) when the image is built.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: arctrac-cv
+  namespace: arctrac
+  labels: {app: arctrac-cv}
+spec:
+  replicas: 1
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: arctrac-cv}
+  template:
+    metadata:
+      labels: {app: arctrac-cv}
+    spec:
+      containers:
+        - name: cv
+          image: __REGISTRY__/cv:__TAG__
+          ports:
+            - {name: http, containerPort: 8001}
+          startupProbe:   # loading MediaPipe takes a few seconds
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:  # an analysis keeps the CPU busy: be slow to restart
+            httpGet: {path: /health, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: arctrac-cv
+  namespace: arctrac
+spec:
+  selector: {app: arctrac-cv}
+  ports:
+    - {name: http, port: 8001, targetPort: http}

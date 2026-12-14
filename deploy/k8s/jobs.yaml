@@ -1,0 +1,141 @@
+# Run once per deploy by deploy/k8s/deploy.sh (it deletes the previous run first: a
+# finished Job cannot be changed). Both are idempotent.
+#   arctrac-seed             tables, the demo patient and plan
+#   arctrac-literature-sync  the RAG index, from the bucket's copy of data/literature;
+#                            only changed sources are embedded again
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: arctrac-seed
+  namespace: arctrac
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app: arctrac-seed}
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: fetch-secrets
+          image: __REGISTRY__/backend:__TAG__
+          command: ["python", "/scripts/fetch_secrets.py", "__DB_SECRET__=/run/arctrac/database-url"]
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: secrets, mountPath: /run/arctrac}
+        - name: cloud-sql-proxy   # a sidecar: it stops when the seed has finished
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
+          restartPolicy: Always
+          args: ["--unix-socket=/cloudsql", "--structured-logs", "--health-check",
+                 "--http-address=0.0.0.0", "--http-port=9801", "__SQL_CONNECTION__"]
+          startupProbe:
+            httpGet: {path: /startup, port: 9801}
+            periodSeconds: 2
+            failureThreshold: 30
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: cloudsql, mountPath: /cloudsql}
+      containers:
+        - name: seed
+          image: __REGISTRY__/backend:__TAG__
+          command: ["sh", "-c"]
+          args:
+            - >-
+              export ARCTRAC_DATABASE_URL="$(cat /run/arctrac/database-url)" &&
+              exec uv run --no-sync python -m app.seed
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/arctrac, readOnly: true}
+            - {name: cloudsql, mountPath: /cloudsql}
+      volumes:
+        - name: scripts
+          configMap: {name: arctrac-scripts}
+        - name: secrets
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: cloudsql
+          emptyDir: {}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: arctrac-literature-sync
+  namespace: arctrac
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: {app: arctrac-literature-sync}
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: fetch-secrets
+          image: __REGISTRY__/agent:__TAG__
+          command: ["python", "/scripts/fetch_secrets.py", "__DB_SECRET__=/run/arctrac/database-url"]
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: secrets, mountPath: /run/arctrac}
+        # The RAG sources, copied from the bucket deploy.sh has just synchronised.
+        - name: fetch-literature
+          image: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
+          command: ["gcloud", "storage", "rsync", "gs://__BUCKET__/literature", "/data/literature", "--recursive"]
+          volumeMounts:
+            - {name: literature, mountPath: /data/literature}
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
+          restartPolicy: Always
+          args: ["--unix-socket=/cloudsql", "--structured-logs", "--health-check",
+                 "--http-address=0.0.0.0", "--http-port=9801", "__SQL_CONNECTION__"]
+          startupProbe:
+            httpGet: {path: /startup, port: 9801}
+            periodSeconds: 2
+            failureThreshold: 30
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: cloudsql, mountPath: /cloudsql}
+      containers:
+        - name: sync
+          image: __REGISTRY__/agent:__TAG__
+          command: ["sh", "-c"]
+          args:
+            - >-
+              export ARCTRAC_DATABASE_URL="$(cat /run/arctrac/database-url)" &&
+              exec uv run --no-sync python -m app.sync /data/literature
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {memory: 1Gi}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/arctrac, readOnly: true}
+            - {name: cloudsql, mountPath: /cloudsql}
+            - {name: literature, mountPath: /data/literature, readOnly: true}
+      volumes:
+        - name: scripts
+          configMap: {name: arctrac-scripts}
+        - name: secrets
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: cloudsql
+          emptyDir: {}
+        - name: literature
+          emptyDir: {}

@@ -1,0 +1,185 @@
+name: ML pipeline
+
+# Retrains and re-evaluates the pose models when the data or the code they depend on
+# changes, and lets only a model that meets its thresholds through
+# (docs/ML_WORKFLOW.md).
+#
+#   plan      compares the pushed commits with scripts/ml_plan.py: did the training
+#             data, code or settings change (retrain), or only something the scoring
+#             reads (evaluate)? Needs no credentials.
+#   pipeline  runs the DVC stages of dvc.yaml with the data from the team's bucket:
+#             preprocessing (the subject splits), training (a Vertex AI GPU job, only
+#             when the plan says retrain), evaluation, then the model gate
+#             (scripts/model_gate.py, thresholds in params.yaml). When the gate passes,
+#             the new weights and landmark caches are pushed to the DVC remote and a
+#             pull request carries the new dvc.lock, metrics and reports. When it
+#             fails, the job fails and nothing is pushed or proposed.
+#
+# Merging that pull request is what deploys: CI runs the same gate on the new metrics,
+# and the deploy script runs it again before the rollout.
+#
+# The pipeline job needs the repository secret GCP_SA_KEY (a service account key that
+# may read and write the DVC bucket and start the Vertex AI job; docs/ML_WORKFLOW.md).
+# Without it the job is skipped with a notice, so forks and pull requests stay green.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "data/raw/*.dvc"
+      - "models/*.dvc"
+      - "params.yaml"
+      - "dvc.yaml"
+      - "services/cv-pipeline/app/**"
+      - "services/cv-pipeline/eval/**"
+      - "services/cv-pipeline/vertex/**"
+  workflow_dispatch:
+    inputs:
+      retrain:
+        description: "Retrain: auto = only when the training data, code or settings changed"
+        type: choice
+        options: [auto, always, never]
+        default: auto
+      evaluate:
+        description: "Run the evaluation even when nothing it reads has changed"
+        type: boolean
+        default: false
+
+# One run at a time: two runs would write the same DVC remote and the same branch.
+concurrency:
+  group: ml-pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UV_PYTHON: "3.12"
+  DVC: uvx --from "dvc[gs]==3.63.0" --with pathspec==0.12.1 dvc   # as in the Makefile
+
+jobs:
+  plan:
+    name: plan · what changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      retrain: ${{ steps.plan.outputs.retrain }}
+      evaluate: ${{ steps.plan.outputs.evaluate }}
+      credentials: ${{ steps.credentials.outputs.present }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the plan compares two commits
+
+      - uses: astral-sh/setup-uv@v10.4.1
+
+      - name: Compare the commits
+        id: plan
+        env:
+          BASE: ${{ github.event.before || 'HEAD~1' }}
+          RETRAIN: ${{ inputs.retrain || 'auto' }}
+          FORCE_EVALUATE: ${{ inputs.evaluate || 'false' }}
+        run: |
+          uv run --no-project --with pyyaml==6.0.3 python scripts/ml_plan.py \
+            --base "$BASE" --head "$GITHUB_SHA" --retrain "$RETRAIN"
+          if [ "$FORCE_EVALUATE" = true ]; then echo "evaluate=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Is the Google Cloud key there?
+        id: credentials
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$GCP_SA_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No GCP_SA_KEY secret: the pipeline job is skipped (docs/ML_WORKFLOW.md)."
+          fi
+
+  pipeline:
+    name: preprocess · train · evaluate · gate
+    needs: plan
+    if: needs.plan.outputs.evaluate == 'true' && needs.plan.outputs.credentials == 'true'
+    runs-on: ubuntu-latest
+    # GitHub's limit for one job. The Vertex AI job itself is limited by
+    # vertex.timeout_hours in params.yaml; the fine-tune of November 2026 took about an hour.
+    timeout-minutes: 360
+    permissions:
+      contents: write        # push the branch with the new dvc.lock, metrics and reports
+      pull-requests: write   # open the pull request
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/cv-pipeline/uv.lock
+
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      # The training launcher (eval/vertex_finetune.py) calls gcloud.
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: System libraries (MediaPipe and OpenCV load them)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libegl1 libgles2 libglib2.0-0 libxcb1
+
+      - name: Data and model files from the DVC remote
+        run: make data-pull
+
+      # Preprocessing: the fixed train/test splits by subject. DVC runs a stage only
+      # when its inputs changed, so with unchanged data this downloads the splits.
+      - name: Preprocess (subject splits)
+        run: $DVC repro --pull uco-flexion-split rehab24-abduction-split
+
+      # Training. The stage is frozen so that a plain `dvc repro` never pays for a GPU
+      # run; this target runs it on purpose and records the result in dvc.lock.
+      - name: Train (fine-tune on Vertex AI)
+        if: needs.plan.outputs.retrain == 'true'
+        run: make finetune-yolo
+
+      # Evaluation: every model through the CV service's own code, against motion
+      # capture. Landmarks already in the remote are downloaded, not extracted again.
+      - name: Evaluate (UCO flexion)
+        env:
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}   # optional: without it the numbers are not logged to W&B
+        run: make eval-cv
+
+      - name: Evaluate (REHAB24-6 abduction)
+        env:
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+        run: make eval-rehab24
+
+      # The gate. A model below a threshold fails the job here: the steps below, which
+      # publish the weights and propose the new metrics, do not run.
+      - name: Model gate (thresholds in params.yaml)
+        run: uv run --no-project --with pyyaml==6.0.3 python scripts/model_gate.py
+
+      - name: Push weights and landmark caches to the DVC remote
+        run: $DVC push
+
+      - name: Open a pull request with the new dvc.lock, metrics and reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETRAINED: ${{ needs.plan.outputs.retrain }}
+        run: |
+          git add dvc.lock metrics docs/cv data/splits
+          if git diff --cached --quiet; then
+            echo "::notice::The run reproduced the committed results: nothing to propose."
+            exit 0
+          fi
+          branch="ml/run-${GITHUB_RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "ML pipeline: results of run ${GITHUB_RUN_ID} (retrained: ${RETRAINED})"
+          git push origin "$branch"
+          {
+            echo "Results of the [ML pipeline run](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) on ${GITHUB_SHA::7}."
+            echo
+            echo "Retrained: **${RETRAINED}**. The model gate passed; its table is in the run summary."
+            echo "Merging records these results; the next deploy runs the gate on them again."
+          } > "$RUNNER_TEMP/body.md"
+          gh pr create --base "${GITHUB_REF_NAME}" --head "$branch" \
+            --title "ML pipeline: results of run ${GITHUB_RUN_ID}" --body-file "$RUNNER_TEMP/body.md"

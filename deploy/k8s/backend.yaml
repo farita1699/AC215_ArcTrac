@@ -1,0 +1,118 @@
+# The API (FastAPI). Private: only the frontend's gateway calls it (network.yaml).
+#
+# One replica: uploaded videos are on a ReadWriteOnce disk, which one node mounts at a
+# time, and each analysis runs as a background task of the pod that took the upload.
+# The stateless services (frontend, cv, agent) are the ones to scale (docs/KUBERNETES.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: arctrac-videos
+  namespace: arctrac
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard-rwo
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: arctrac-backend
+  namespace: arctrac
+  labels: {app: arctrac-backend}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # the old pod releases the video disk before the new one mounts it
+  selector:
+    matchLabels: {app: arctrac-backend}
+  template:
+    metadata:
+      labels: {app: arctrac-backend}
+    spec:
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        - name: fetch-secrets
+          image: __REGISTRY__/backend:__TAG__
+          command: ["python", "/scripts/fetch_secrets.py", "__DB_SECRET__=/run/arctrac/database-url"]
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: secrets, mountPath: /run/arctrac}
+        # Cloud SQL Auth Proxy as a sidecar (restartPolicy: Always): it starts before
+        # the API and stops after it. It opens the same Unix socket Cloud Run mounts, so
+        # the database URL in Secret Manager works in both places unchanged.
+        - name: cloud-sql-proxy
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
+          restartPolicy: Always
+          args:
+            - --unix-socket=/cloudsql
+            - --structured-logs
+            - --health-check
+            - --http-address=0.0.0.0
+            - --http-port=9801
+            - __SQL_CONNECTION__
+          startupProbe:
+            httpGet: {path: /startup, port: 9801}
+            periodSeconds: 2
+            failureThreshold: 30
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: cloudsql, mountPath: /cloudsql}
+      containers:
+        - name: backend
+          image: __REGISTRY__/backend:__TAG__
+          command: ["sh", "-c"]
+          args:
+            - >-
+              export ARCTRAC_DATABASE_URL="$(cat /run/arctrac/database-url)" &&
+              exec uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8000
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          ports:
+            - {name: http, containerPort: 8000}
+          startupProbe:
+            httpGet: {path: /api/v1/health, port: http}
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /api/v1/health, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/v1/health, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/arctrac, readOnly: true}
+            - {name: cloudsql, mountPath: /cloudsql}
+            - {name: videos, mountPath: /data/videos}
+      volumes:
+        - name: scripts
+          configMap: {name: arctrac-scripts}
+        - name: secrets
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: cloudsql
+          emptyDir: {}
+        - name: videos
+          persistentVolumeClaim: {claimName: arctrac-videos}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: arctrac-backend
+  namespace: arctrac
+spec:
+  selector: {app: arctrac-backend}
+  ports:
+    - {name: http, port: 8000, targetPort: http}

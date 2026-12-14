@@ -1,0 +1,98 @@
+# Retrieval and the recommendation (Gemini, embeddings and ranking on Vertex AI, called
+# as the nodes' service account: no key file). Stateless; the RAG index is in Cloud SQL.
+# Private: only the backend calls it (network.yaml).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: arctrac-agent
+  namespace: arctrac
+  labels: {app: arctrac-agent}
+spec:
+  replicas: 1
+  strategy:
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
+  selector:
+    matchLabels: {app: arctrac-agent}
+  template:
+    metadata:
+      labels: {app: arctrac-agent}
+    spec:
+      initContainers:
+        - name: fetch-secrets
+          image: __REGISTRY__/agent:__TAG__
+          command: ["python", "/scripts/fetch_secrets.py", "__DB_SECRET__=/run/arctrac/database-url"]
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: secrets, mountPath: /run/arctrac}
+        - name: cloud-sql-proxy   # see backend.yaml
+          image: gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.28.1
+          restartPolicy: Always
+          args:
+            - --unix-socket=/cloudsql
+            - --structured-logs
+            - --health-check
+            - --http-address=0.0.0.0
+            - --http-port=9801
+            - __SQL_CONNECTION__
+          startupProbe:
+            httpGet: {path: /startup, port: 9801}
+            periodSeconds: 2
+            failureThreshold: 30
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - {name: cloudsql, mountPath: /cloudsql}
+      containers:
+        - name: agent
+          image: __REGISTRY__/agent:__TAG__
+          command: ["sh", "-c"]
+          args:
+            - >-
+              export ARCTRAC_DATABASE_URL="$(cat /run/arctrac/database-url)" &&
+              exec uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8002
+          envFrom:
+            - configMapRef: {name: arctrac-config}
+          ports:
+            - {name: http, containerPort: 8002}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          volumeMounts:
+            - {name: secrets, mountPath: /run/arctrac, readOnly: true}
+            - {name: cloudsql, mountPath: /cloudsql}
+      volumes:
+        - name: scripts
+          configMap: {name: arctrac-scripts}
+        - name: secrets
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
+        - name: cloudsql
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: arctrac-agent
+  namespace: arctrac
+spec:
+  selector: {app: arctrac-agent}
+  ports:
+    - {name: http, port: 8002, targetPort: http}

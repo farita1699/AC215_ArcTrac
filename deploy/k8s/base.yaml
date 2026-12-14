@@ -1,0 +1,79 @@
+# Namespace, shared settings and the script that reads secrets (docs/KUBERNETES.md).
+# deploy/k8s/deploy.sh fills the __NAMES__ in from deploy/config.sh before applying.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: arctrac
+---
+# Settings every pod reads. Nothing secret is in here.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: arctrac-config
+  namespace: arctrac
+data:
+  GOOGLE_CLOUD_PROJECT: "__PROJECT__"
+  # Inside the cluster the services reach each other by name. Only the frontend is
+  # reachable from outside (ingress.yaml); the network policies keep the rest private,
+  # so no ID token is needed between them, unlike on Cloud Run.
+  ARCTRAC_CV_SERVICE_URL: "http://arctrac-cv:8001"
+  ARCTRAC_AGENT_SERVICE_URL: "http://arctrac-agent:8002"
+  ARCTRAC_SERVICE_AUTH: "false"
+  ARCTRAC_VIDEO_DIR: "/data/videos"
+  ARCTRAC_SEED_ON_START: "false"       # the seed is its own job (jobs.yaml)
+  # Agent: Gemini, embeddings and ranking on Vertex AI as the nodes' service account.
+  GOOGLE_CLOUD_LOCATION: "global"
+  ARCTRAC_GEMINI_MODEL: "__GEMINI_MODEL__"
+  ARCTRAC_RERANK: "1"
+  ARCTRAC_LITERATURE_SYNC: "0"         # the literature job fills the index (jobs.yaml)
+  # Gateway.
+  BACKEND_URL: "http://arctrac-backend:8000"
+  SERVICE_AUTH: "false"
+---
+# The secrets (database URL, access code) stay in Secret Manager, as on Cloud Run. An
+# init container runs this script with the pod's own image (every image has Python) and
+# writes each secret to a memory-backed volume; the main container exports it and
+# starts. Nothing is copied into a Kubernetes Secret or onto a laptop, and no extra IAM
+# grant is needed: the nodes run as the service account that already reads the secrets.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: arctrac-scripts
+  namespace: arctrac
+data:
+  fetch_secrets.py: |
+    """usage: fetch_secrets.py <secret name>=<file> ...   (project: GOOGLE_CLOUD_PROJECT)"""
+    import base64
+    import json
+    import os
+    import sys
+    import time
+    import urllib.request
+
+    TOKEN_URL = ("http://metadata.google.internal/computeMetadata/v1/instance/"
+                 "service-accounts/default/token")
+
+
+    def get(url, headers):
+        request = urllib.request.Request(url, headers=headers)
+        for attempt in range(6):  # the metadata server can lag a new pod by a moment
+            try:
+                with urllib.request.urlopen(request, timeout=20) as response:
+                    return json.load(response)
+            except OSError as err:
+                if attempt == 5:
+                    raise
+                print(f"retrying {url.split('?')[0]}: {err}", flush=True)
+                time.sleep(2 * (attempt + 1))
+
+
+    project = os.environ["GOOGLE_CLOUD_PROJECT"]
+    token = get(TOKEN_URL, {"Metadata-Flavor": "Google"})["access_token"]
+    for pair in sys.argv[1:]:
+        name, path = pair.split("=", 1)
+        url = (f"https://secretmanager.googleapis.com/v1/projects/{project}"
+               f"/secrets/{name}/versions/latest:access")
+        data = get(url, {"Authorization": f"Bearer {token}"})["payload"]["data"]
+        with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as out:
+            out.write(base64.b64decode(data).strip())
+        print(f"read secret {name}", flush=True)
