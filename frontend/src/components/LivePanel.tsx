@@ -61,13 +61,13 @@ export default function LivePanel({
   // One scale for the gauge and the bars: a little above the target and the limit.
   const top = Math.ceil((Math.max(targetDeg, limitDeg ?? 0) + 10) / 30) * 30
   const share = (deg: number) => `${Math.min(100, Math.max(0, (deg / top) * 100)).toFixed(1)}%`
-  const tone = angle === null ? '' : limitDeg !== null && angle >= limitDeg ? 'bg-red-500' : angle >= targetDeg ? 'bg-teal' : 'bg-brand'
+  const tone = angle === null ? '' : limitDeg !== null && angle >= limitDeg ? 'bg-live-limit' : angle >= targetDeg ? 'bg-live-target' : 'bg-live'
   const best = peaks.length ? Math.round(Math.max(...peaks)) : null
   const last = peaks.length ? Math.round(peaks[peaks.length - 1]) : null
   const points = FORM_ORDER.filter((check) => faults[check])
 
   return (
-    <aside aria-label="Live data" className="@container/panel rounded-lg bg-navy p-2.5 font-ui text-white">
+    <aside aria-label="Live data" className="@container/panel rounded-lg bg-frame p-2.5 font-ui text-white">
       <div className="flex items-baseline justify-between gap-2 px-1 pb-2">
         <h3 className="font-ui text-[0.8rem] font-semibold text-white">Live data</h3>
         <span className="text-[0.7rem] text-white/65">estimates, on this device</span>

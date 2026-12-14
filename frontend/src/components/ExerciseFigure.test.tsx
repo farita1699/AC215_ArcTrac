@@ -9,7 +9,7 @@ import ExerciseFigure, { ScaleKey } from './ExerciseFigure'
 const arm = (c: HTMLElement) => c.querySelector('path[stroke-width="3"]')?.getAttribute('d')
 const reachedArc = (c: HTMLElement) => c.querySelector('path[stroke-width="4.5"]')
 const targetRing = (c: HTMLElement) => c.querySelector('circle[r="4.2"]')
-const limitMark = (c: HTMLElement) => c.querySelector('path[stroke="#e34948"]')
+const limitMark = (c: HTMLElement) => c.querySelector('path[stroke="var(--critical)"]')
 const arrow = (c: HTMLElement) => c.querySelector('polygon')
 
 describe('the accessible label', () => {

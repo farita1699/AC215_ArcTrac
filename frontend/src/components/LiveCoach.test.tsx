@@ -464,7 +464,7 @@ describe('during the set', () => {
     rep(95)
     const first = tick()
     expect(first).toHaveAttribute('data-rep-tick', 'target') // green: it reached the target
-    expect(first).toHaveClass('animate-flash', 'ring-teal', 'pointer-events-none')
+    expect(first).toHaveClass('animate-flash', 'ring-live-target', 'pointer-events-none')
     expect(first).toHaveAttribute('aria-hidden', 'true')
     const one = within(counter()).getByText('1')
     expect(one).toHaveClass('animate-pop')
@@ -474,7 +474,7 @@ describe('during the set', () => {
     const second = tick()
     expect(second).not.toBe(first) // a new flash for the new repetition
     expect(second).toHaveAttribute('data-rep-tick', 'short')
-    expect(second).toHaveClass('ring-brand')
+    expect(second).toHaveClass('ring-live')
     expect(document.querySelectorAll('[data-rep-tick]')).toHaveLength(1)
   })
 
@@ -483,7 +483,7 @@ describe('during the set', () => {
     getReady()
     rep(130)
     expect(tick()).toHaveAttribute('data-rep-tick', 'over')
-    expect(tick()).toHaveClass('ring-red-500')
+    expect(tick()).toHaveClass('ring-live-limit')
   })
 
   it('flashes green past the target on a plan without a limit', async () => {

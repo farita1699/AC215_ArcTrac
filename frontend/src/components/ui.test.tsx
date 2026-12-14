@@ -55,10 +55,10 @@ describe('Card', () => {
   it('is white (and lets the page drawing through faintly) by default and red in the danger tone', () => {
     const { container: plain } = render(<Card>Plain</Card>)
     const { container: danger } = render(<Card tone="danger">Danger</Card>)
-    expect(plain.querySelector('section')).toHaveClass('bg-white/80')
+    expect(plain.querySelector('section')).toHaveClass('bg-white/72')
     expect(plain.querySelector('section')).not.toHaveClass('bg-red-50')
     expect(danger.querySelector('section')).toHaveClass('bg-red-50', 'border-red-300')
-    expect(danger.querySelector('section')).not.toHaveClass('bg-white/80')
+    expect(danger.querySelector('section')).not.toHaveClass('bg-white/72')
   })
 })
 

@@ -36,7 +36,7 @@ function Bubble({ m }: { m: ChatMessage }) {
   if (m.role === 'user') {
     return (
       <li className="flex justify-end">
-        <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md bg-navy px-4 py-2.5 leading-relaxed text-white shadow-sm">
+        <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md bg-frame px-4 py-2.5 leading-relaxed text-white shadow-sm">
           <span className="sr-only">You: </span>
           {m.content}
         </div>
@@ -177,7 +177,7 @@ export default function Chat() {
             {sending && (
               <>
                 <li className="flex justify-end">
-                  <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md bg-navy px-4 py-2.5 leading-relaxed text-white opacity-80">
+                  <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md bg-frame px-4 py-2.5 leading-relaxed text-white opacity-80">
                     {sending}
                   </div>
                 </li>

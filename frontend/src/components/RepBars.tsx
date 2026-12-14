@@ -1,8 +1,8 @@
 import { COLORS } from '../live/colors'
 
-// On a white card the app's own colours; on the navy data panel the lighter ones of the camera overlay.
+// On a white card the app's own colours; on the dark data panel the lighter ones of the camera overlay.
 const TONES = {
-  light: { reached: '#0c7d72', short: '#2671cf', over: '#dc2626', target: '#0c7d72', limit: '#dc2626', text: 'text-neutral-600' },
+  light: { reached: 'var(--color-teal)', short: 'var(--color-brand)', over: 'var(--critical)', target: 'var(--color-teal)', limit: 'var(--critical)', text: 'text-neutral-600' },
   dark: { reached: COLORS.target, short: COLORS.arm, over: COLORS.limit, target: COLORS.target, limit: COLORS.limit, text: 'text-white/85' },
 } as const
 
@@ -11,7 +11,7 @@ const LABELLED = 10
 
 /** The top of each repetition of a set as a bar, against a line for the target
  *  (and one for the limit when the plan has one): green reached the target,
- *  blue fell short, red went past the limit. Each bar rises when it appears, so
+ *  blue (gold on the dark panel) fell short, red went past the limit. Each bar rises when it appears, so
  *  during a set the newest one is the one that moves. A screen reader gets a
  *  list of the repetitions instead. Draws nothing for a set without repetitions. */
 export default function RepBars({

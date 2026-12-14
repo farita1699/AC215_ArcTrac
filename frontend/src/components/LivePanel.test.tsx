@@ -30,13 +30,13 @@ describe('the angle now', () => {
     expect(screen.getByText('Limit 120°')).toBeInTheDocument()
   })
 
-  it('turns from blue to green at the target and to red at the limit', () => {
+  it('turns from gold to green at the target and to red at the limit', () => {
     show({ angle: 89 })
-    expect(fill()).toHaveClass('bg-brand')
+    expect(fill()).toHaveClass('bg-live')
     show({ angle: 90 })
-    expect(screen.getAllByRole('meter')[1].firstElementChild).toHaveClass('bg-teal')
+    expect(screen.getAllByRole('meter')[1].firstElementChild).toHaveClass('bg-live-target')
     show({ angle: 120 })
-    expect(screen.getAllByRole('meter')[2].firstElementChild).toHaveClass('bg-red-500')
+    expect(screen.getAllByRole('meter')[2].firstElementChild).toHaveClass('bg-live-limit')
   })
 
   it('never fills past the end of the gauge', () => {
@@ -56,7 +56,7 @@ describe('the angle now', () => {
     show({ angle: 95 }, { limitDeg: null })
     expect(screen.queryByText(/^Limit/)).not.toBeInTheDocument()
     expect(meter()).toHaveAttribute('aria-valuemax', '120')
-    expect(fill()).toHaveClass('bg-teal')
+    expect(fill()).toHaveClass('bg-live-target')
   })
 })
 

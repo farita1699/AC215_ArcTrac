@@ -16,7 +16,7 @@ import RepBars from './RepBars'
 import { Button, ButtonLink, Notice } from './ui'
 
 /** The colour of the flash for a counted repetition. */
-const TICK_RING = { over: 'ring-red-500', target: 'ring-teal', short: 'ring-brand' } as const
+const TICK_RING = { over: 'ring-live-limit', target: 'ring-live-target', short: 'ring-live' } as const
 
 /** The CV service samples uploads at 15 frames a second (pose.py TARGET_FPS);
  *  tracking at the same rate keeps the smoothing, and so the numbers, alike. */

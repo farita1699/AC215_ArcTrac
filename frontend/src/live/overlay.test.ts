@@ -166,7 +166,7 @@ describe('a mirrored picture (front camera)', () => {
 describe('the colour of the measured arm', () => {
   const armColor = (state: Partial<LiveState>) => shoulderArcs(draw({}, state))[1].strokeStyle
 
-  it('is blue while all is well', () => {
+  it('is gold while all is well', () => {
     expect(armColor({})).toBe(COLORS.arm)
     expect(armColor({ targetReached: true, raised: false })).toBe(COLORS.arm) // back down after reaching it
   })

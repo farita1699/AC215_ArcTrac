@@ -1,9 +1,9 @@
-/** Decoration for the navy surfaces: the rings and degree marks of a goniometer,
+/** Decoration for the dark surfaces: the rings and degree marks of a goniometer,
  *  centred on a corner, with one swept arc and its three joints as in the logo.
  *  Purely ornamental, so it is hidden from screen readers. */
 export default function ArcMotif({ className = '' }: { className?: string }) {
   const line = '#ffffff'
-  const accent = '#8fc0ff'
+  const accent = 'var(--color-brand-light)'
   const cx = 0
   const cy = 400
   const point = (r: number, deg: number) => {

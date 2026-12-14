@@ -6,11 +6,12 @@ import { keyMove, pointerAngle, settle } from './dial'
 // arc the arm travels drawn around the joint, as a physical therapist's
 // goniometer would measure it. Same drawing language as the logo.
 
-const INK = '#232c3a'
-const BLUE = '#2a78d6'
-const TEAL = '#0c7d72'
-const GHOST = '#c3ccd8'
-const RED = '#e34948'
+// The colours of the theme (index.css), so the figure changes with it.
+const INK = 'var(--color-neutral-800)'
+const BLUE = 'var(--color-brand)'
+const TEAL = 'var(--color-teal)'
+const GHOST = 'var(--color-neutral-300)'
+const RED = 'var(--critical)'
 
 type Point = [number, number]
 
@@ -264,12 +265,12 @@ export default function ExerciseFigure({
         <g>
           <path d={arc(v.joint, SCALE, 0, v.max)} stroke={GHOST} strokeWidth="2" />
           {Array.from({ length: v.max / v.tickEvery + 1 }, (_, i) => i * v.tickEvery).map((deg) => (
-            <path key={deg} d={spoke(v.joint, SCALE, SCALE + (v.labels.includes(deg) ? 6 : 3.5), deg)} stroke="#97a2b3" strokeWidth="1.4" />
+            <path key={deg} d={spoke(v.joint, SCALE, SCALE + (v.labels.includes(deg) ? 6 : 3.5), deg)} stroke="var(--color-neutral-400)" strokeWidth="1.4" />
           ))}
           {v.labels.map((deg) => {
             const [x, y] = at(v.joint, SCALE + 15, deg)
             return (
-              <text key={deg} x={n(x)} y={n(y)} textAnchor="middle" dominantBaseline="central" fontSize="9" fill="#647082" style={{ fontFamily: 'var(--font-ui)' }}>
+              <text key={deg} x={n(x)} y={n(y)} textAnchor="middle" dominantBaseline="central" fontSize="9" fill="var(--color-neutral-600)" style={{ fontFamily: 'var(--font-ui)' }}>
                 {deg}°
               </text>
             )
@@ -331,7 +332,7 @@ export function ScaleKey({ reached, target, limit }: { reached?: number | null; 
     <ul className="space-y-1 font-ui text-[0.78rem] text-neutral-600">
       {reached != null && (
         <li className={row}>
-          <span className="h-1.5 w-5 rounded-full bg-[#2a78d6]" aria-hidden="true" />
+          <span className="h-1.5 w-5 rounded-full bg-brand" aria-hidden="true" />
           Reached <strong className="font-semibold text-ink">{Math.round(reached)}°</strong>
         </li>
       )}
@@ -346,7 +347,7 @@ export function ScaleKey({ reached, target, limit }: { reached?: number | null; 
       {limit != null && (
         <li className={row}>
           <span className="flex w-5 justify-center" aria-hidden="true">
-            <span className="h-3 w-[3px] rounded-full bg-[#e34948]" />
+            <span className="h-3 w-[3px] rounded-full bg-(--critical)" />
           </span>
           Do not go past <strong className="font-semibold text-ink">{limit}°</strong>
         </li>

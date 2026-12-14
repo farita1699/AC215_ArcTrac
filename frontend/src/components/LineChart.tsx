@@ -30,7 +30,7 @@ export interface ChartBand {
 }
 
 const MARK = {
-  muted: { color: '#7b8798', line: 'border-dashed' },
+  muted: { color: 'var(--color-neutral-400)', line: 'border-dashed' },
   critical: { color: 'var(--critical)', line: 'border-dotted' },
 } as const
 
@@ -227,7 +227,7 @@ export default function LineChart({
 
           {active !== null && (
             <div aria-hidden="true" data-readout className="pointer-events-none absolute inset-0">
-              <span className="absolute inset-y-0 border-l" style={{ left: `${x}%`, borderColor: '#b9c2cf' }} />
+              <span className="absolute inset-y-0 border-l" style={{ left: `${x}%`, borderColor: 'var(--color-neutral-400)' }} />
               <span
                 className="absolute size-3 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 ring-white"
                 style={{ left: `${x}%`, bottom: y, background: 'var(--series-1)' }}

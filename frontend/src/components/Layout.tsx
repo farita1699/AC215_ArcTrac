@@ -34,7 +34,7 @@ function NavList({ groups, onNavigate }: { groups: NavGroup[]; onNavigate?: () =
                 >
                   {({ isActive }) => (
                     <>
-                      <Icon name={item.icon} className={isActive ? 'text-[#8fc0ff]' : 'text-white/50 group-hover:text-white/80'} />
+                      <Icon name={item.icon} className={isActive ? 'text-brand-light' : 'text-white/50 group-hover:text-white/80'} />
                       {item.label}
                     </>
                   )}
@@ -61,7 +61,7 @@ function AccountBox() {
   const [leaving, setLeaving] = useState(false)
   if (!account) return null
   return (
-    <div className="border-t border-navy-line pt-4">
+    <div className="border-t border-frame-line pt-4">
       <div className="flex items-center gap-3 px-2">
         <span
           aria-hidden="true"
@@ -107,7 +107,7 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
       </a>
 
       {/* Wide screens: fixed sidebar */}
-      <aside className="hidden w-64 shrink-0 bg-navy lg:block">
+      <aside className="hidden w-64 shrink-0 bg-frame lg:block">
         <div className="sticky top-0 h-screen overflow-hidden">
           <ArcMotif className="pointer-events-none absolute bottom-[7.5rem] -left-4 w-[18rem] opacity-45" />
           <div className="relative flex h-full flex-col gap-7 overflow-y-auto px-4 py-6">
@@ -123,7 +123,7 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
       </aside>
 
       {/* Phones: top bar and a menu that opens under it */}
-      <header className="sticky top-0 z-30 bg-navy lg:hidden">
+      <header className="sticky top-0 z-30 bg-frame lg:hidden">
         <div className="flex items-center justify-between px-4 py-2.5">
           <Link to={home} className="no-underline" aria-label="ArcTrac home">
             <Logo size={28} onDark />
@@ -140,7 +140,7 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
           </button>
         </div>
         {open && (
-          <div id="mobile-menu" className="max-h-[calc(100vh-3.5rem)] space-y-5 overflow-y-auto border-t border-navy-line bg-navy px-3 py-4 shadow-raised">
+          <div id="mobile-menu" className="max-h-[calc(100vh-3.5rem)] space-y-5 overflow-y-auto border-t border-frame-line bg-frame px-3 py-4 shadow-raised">
             <NavList groups={nav} onNavigate={() => setOpen(false)} />
             <AccountBox />
           </div>
@@ -149,7 +149,7 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
 
       <div className="relative isolate flex min-w-0 flex-1 flex-col">
         {/* The page's background drawing: it stays in place while the page scrolls over it. */}
-        <VitruvianFigure className="pointer-events-none fixed -right-16 top-1/2 -z-10 h-[min(104vh,64rem)] w-auto -translate-y-1/2 text-sand-strong opacity-30 max-lg:-right-24 max-lg:opacity-20" />
+        <VitruvianFigure className="pointer-events-none fixed left-1/2 top-1/2 -z-10 h-[min(96vh,62rem)] w-auto max-w-none -translate-x-1/2 -translate-y-1/2 opacity-25 lg:left-[calc(50%+8rem)]" />
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>

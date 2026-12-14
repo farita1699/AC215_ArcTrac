@@ -1,11 +1,11 @@
-const BLUE = '#2a78d6'
+const BLUE = 'var(--color-brand)'
 
 /** The ArcTrac mark (the figure raising an arm along an arc, as in ArcTrac.png)
  *  drawn as SVG so it stays sharp at small sizes. `onDark` draws it for a dark
  *  background: white figure, lighter blue arc. */
 export function LogoMark({ size = 32, onDark = false }: { size?: number; onDark?: boolean }) {
-  const ink = onDark ? '#ffffff' : '#111827'
-  const accent = onDark ? '#8fc0ff' : BLUE
+  const ink = onDark ? '#ffffff' : 'var(--color-ink)'
+  const accent = onDark ? 'var(--color-brand-light)' : BLUE
   return (
     <svg viewBox="12 2 40 41" width={size} height={size} aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
       <g stroke={ink} strokeWidth="2.2">
@@ -30,7 +30,7 @@ export default function Logo({ size = 32, onDark = false }: { size?: number; onD
     <span className="inline-flex items-center gap-2">
       <LogoMark size={size} onDark={onDark} />
       <span className={`text-[1.2rem] font-bold tracking-tight ${onDark ? 'text-white' : 'text-ink'}`}>
-        <span className={onDark ? 'text-[#8fc0ff]' : 'text-brand'}>Arc</span>Trac
+        <span className={onDark ? 'text-brand-light' : 'text-brand'}>Arc</span>Trac
       </span>
     </span>
   )
