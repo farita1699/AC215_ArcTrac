@@ -1,0 +1,117 @@
+name: Deploy
+
+# Rolls the application out to the Kubernetes cluster when a change reaches main
+# (docs/KUBERNETES.md). It starts after the CI workflow has passed on that commit, so
+# code that fails a test, the end-to-end run or the model gate is never deployed.
+#
+#   check    is there a Google Cloud key, and does the cluster exist? Without either
+#            the deploy is skipped with a notice, so forks and a project whose cluster
+#            has been deleted to save money stay green.
+#   deploy   deploy/k8s/deploy.sh at the commit CI tested: the model gate again, the four
+#            images built by Cloud Build and tagged with the commit, the seed and
+#            literature jobs, then the rollout of the four Deployments.
+#
+# Needs the repository secret GCP_SA_KEY, the same one the ML pipeline uses
+# (docs/ML_WORKFLOW.md), with the roles the deploy script needs: Cloud Build, Artifact
+# Registry, Kubernetes Engine Developer and Storage on the project's bucket.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# One rollout at a time, and a newer commit waits for the one in progress.
+concurrency:
+  group: deploy-k8s
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  check:
+    name: check · key and cluster
+    # A run started by hand always goes on; one started by CI only when CI passed on a push.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.cluster.outputs.ready || 'false' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Is the Google Cloud key there?
+        id: credentials
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: |
+          if [ -n "$GCP_SA_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No GCP_SA_KEY secret: the deploy is skipped (docs/KUBERNETES.md)."
+          fi
+
+      - uses: google-github-actions/auth@v3
+        if: steps.credentials.outputs.present == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.credentials.outputs.present == 'true'
+
+      - name: Does the cluster exist?
+        id: cluster
+        if: steps.credentials.outputs.present == 'true'
+        run: |
+          source deploy/config.sh
+          if gcloud container clusters describe "$CLUSTER" --project "$PROJECT" --zone "$ZONE" \
+               --format 'value(status)' 2>/dev/null | grep -q RUNNING; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Cluster $CLUSTER is not running in $PROJECT ($ZONE): the deploy is skipped. Create it with deploy/k8s/cluster.sh."
+          fi
+
+  deploy:
+    name: deploy · gate, images, rollout
+    needs: check
+    if: needs.check.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: astral-sh/setup-uv@v10.4.1
+
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      # kubectl signs in to GKE through the plugin.
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: kubectl,gke-gcloud-auth-plugin
+
+      - name: Model gate, images, jobs and rollout
+        run: bash deploy/k8s/deploy.sh
+
+      - name: What is running
+        if: always()
+        run: |
+          {
+            echo "### Deployed ${SHA::7}"
+            echo
+            echo '```'
+            kubectl -n arctrac get deployments,pods -o wide || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

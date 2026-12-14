@@ -91,6 +91,20 @@ minutes to answer and the certificate 15 to 60 minutes more; until then only `ht
 answers, and a browser gives a page its camera only over HTTPS. Check with
 `kubectl -n arctrac get ingress,managedcertificate`.
 
+## Deploying from GitHub
+
+[`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) runs `deploy.sh` when a
+change is merged into `main`. It starts when the CI workflow has passed on that commit,
+so a commit that fails a test, the end-to-end run or the model gate is not rolled out.
+The images are tagged with the commit, and `kubectl rollout status` fails the job when a
+new pod does not become ready, which leaves the old pods serving.
+
+It needs the repository secret `GCP_SA_KEY` ([`ML_WORKFLOW.md`](ML_WORKFLOW.md#setting-up-the-workflow)),
+whose service account must also be allowed to deploy: Cloud Build Editor, Artifact
+Registry Writer, Kubernetes Engine Developer and Storage Object Admin on the bucket.
+Without the secret, or when the cluster does not exist, the workflow says so in a notice
+and ends green. It can also be started by hand from the Actions tab.
+
 ## Scaling
 
 The frontend, CV and agent services keep no state in the pod, so each can run any number
@@ -138,6 +152,8 @@ needed.
 
 ## Known limits
 
+- **The GitHub deploy has not completed a run yet.** It needs the secret and a running
+  cluster. The script it calls is the one run by hand.
 - **One backend pod.** Uploaded videos are on a disk that one node mounts at a time, and
   an analysis runs inside the pod that took the upload. A second backend replica needs
   the videos in shared storage first (Cloud Storage through its CSI driver, which needs

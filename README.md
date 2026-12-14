@@ -12,6 +12,56 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
 [![CI](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml/badge.svg)](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml)
 
+## Milestone 5 deliverables
+
+| Requirement | Where |
+|---|---|
+| Deployment to a Kubernetes cluster | [`docs/KUBERNETES.md`](docs/KUBERNETES.md): manifests in [`deploy/k8s/`](deploy/k8s), `make k8s-cluster` and `make k8s-deploy` |
+| Scaling up and down by hand, with the commands | [Scaling](docs/KUBERNETES.md#scaling) |
+| CI: unit tests of every container, integration and end-to-end tests on every pull request | [Continuous integration](#4-continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| CD: roll out to the cluster when a change is merged into `main` | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [Deploying from GitHub](docs/KUBERNETES.md#deploying-from-github) |
+| Line coverage of at least 70%, and what the tests do not reach | [Tests and coverage](#3-automated-tests-and-coverage): 83% to 99% per component |
+| ML workflow: preprocessing, training and evaluation in one pipeline, retraining when data or code change | [`docs/ML_WORKFLOW.md`](docs/ML_WORKFLOW.md), [`.github/workflows/ml.yml`](.github/workflows/ml.yml), [`dvc.yaml`](dvc.yaml) |
+| Only a model that meets its thresholds is deployed; the metrics and thresholds | [The model gate](docs/ML_WORKFLOW.md#the-model-gate), thresholds in [`params.yaml`](params.yaml) (`model_gate`) |
+
+Where the four parts the README must have are:
+
+| Part | Where |
+|---|---|
+| Prerequisites and setup | [Getting started](#getting-started-read-this-first) |
+| Deployment | Kubernetes: [`docs/KUBERNETES.md`](docs/KUBERNETES.md). Cloud Run: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
+| Usage and examples | [The application](#1-the-application), [Access the API](#4-access-the-api), [Everyday commands](#everyday-commands) |
+| Known issues and limitations | [Below](#known-issues-and-limitations) |
+
+### Known issues and limitations
+
+The full lists are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#7-known-limits-and-what-is-not-deployed-yet),
+[`docs/KUBERNETES.md`](docs/KUBERNETES.md#known-limits) and
+[`docs/ML_WORKFLOW.md`](docs/ML_WORKFLOW.md#known-limits). The ones a user or a grader
+meets first:
+
+- **The public app runs on Cloud Run.** The Kubernetes cluster costs money for every
+  hour it exists, so it is created for a run with `make k8s-cluster` and deleted after.
+  When this was written the cluster did not exist in `arctrac-team`, and the record of a
+  scaling run (command output and screenshots) was not yet in [`docs/m5/`](docs/m5).
+- **The deploy and ML pipeline jobs need a repository secret** (`GCP_SA_KEY`). Without
+  it, and without a running cluster, they are skipped with a notice. Neither has
+  completed a run on GitHub yet; the scripts they call are run by hand.
+- **One backend pod on Kubernetes.** Uploaded videos are on a disk one node mounts, so
+  the backend does not scale out; the frontend, CV and agent services do.
+- **Access control is for a class demo**: one shared access code, no e-mail
+  verification, and "forgot password" is a frontend prototype. Real patient videos must
+  not be uploaded.
+- **Computer vision**: external rotation is not measured, videos are analysed up to 180
+  seconds, and the service runs on CPU. Live coaching has been tested in desktop Chrome,
+  not on phones or in Safari.
+- **The fine-tuned pose model is not served.** The service keeps MediaPipe; the
+  fine-tune is scored and gated but stays in the model store.
+- **Uploads above 32 MiB are rejected on Cloud Run**, so a long phone video must be
+  trimmed first.
+- **On Windows a few CV evaluation tests fail** (paths, codecs). CI runs on Linux, where
+  they pass.
+
 ## Milestone 4 deliverables
 
 | Requirement | Where |
@@ -138,11 +188,12 @@ What the unit and integration tests do not reach, and why:
 ### 4. Continuous integration
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push to any branch and
-on every pull request. It needs no secret. Three jobs run in parallel:
+on every pull request. It needs no secret. Four jobs run in parallel:
 
 | Job | Steps |
 |---|---|
 | `python` (once per service: backend, agent, gateway, cv-pipeline) | Install from the lock file with `uv`, lint with `ruff`, run `pytest` with coverage, fail below the floor, put the coverage table in the run summary and upload `coverage.xml` |
+| `model-gate` | The pose model the CV image serves, and the fine-tuned candidate, against the thresholds in `params.yaml` ([`docs/ML_WORKFLOW.md`](docs/ML_WORKFLOW.md)) |
 | `frontend` | `npm ci`, lint with `oxlint`, type-check with `tsc`, unit tests with coverage, production build, and the size of that build against its budget (`npm run size`, [`frontend/scripts/size-check.mjs`](frontend/scripts/size-check.mjs)) |
 | `e2e` | Build the four images and start the stack with `docker compose up --build --wait` (no `.env` file), run the Playwright tests against it, upload the HTML report and the container logs |
 

@@ -216,3 +216,22 @@ def test_the_training_stage_reads_the_split_through_the_stage_that_writes_it():
     sources, _ = planner["closure"]([planner["TRAIN_STAGE"]], planner["stages"](DVC, PARAMS))
     assert "data/splits/uco_flexion.json" not in sources
     assert {"data/raw/uco-phyrehab", "services/cv-pipeline/eval/uco_split.py"} <= sources
+
+
+def test_a_commit_without_params_yaml_reads_as_no_settings(tmp_path):
+    """The push that first brings the pipeline to a branch: the commit before it has no
+    params.yaml, and the plan must still be made."""
+    import subprocess
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                       cwd=tmp_path, check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "README.md").write_text("before\n")
+    git("add", "."), git("commit", "-q", "-m", "before")
+    (tmp_path / "params.yaml").write_text("uco_finetune:\n  epochs: 3\n")
+    git("add", "."), git("commit", "-q", "-m", "after")
+
+    assert planner["settings_at"](tmp_path, "HEAD~1") == {}
+    assert planner["settings_at"](tmp_path, "HEAD") == {"uco_finetune": {"epochs": 3}}

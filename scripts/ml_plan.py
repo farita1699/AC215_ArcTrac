@@ -134,6 +134,14 @@ def git(root: Path, *args: str) -> str:
                           text=True, encoding="utf-8").stdout
 
 
+def settings_at(root: Path, commit: str) -> dict:
+    """params.yaml as it was at a commit; empty when the commit has no such file (the
+    first push that brings the pipeline to a branch)."""
+    shown = subprocess.run(["git", "show", f"{commit}:params.yaml"], cwd=root, check=False,
+                           capture_output=True, text=True, encoding="utf-8")
+    return (yaml.safe_load(shown.stdout) or {}) if shown.returncode == 0 else {}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base", required=True, help="the commit before the change")
@@ -148,8 +156,8 @@ def main(argv=None) -> int:
                                              cwd=args.root, capture_output=True, check=False).returncode:
         base = f"{args.head}~1"
     changed = git(args.root, "diff", "--name-only", base, args.head).split()
-    old_params = yaml.safe_load(git(args.root, "show", f"{base}:params.yaml"))
-    new_params = yaml.safe_load(git(args.root, "show", f"{args.head}:params.yaml"))
+    old_params = settings_at(args.root, base)
+    new_params = settings_at(args.root, args.head)
     dvc = yaml.safe_load(git(args.root, "show", f"{args.head}:dvc.yaml"))
 
     result = plan(changed, dvc, old_params, new_params, args.retrain)
