@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import Icon from '../components/Icon'
+import { LogoMark } from '../components/Logo'
 import { AssistantContext } from './context'
 import Conversation from './Conversation'
 
 /** The assistant, on every one of the patient's pages: a button in the bottom-right
- *  corner that opens the conversation in a panel over the page. The panel stays open
+ *  corner, with the ArcTrac figure on it (it waves when the pointer or the keyboard
+ *  is on the button), that opens the conversation in a panel over the page. The panel stays open
  *  while the patient moves between pages, and once opened it keeps its draft and its
  *  place in the conversation when it is put away. On a phone it fills the screen. */
 export default function AssistantDock({ children }: { children: ReactNode }) {
@@ -55,10 +56,10 @@ export default function AssistantDock({ children }: { children: ReactNode }) {
           onClick={value.open}
           aria-expanded={false}
           aria-controls={opened ? 'assistant-panel' : undefined}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 rounded-full bg-frame py-3 pl-3.5 pr-3.5 font-ui text-[0.85rem] font-semibold text-white shadow-raised ring-1 ring-white/10 transition-colors hover:bg-frame-soft sm:bottom-6 sm:right-6 sm:pr-5"
+          className="group fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-frame py-2 pl-3 pr-3 font-ui text-[0.85rem] font-semibold text-white shadow-raised ring-1 ring-white/10 transition-colors hover:bg-frame-soft sm:bottom-6 sm:right-6 sm:pr-5"
         >
-          <Icon name="chat" size={19} className="text-sand-line" />
-          {/* On a phone only the icon shows; the name is still read out. */}
+          <LogoMark size={32} onDark waves />
+          {/* On a phone only the figure shows; the name is still read out. */}
           <span className="sr-only sm:not-sr-only">Ask the assistant</span>
         </button>
       )}

@@ -81,6 +81,7 @@
   --animate-grow: grow 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   --animate-reveal: reveal 0.7s ease-out backwards;
   --animate-rise: rise 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-wave: wave 1.5s ease-in-out;
 
   /* a number that has just changed */
   @keyframes pop {
@@ -101,6 +102,12 @@
   @keyframes rise {
     0% { opacity: 0; transform: translateY(8px) scale(0.98); }
     100% { opacity: 1; transform: none; }
+  }
+  /* a hand that waves hello: three swings of the forearm about the elbow, then back where it was */
+  @keyframes wave {
+    0%, 100% { transform: rotate(0deg); }
+    14%, 42%, 70% { transform: rotate(-44deg); }
+    28%, 56%, 84% { transform: rotate(18deg); }
   }
   /* a line that is uncovered from the left (the margin keeps its dots whole) */
   @keyframes reveal {
