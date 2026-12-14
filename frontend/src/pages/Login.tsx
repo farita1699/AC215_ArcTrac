@@ -101,16 +101,26 @@ export default function Login() {
             autoFocus
           />
         </Field>
-        <Field label="Password">
-          <input
-            className={inputClass}
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </Field>
+        <div>
+          <Field label="Password">
+            <input
+              className={inputClass}
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </Field>
+          {/* Outside the Field, which is a <label>: a link inside a label is not valid
+              HTML. Under the password, where people look for it, and so before Sign in
+              when tabbing. */}
+          <p className="mt-2 text-right font-ui text-[0.82rem]">
+            <Link to="/forgot-password" className="font-medium text-brand-strong">
+              Forgot password?
+            </Link>
+          </p>
+        </div>
         <ErrorText error={error} />
         <Button type="submit" disabled={busy} className="w-full py-2.5">
           {busy ? 'Signing in…' : 'Sign in'}

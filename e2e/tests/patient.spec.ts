@@ -64,7 +64,10 @@ test('a health check-in is saved and listed', async ({ page }) => {
 
 test('the assistant answers a question and the conversation is kept', async ({ page }) => {
   await registerPatient(page, { surgeryWeeksAgo: 5 })
-  await openFromMenu(page, 'Ask the assistant')
+  // The assistant is a panel that opens over any page, from the button in the corner
+  // (the dashboard has a second button that opens the same panel).
+  const openAssistant = () => page.getByRole('button', { name: 'Ask the assistant' }).first().click()
+  await openAssistant()
 
   const question = 'How long is the sling usually worn after surgery?'
   await page.getByLabel('Your question').fill(question)
@@ -76,6 +79,7 @@ test('the assistant answers a question and the conversation is kept', async ({ p
   expect((await answers.first().innerText()).length).toBeGreaterThan(40)
 
   await page.reload()
+  await openAssistant()
   await expect(page.getByRole('listitem').filter({ hasText: question })).toBeVisible()
   await expect(answers.first()).toBeVisible()
 })

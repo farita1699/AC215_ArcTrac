@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { ChatMessage } from '../api/types'
+import Icon from '../components/Icon'
 import { LogoMark } from '../components/Logo'
-import { Button, ErrorText, Loading, PageHeader } from '../components/ui'
+import { Button, ErrorText, Loading } from '../components/ui'
 
 const MAX_CHARS = 2000
 const SUGGESTIONS = [
@@ -47,7 +48,7 @@ function Bubble({ m }: { m: ChatMessage }) {
     <li className="flex items-start justify-start gap-2.5">
       <Avatar />
       <div
-        className={`max-w-[85%] rounded-2xl rounded-tl-md border px-4 py-3 leading-relaxed shadow-sm ${
+        className={`max-w-[85%] rounded-2xl rounded-tl-sm border px-4 py-3 leading-relaxed ${
           m.escalate ? 'border-red-300 bg-red-50' : 'border-line bg-white'
         }`}
       >
@@ -56,7 +57,7 @@ function Bubble({ m }: { m: ChatMessage }) {
         <p className="whitespace-pre-line">{m.content}</p>
         {m.citations.length > 0 && (
           <div className="mt-3 border-t border-line pt-2.5 text-[0.85rem] text-neutral-600">
-            <div className="font-ui text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">Sources</div>
+            <div className="eyebrow">Sources</div>
             <ul className="mt-1 space-y-0.5 italic">
               {m.citations.map((c) => (
                 <li key={c.id}>
@@ -81,7 +82,9 @@ function Bubble({ m }: { m: ChatMessage }) {
   )
 }
 
-export default function Chat() {
+/** The conversation with the assistant: its header, the messages and the question box.
+ *  It fills the panel it is put in; `onClose` adds a button to put the panel away. */
+export default function Conversation({ onClose, inputRef }: { onClose?: () => void; inputRef?: Ref<HTMLTextAreaElement> }) {
   const qc = useQueryClient()
   const [text, setText] = useState('')
   const [sending, setSending] = useState<string | null>(null) // the question on its way
@@ -124,97 +127,108 @@ export default function Chat() {
   }
 
   return (
-    <div className="flex max-w-3xl flex-col gap-4">
-      <PageHeader
-        title="Ask the assistant"
-        subtitle="Answers are drawn from ArcTrac's rehabilitation sources and your own numbers, with the sources listed. The assistant cannot diagnose, and your targets stay with your physical therapist."
-      />
-
-      <div className="flex h-[calc(100vh-16rem)] min-h-[24rem] flex-col overflow-hidden rounded-2xl border border-line bg-neutral-50 shadow-card">
-        <div className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-2.5">
-          <div className="flex items-center gap-2.5">
-            <Avatar />
-            <div>
-              <div className="text-[1.02rem] font-semibold leading-tight text-ink">ArcTrac assistant</div>
-              <div className="font-ui text-[0.72rem] text-neutral-500">Answers from the rehabilitation sources, with citations</div>
-            </div>
+    <div className="flex h-full min-h-0 flex-col bg-neutral-50 text-[0.97rem]">
+      <div className="flex items-center justify-between gap-3 border-b border-line bg-white px-4 py-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Avatar />
+          <div className="min-w-0">
+            <h2 className="text-[1.1rem] font-semibold leading-tight text-ink">ArcTrac assistant</h2>
+            <div className="truncate font-ui text-[0.72rem] text-neutral-500">Answers with their sources</div>
           </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
           {messages.length > 0 && (
             <Button
               variant="quiet"
+              className="px-2.5 py-1.5"
               disabled={clear.isPending || send.isPending}
               onClick={() => window.confirm('Delete this whole conversation?') && clear.mutate()}
             >
               Clear conversation
             </Button>
           )}
-        </div>
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5" aria-live="polite">
-          {history.isLoading && <Loading />}
-          {history.isError && <ErrorText error={history.error} />}
-          {history.data && messages.length === 0 && !sending && (
-            <div className="mx-auto max-w-md py-6 text-center">
-              <p className="text-[1.3rem] font-semibold text-ink">What would you like to know?</p>
-              <p className="mt-1 text-neutral-600">Ask about your recovery, an exercise, or what your numbers mean. For example:</p>
-              <div className="mt-4 flex flex-col gap-2">
-                {SUGGESTIONS.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => ask(q)}
-                    className="rounded-xl border border-line bg-white px-4 py-2.5 text-left font-sans text-[0.98rem] text-neutral-800 shadow-sm transition-colors hover:border-brand hover:bg-brand-soft"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close the assistant"
+              className="rounded-lg p-2 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-ink"
+            >
+              <Icon name="close" size={18} />
+            </button>
           )}
-          <ul className="space-y-4">
-            {messages.map((m) => (
-              <Bubble key={m.id} m={m} />
-            ))}
-            {sending && (
-              <>
-                <li className="flex justify-end">
-                  <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md bg-frame px-4 py-2.5 leading-relaxed text-white opacity-80">
-                    {sending}
-                  </div>
-                </li>
-                <li className="flex items-start justify-start gap-2.5">
-                  <Avatar />
-                  <div className="rounded-2xl rounded-tl-md border border-line bg-white px-4 py-2.5 italic text-neutral-500 shadow-sm" role="status">
-                    Looking through the sources…
-                  </div>
-                </li>
-              </>
-            )}
-          </ul>
-          <div ref={end} />
         </div>
-
-        <form onSubmit={submit} className="border-t border-line bg-white p-3">
-          {send.isError && <div className="mb-2"><ErrorText error={send.error} /></div>}
-          <div className="flex items-end gap-2">
-            <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={onKey}
-              rows={2}
-              maxLength={MAX_CHARS}
-              placeholder="Type your question"
-              aria-label="Your question"
-              className="min-h-[2.75rem] flex-1 resize-none rounded-xl border border-neutral-300 px-3.5 py-2.5 font-sans text-base"
-            />
-            <Button type="submit" disabled={!text.trim() || send.isPending}>
-              {send.isPending ? 'Sending…' : 'Send'}
-            </Button>
-          </div>
-          <p className="mt-1.5 font-ui text-[0.72rem] text-neutral-500">
-            Enter sends, Shift+Enter starts a new line. In an emergency, call your local emergency number.
-          </p>
-        </form>
       </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-4" aria-live="polite">
+        {history.isLoading && <Loading />}
+        {history.isError && <ErrorText error={history.error} />}
+        {history.data && messages.length === 0 && !sending && (
+          <div className="px-1 py-4">
+            <p className="text-[1.3rem] leading-snug text-ink">What would you like to know?</p>
+            <p className="mt-1.5 text-[0.92rem] leading-relaxed text-neutral-600">
+              Ask about your recovery, an exercise, or what your numbers mean. The assistant cannot diagnose, and your targets stay with
+              your physical therapist. For example:
+            </p>
+            <div className="mt-4 flex flex-col gap-2">
+              {SUGGESTIONS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => ask(q)}
+                  className="rounded-xl border border-line bg-white px-3.5 py-2.5 text-left font-sans text-[0.93rem] text-neutral-800 transition-colors hover:border-frame/30 hover:bg-neutral-50"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        <ul className="space-y-4">
+          {messages.map((m) => (
+            <Bubble key={m.id} m={m} />
+          ))}
+          {sending && (
+            <>
+              <li className="flex justify-end">
+                <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md bg-frame px-4 py-2.5 leading-relaxed text-white opacity-80">
+                  {sending}
+                </div>
+              </li>
+              <li className="flex items-start justify-start gap-2.5">
+                <Avatar />
+                <div className="rounded-2xl rounded-tl-md border border-line bg-white px-4 py-2.5 italic text-neutral-500 shadow-sm" role="status">
+                  Looking through the sources…
+                </div>
+              </li>
+            </>
+          )}
+        </ul>
+        <div ref={end} />
+      </div>
+
+      <form onSubmit={submit} className="border-t border-line bg-white p-3">
+        {send.isError && <div className="mb-2"><ErrorText error={send.error} /></div>}
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={inputRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={onKey}
+            rows={2}
+            maxLength={MAX_CHARS}
+            placeholder="Type your question"
+            aria-label="Your question"
+            className="min-h-[2.75rem] flex-1 resize-none rounded-xl border border-neutral-300 px-3.5 py-2.5 font-sans text-[0.97rem]"
+          />
+          <Button type="submit" disabled={!text.trim() || send.isPending}>
+            {send.isPending ? 'Sending…' : 'Send'}
+          </Button>
+        </div>
+        <p className="mt-1.5 font-ui text-[0.7rem] text-neutral-500">
+          Enter sends, Shift+Enter starts a new line. In an emergency, call your local emergency number.
+        </p>
+      </form>
     </div>
   )
 }

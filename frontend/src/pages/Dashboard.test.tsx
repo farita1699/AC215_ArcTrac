@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
+import { AssistantContext } from '../assistant/context'
 import type { Adherence, ExercisePlan, Patient, ProgressPoint, Roadmap, SessionSummary } from '../api/types'
 import { fmtDate } from '../components/format'
 import { makeAdherence, makePatient, makePlan, makeRoadmap, makeSummary } from '../test/fixtures'
@@ -22,7 +23,7 @@ interface Served {
 }
 
 /** Renders the dashboard with the server answering from `over` (a typical patient by default). */
-function show(over: Partial<Served> = {}) {
+function show(over: Partial<Served> = {}, assistant: { open: () => void } | null = null) {
   const served: Served = {
     me: makePatient(),
     plan: [makePlan({ exercise: 'flexion' }), makePlan({ id: 2, exercise: 'abduction', target_rom_deg: 120, max_rom_deg: null })],
@@ -40,7 +41,8 @@ function show(over: Partial<Served> = {}) {
   const progress = vi
     .spyOn(api, 'progress')
     .mockImplementation(async (exercise) => ({ points: served.points.filter((p) => p.exercise === exercise) }))
-  return { ...renderApp(<Dashboard />), progress }
+  const page = assistant ? <AssistantContext.Provider value={assistant}><Dashboard /></AssistantContext.Provider> : <Dashboard />
+  return { ...renderApp(page), progress }
 }
 
 const card = (title: string) => screen.getByRole('heading', { name: title }).closest('section') as HTMLElement
@@ -82,10 +84,17 @@ describe('the greeting', () => {
     expect(screen.queryByRole('link', { name: 'Add your surgery date' })).not.toBeInTheDocument()
   })
 
-  it('leads to recording and to the assistant', () => {
-    show()
+  it('leads to recording and opens the assistant', async () => {
+    const open = vi.fn()
+    const { user } = show({}, { open })
     expect(screen.getByRole('link', { name: 'Record an exercise' })).toHaveAttribute('href', '/record')
-    expect(screen.getByRole('link', { name: 'Ask the assistant' })).toHaveAttribute('href', '/chat')
+    await user.click(screen.getByRole('button', { name: 'Ask the assistant' }))
+    expect(open).toHaveBeenCalledOnce()
+  })
+
+  it('offers no assistant button where there is no assistant', () => {
+    show()
+    expect(screen.queryByRole('button', { name: 'Ask the assistant' })).not.toBeInTheDocument()
   })
 })
 
@@ -151,7 +160,7 @@ describe('the movement card', () => {
     expect(stat('Peak angle')).toHaveTextContent('128°')
     expect(stat('Target angle')).toHaveTextContent('150°')
     expect(
-      screen.getByRole('img', { name: 'The arm raised forward, side view: reached 128°, target 150°, limit 160°' }),
+      screen.getByRole('img', { name: 'The arm raised forward, a turning figure of points: reached 128°, target 150°, limit 160°' }),
     ).toBeInTheDocument()
     const movement = card('Your movement')
     expect(within(movement).getByText('Do not go past')).toHaveTextContent('Do not go past 160°')
@@ -172,7 +181,7 @@ describe('the movement card', () => {
     expect(stat('Peak angle')).toHaveTextContent('–°')
     expect(stat('Target angle')).toHaveTextContent('120°')
     expect(screen.getByText('No analysed sessions yet. Record one to see progress.')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'The arm raised out to the side, front view, target 120°' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'The arm raised out to the side, a turning figure of points, target 120°' })).toBeInTheDocument()
   })
 })
 

@@ -2,14 +2,16 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
+import { useAssistant } from '../assistant/context'
 import { EXERCISES, type Exercise } from '../api/types'
 import AdherenceCard from '../components/AdherenceCard'
-import ExerciseFigure, { ScaleKey } from '../components/ExerciseFigure'
+import { ScaleKey } from '../components/ExerciseFigure'
 import Icon from '../components/Icon'
+import MotionCloud from '../components/motion/MotionCloud'
 import ProgressChart from '../components/ProgressChart'
 import RoadmapSteps from '../components/RoadmapSteps'
 import { exerciseLabel, fmtDate } from '../components/format'
-import { Badge, ButtonLink, Card, Empty, Notice, Segmented, Stat, StatusBadge } from '../components/ui'
+import { Badge, Button, ButtonLink, Card, Empty, Notice, Segmented, Stat, StatusBadge } from '../components/ui'
 
 export default function Dashboard() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me })
@@ -17,6 +19,7 @@ export default function Dashboard() {
   const adherence = useQuery({ queryKey: ['adherence'], queryFn: api.adherence })
   const roadmap = useQuery({ queryKey: ['roadmap'], queryFn: api.roadmap })
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions })
+  const assistant = useAssistant()
 
   // The movement card follows the first exercise that has targets, until the patient picks one.
   const [picked, setPicked] = useState<Exercise | null>(null)
@@ -65,10 +68,12 @@ export default function Dashboard() {
                 <Icon name="record" size={17} />
                 Record an exercise
               </ButtonLink>
-              <ButtonLink to="/chat" variant="secondary">
-                <Icon name="chat" size={17} />
-                Ask the assistant
-              </ButtonLink>
+              {assistant && (
+                <Button variant="secondary" onClick={assistant.open}>
+                  <Icon name="chat" size={17} />
+                  Ask the assistant
+                </Button>
+              )}
             </div>
           </div>
           {roadmap.data && roadmap.data.current_stage && (
@@ -101,7 +106,7 @@ export default function Dashboard() {
       )}
 
       {/* Wide screens: the movement card with practice days beside it, so both are in view at once. */}
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)] xl:items-start">
         <Card
           title="Your movement"
           className="@container"
@@ -114,18 +119,17 @@ export default function Dashboard() {
             />
           }
         >
-          <div className="grid gap-8 @xl:grid-cols-[14rem_minmax(0,1fr)]">
-            <div className="flex flex-row items-center gap-5 @xl:flex-col @xl:items-start @xl:gap-3">
-              <div className="w-40 shrink-0 rounded-2xl bg-neutral-50 p-2 ring-1 ring-line @xl:w-full">
-                <ExerciseFigure
-                  scale
-                  exercise={exercise}
-                  angle={latest?.peak_angle_deg}
-                  target={target?.target_rom_deg}
-                  limit={target?.max_rom_deg}
-                  className="h-auto w-full"
-                />
-              </div>
+          {/* The turning figure needs room for its captions, so the numbers and the chart go under it; in a card wide enough, the key sits beside it. */}
+          <div className="grid gap-8">
+            <div className="flex flex-col gap-5 @lg:flex-row @lg:items-center @lg:gap-7">
+              <MotionCloud
+                exercise={exercise}
+                side={me.data?.affected_side}
+                reached={latest?.peak_angle_deg}
+                target={target?.target_rom_deg}
+                limit={target?.max_rom_deg}
+                className="mx-auto aspect-[3/4] w-full max-w-[20rem] shrink-0 @lg:mx-0 @lg:w-[19rem]"
+              />
               <div>
                 <p className="mb-2 text-[0.95rem] text-neutral-700">
                   {latest ? `Latest recording, ${fmtDate(latest.recorded_at)}` : 'No analysed recording of this exercise yet.'}

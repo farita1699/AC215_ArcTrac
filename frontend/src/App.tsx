@@ -1,13 +1,15 @@
 import { Suspense, lazy, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import AssistantDock from './assistant/AssistantDock'
 import { useAuth } from './auth/context'
 import Layout, { type NavGroup } from './components/Layout'
 import { Button, Loading } from './components/ui'
+import ForgotPassword from './pages/ForgotPassword'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import ResetPassword from './pages/ResetPassword'
 
 // Signed-in pages load on demand, so the sign-in page stays small (no charts).
-const Chat = lazy(() => import('./pages/Chat'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Guide = lazy(() => import('./pages/Guide'))
 const Handbook = lazy(() => import('./pages/Handbook'))
@@ -33,7 +35,6 @@ const PATIENT_NAV: NavGroup[] = [
   {
     title: 'Learn',
     items: [
-      { to: '/chat', label: 'Ask the assistant', icon: 'chat' },
       { to: '/guide', label: 'Exercise guide', icon: 'guide' },
       { to: '/news', label: 'Recovery technology', icon: 'news' },
       { to: '/handbook', label: 'Official handbooks', icon: 'handbook' },
@@ -54,6 +55,10 @@ const THERAPIST_NAV: NavGroup[] = [
   },
   { title: 'Account', items: [{ to: '/profile', label: 'Profile', icon: 'profile' }] },
 ]
+
+/** The pages for someone who is not signed in. Signed in, they lead to the start page;
+ *  a password is then changed on the profile, not with a reset link. */
+const SIGNED_OUT_PATHS = ['/login', '/register', '/forgot-password', '/reset-password']
 
 function Centered({ children }: { children: ReactNode }) {
   return <div className="flex min-h-screen flex-col items-center justify-center gap-3 px-4 text-center">{children}</div>
@@ -89,6 +94,8 @@ export default function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     )
@@ -106,7 +113,7 @@ export default function App() {
           <Route path="/news" element={<News />} />
           <Route path="/handbook" element={<Handbook />} />
           <Route path="/profile" element={<Profile />} />
-          {['/', '/login', '/register'].map((p) => (
+          {['/', ...SIGNED_OUT_PATHS].map((p) => (
             <Route key={p} path={p} element={<Navigate to="/pt" replace />} />
           ))}
           <Route path="*" element={<NotFound home="/pt" />} />
@@ -116,7 +123,9 @@ export default function App() {
     )
   }
 
+  // The assistant is not a page: it waits in the corner of every patient page.
   return (
+    <AssistantDock>
     <Layout nav={PATIENT_NAV} home="/">
       <Suspense fallback={<Loading />}>
       <Routes>
@@ -125,17 +134,17 @@ export default function App() {
         <Route path="/sessions" element={<Sessions />} />
         <Route path="/sessions/:id" element={<SessionDetail />} />
         <Route path="/health" element={<Health />} />
-        <Route path="/chat" element={<Chat />} />
         <Route path="/guide" element={<Guide />} />
         <Route path="/news" element={<News />} />
         <Route path="/handbook" element={<Handbook />} />
         <Route path="/profile" element={<Profile />} />
-        {['/login', '/register'].map((p) => (
+        {SIGNED_OUT_PATHS.map((p) => (
           <Route key={p} path={p} element={<Navigate to="/" replace />} />
         ))}
         <Route path="*" element={<NotFound home="/" />} />
       </Routes>
       </Suspense>
     </Layout>
+    </AssistantDock>
   )
 }

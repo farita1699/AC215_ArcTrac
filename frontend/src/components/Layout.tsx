@@ -153,7 +153,7 @@ export default function Layout({ nav, home, children }: { nav: NavGroup[]; home:
         <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
-        <footer className="px-4 pb-6 pt-2 text-center text-xs text-neutral-500">
+        <footer className="px-4 pb-24 pt-2 text-center text-xs text-neutral-500 sm:pb-6">
           ArcTrac is a research prototype and not a substitute for clinical advice.
         </footer>
       </div>
