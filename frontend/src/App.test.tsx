@@ -91,6 +91,19 @@ describe('signed out', () => {
     await user.click(screen.getByRole('link', { name: 'Sign in' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeInTheDocument()
   })
+
+  it('goes from signing in to resetting a forgotten password and back', async () => {
+    const { user } = show('/login', { account: null })
+    await user.click(screen.getByRole('link', { name: 'Forgot password?' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Reset your password' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: 'Sign in' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeInTheDocument()
+  })
+
+  it('opens a reset link without being signed in', () => {
+    show('/reset-password?token=abc123', { account: null })
+    expect(screen.getByRole('heading', { level: 1, name: 'Choose a new password' })).toBeInTheDocument()
+  })
 })
 
 describe('a patient', () => {
@@ -131,7 +144,7 @@ describe('a patient', () => {
     expect(screen.getByRole('link', { name: 'Back to the start page' })).toHaveAttribute('href', '/')
   })
 
-  it.each(['/login', '/register'])('is sent from %s to the dashboard', async (route) => {
+  it.each(['/login', '/register', '/forgot-password', '/reset-password?token=abc123'])('is sent from %s to the dashboard', async (route) => {
     show(route, { account: patientAccount })
     expect(await screen.findByRole('heading', { level: 1, name: 'Hello, Maria Lopez' }, SOON)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Welcome back' })).not.toBeInTheDocument()
@@ -219,7 +232,7 @@ describe('a physical therapist', () => {
     expect(screen.queryByRole('button', { name: 'Ask the assistant' })).not.toBeInTheDocument()
   })
 
-  it.each(['/login', '/register'])('is sent from %s to the patient list', async (route) => {
+  it.each(['/login', '/register', '/forgot-password', '/reset-password?token=abc123'])('is sent from %s to the patient list', async (route) => {
     show(route, { account: therapistAccount })
     expect(await screen.findByRole('heading', { level: 1, name: 'Patients' }, SOON)).toBeInTheDocument()
   })

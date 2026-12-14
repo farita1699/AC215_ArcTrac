@@ -163,6 +163,7 @@ service stays on that version until the next `bash deploy/deploy.sh`.
 | Feature | Code |
 |---|---|
 | Accounts: every patient and physical therapist signs in with their own username and password (scrypt hashes, HttpOnly session cookie) | [`backend/app/api/auth.py`](backend/app/api/auth.py), [`frontend/src/auth/`](frontend/src/auth) |
+| Forgot password, as a frontend-only prototype: "Forgot password?" on the sign-in page, a "check your email" screen and a page to choose a new password. No email is sent and no password is changed (the backend has no reset yet); each screen says so, and the confirmation links to the reset page so the whole flow can be tried | [`frontend/src/auth/passwordReset.ts`](frontend/src/auth/passwordReset.ts), [`frontend/src/pages/ForgotPassword.tsx`](frontend/src/pages/ForgotPassword.tsx), [`frontend/src/pages/ResetPassword.tsx`](frontend/src/pages/ResetPassword.tsx) |
 | Ask the assistant: a chat that answers from the rehabilitation sources and the patient's own numbers, lists its sources, and tells the patient to contact the care team on red flags | [`services/agent/app/chat.py`](services/agent/app/chat.py), [`backend/app/api/chat.py`](backend/app/api/chat.py) |
 | Recovery technology: recent research articles from Europe PMC by topic, refreshed in the background | [`backend/app/services/news.py`](backend/app/services/news.py) |
 | Handbooks: links to official patient handbooks and protocols, plus the sources the assistant reads | [`backend/app/content.py`](backend/app/content.py) |
