@@ -9,8 +9,10 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <h1 className="text-[2rem] font-semibold leading-tight tracking-tight text-ink">{title}</h1>
-        {subtitle && <p className="mt-1.5 max-w-2xl text-base leading-relaxed text-neutral-600">{subtitle}</p>}
+        {/* A short bronze rule over the title, as on a gallery label. */}
+        <span aria-hidden="true" className="mb-5 block h-px w-10 bg-sand-strong/50" />
+        <h1 className="text-[2.3rem] font-normal leading-[1.1] tracking-[-0.01em] text-ink sm:text-[2.6rem]">{title}</h1>
+        {subtitle && <p className="mt-3 max-w-2xl text-base leading-relaxed text-neutral-600">{subtitle}</p>}
       </div>
       {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
     </div>
@@ -43,10 +45,10 @@ export function Card({
 }) {
   const surface = tone === 'danger' ? 'border-red-300 bg-red-50' : 'border-line bg-white shadow-card'
   return (
-    <section className={`rounded-2xl border p-5 sm:p-6 ${surface} ${className}`}>
+    <section className={`rounded-2xl border p-6 sm:p-8 ${surface} ${className}`}>
       {(title || action) && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          {title && <h2 className="text-[1.15rem] font-semibold leading-snug text-ink">{title}</h2>}
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {title && <h2 className="text-[1.35rem] font-normal leading-snug text-ink">{title}</h2>}
           {action}
         </div>
       )}
@@ -58,16 +60,24 @@ export function Card({
 export function Stat({ label, value, unit }: { label: string; value: string | number; unit?: string }) {
   return (
     <div>
-      <div className="font-ui text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">{label}</div>
-      <div className="mt-1 text-[1.9rem] font-semibold leading-none tabular-nums text-ink">
+      <div className="eyebrow">{label}</div>
+      <div className="mt-2 text-[2.4rem] font-normal leading-none tabular-nums text-ink">
         {value}
-        {unit && <span className="ml-0.5 text-base font-normal text-neutral-500">{unit}</span>}
+        {/* A degree sign keeps to its number, in the same face; a word unit sits small beside it. */}
+        {unit === '°' ? (
+          <span className="text-neutral-400">°</span>
+        ) : (
+          unit && <span className="ml-1 font-ui text-[0.85rem] font-medium text-neutral-500">{unit}</span>
+        )}
       </div>
     </div>
   )
 }
 
 type Tone = 'neutral' | 'info' | 'ok' | 'warn' | 'danger'
+/** Quiet badges, for the usual state of a thing: grey text after a small dot, no pill.
+ *  `done` (a teal dot) is for "finished as expected", `muted` for "nothing to say". */
+type BadgeTone = Tone | 'done' | 'muted'
 
 const toneStyle: Record<Tone, string> = {
   neutral: 'bg-neutral-100 text-neutral-700 ring-neutral-200',
@@ -77,7 +87,17 @@ const toneStyle: Record<Tone, string> = {
   danger: 'bg-red-50 text-red-800 ring-red-600/20',
 }
 
-export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
+const quietDot: Record<'done' | 'muted', string> = { done: 'bg-teal', muted: 'bg-neutral-300' }
+
+export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; children: ReactNode }) {
+  if (tone === 'done' || tone === 'muted') {
+    return (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-ui text-[0.75rem] font-medium text-neutral-500">
+        <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${quietDot[tone]}`} />
+        {children}
+      </span>
+    )
+  }
   return (
     <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 font-ui text-[0.72rem] font-semibold ring-1 ring-inset ${toneStyle[tone]}`}>
       {children}
@@ -133,11 +153,12 @@ export function Empty({ children, action, art }: { children: ReactNode; action?:
 
 // ---- status ---------------------------------------------------------------------
 
-const statusStyle: Record<SessionStatus, { tone: Tone; label: string }> = {
-  queued: { tone: 'neutral', label: 'Queued' },
+// Only what needs the patient's attention is coloured; a finished session is quiet.
+const statusStyle: Record<SessionStatus, { tone: BadgeTone; label: string }> = {
+  queued: { tone: 'muted', label: 'Queued' },
   processing: { tone: 'info', label: 'Processing' },
   needs_retake: { tone: 'warn', label: 'Retake needed' },
-  complete: { tone: 'ok', label: 'Complete' },
+  complete: { tone: 'done', label: 'Complete' },
   failed: { tone: 'danger', label: 'Failed' },
 }
 
@@ -150,13 +171,15 @@ export function StatusBadge({ status }: { status: SessionStatus }) {
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'quiet'
 
+// Primary actions are navy, the colour of the frame; the logo blue is kept for
+// links and for the measurements, so it stands for "your numbers".
 const buttonBase =
-  'inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 font-ui text-[0.82rem] font-semibold transition-colors ' +
-  'disabled:cursor-not-allowed disabled:opacity-50'
+  'inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 font-ui text-[0.82rem] font-semibold tracking-[0.01em] transition-colors ' +
+  'disabled:cursor-not-allowed disabled:opacity-45'
 const buttonVariant: Record<Variant, string> = {
-  primary: 'bg-brand text-white shadow-sm hover:bg-brand-strong',
-  secondary: 'border border-neutral-300 bg-white text-neutral-800 shadow-sm hover:border-neutral-400 hover:bg-neutral-50',
-  danger: 'border border-red-300 bg-white text-red-700 shadow-sm hover:bg-red-50',
+  primary: 'bg-navy text-white hover:bg-navy-soft',
+  secondary: 'border border-neutral-300 bg-white text-ink hover:border-navy/40 hover:bg-neutral-50',
+  danger: 'border border-red-300 bg-white text-red-700 hover:bg-red-50',
   quiet: 'text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900',
 }
 

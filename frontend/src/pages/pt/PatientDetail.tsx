@@ -38,7 +38,7 @@ export default function PatientDetail() {
   ].filter(Boolean)
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <div>
         <BackLink to="/pt">Patients</BackLink>
         <PageHeader title={patient.display_name} subtitle={facts.join(' · ') || 'No surgery date entered yet'} />

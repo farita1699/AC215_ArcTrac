@@ -12,7 +12,7 @@ const VIEW: Record<string, string> = {
   scaption: 'Front view, arm about 30° forward of the side',
   external_rotation: 'Seen from above',
 }
-const heading = 'mt-5 font-ui text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-neutral-500'
+const heading = 'mt-5 eyebrow'
 
 export default function Guide() {
   const { account } = useAuth()
@@ -21,7 +21,7 @@ export default function Guide() {
   const guide = useQuery({ queryKey: ['guide'], queryFn: api.exerciseGuide, staleTime: Infinity })
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader title="Exercise guide" subtitle="The usual stages of recovery after rotator cuff repair, and how to do and record each exercise." />
 
       <Card title="Recovery roadmap">
@@ -60,7 +60,7 @@ export default function Guide() {
                     <figcaption className="mt-1.5 text-center font-ui text-[0.68rem] leading-snug text-neutral-500">{VIEW[e.exercise]}</figcaption>
                   </figure>
                   <div className="min-w-0">
-                    <h2 className="text-[1.35rem] font-semibold leading-tight text-ink">{e.name}</h2>
+                    <h2 className="text-[1.5rem] font-normal leading-tight text-ink">{e.name}</h2>
                     <p className="mt-0.5 text-[0.92rem] italic text-neutral-500">{e.clinical_name}</p>
                     <p className="mt-2 leading-relaxed text-neutral-700">{e.summary}</p>
                   </div>

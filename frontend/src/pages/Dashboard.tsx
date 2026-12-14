@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
+import { useAssistant } from '../assistant/context'
 import { EXERCISES, type Exercise } from '../api/types'
 import AdherenceCard from '../components/AdherenceCard'
 import ArcMotif from '../components/ArcMotif'
@@ -10,7 +11,7 @@ import Icon from '../components/Icon'
 import ProgressChart from '../components/ProgressChart'
 import RoadmapSteps from '../components/RoadmapSteps'
 import { exerciseLabel, fmtDate } from '../components/format'
-import { Badge, ButtonLink, Card, Empty, Notice, Segmented, Stat, StatusBadge } from '../components/ui'
+import { Badge, Button, ButtonLink, Card, Empty, Notice, Segmented, Stat, StatusBadge } from '../components/ui'
 
 export default function Dashboard() {
   const me = useQuery({ queryKey: ['me'], queryFn: api.me })
@@ -18,6 +19,7 @@ export default function Dashboard() {
   const adherence = useQuery({ queryKey: ['adherence'], queryFn: api.adherence })
   const roadmap = useQuery({ queryKey: ['roadmap'], queryFn: api.roadmap })
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.sessions })
+  const assistant = useAssistant()
 
   // The movement card follows the first exercise that has targets, until the patient picks one.
   const [picked, setPicked] = useState<Exercise | null>(null)
@@ -35,19 +37,19 @@ export default function Dashboard() {
   const offered = plan.data?.length ? EXERCISES.filter((e) => plan.data.some((p) => p.exercise === e)) : EXERCISES
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <section className="relative overflow-hidden rounded-2xl border border-sand-line bg-sand shadow-card">
         <ArcMotif onLight className="pointer-events-none absolute -bottom-24 -right-10 hidden w-[26rem] -scale-x-100 sm:block" />
-        <div className="relative px-5 py-6 sm:px-8 sm:py-8">
+        <div className="relative px-6 py-8 sm:px-10 sm:py-12">
           {week != null && (
-            <p className="font-ui text-[0.72rem] font-semibold uppercase tracking-[0.1em] text-sand-strong">
+            <p className="font-ui text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-sand-strong">
               Week {week} since surgery
             </p>
           )}
-          <h1 className="mt-1 text-[1.9rem] font-semibold leading-tight tracking-tight text-ink sm:text-[2.3rem]">
-            Hello, {me.data?.display_name ?? '…'}
+          <h1 className="mt-3 text-[2.2rem] font-normal leading-[1.1] tracking-[-0.01em] text-ink sm:text-[2.9rem]">
+            Hello, <em className="italic text-navy">{me.data?.display_name ?? '…'}</em>
           </h1>
-          <p className="mt-2 max-w-xl text-[1.05rem] leading-relaxed text-neutral-700">
+          <p className="mt-4 max-w-xl text-[1.05rem] leading-relaxed text-neutral-700">
             {stage ? (
               <>
                 You are in the stage of <strong className="font-semibold text-ink">{stage.title.toLowerCase()}</strong>. {stage.summary}
@@ -60,21 +62,23 @@ export default function Dashboard() {
               'Record your exercises, see how far your shoulder moves, and keep your physical therapist in the picture.'
             )}
           </p>
-          <div className="mt-5 flex flex-wrap gap-3">
+          <div className="mt-7 flex flex-wrap gap-3">
             <ButtonLink to="/record">
               <Icon name="record" size={17} />
               Record an exercise
             </ButtonLink>
-            <ButtonLink to="/chat" variant="secondary">
-              <Icon name="chat" size={17} />
-              Ask the assistant
-            </ButtonLink>
+            {assistant && (
+              <Button variant="secondary" onClick={assistant.open}>
+                <Icon name="chat" size={17} />
+                Ask the assistant
+              </Button>
+            )}
           </div>
         </div>
         {roadmap.data && roadmap.data.current_stage && (
-          <div className="relative border-t border-sand-line bg-white/80 px-5 py-5 sm:px-8">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <h2 className="text-[1.05rem] font-semibold text-ink">Recovery roadmap</h2>
+          <div className="relative border-t border-sand-line bg-white/80 px-6 py-6 sm:px-10 sm:py-7">
+            <div className="mb-5 flex items-center justify-between gap-3">
+              <h2 className="text-[1.2rem] font-normal text-ink">Recovery roadmap</h2>
               <Link to="/guide" className="font-ui text-[0.8rem] font-semibold text-brand-strong no-underline hover:underline">
                 What each stage means
               </Link>
@@ -136,7 +140,7 @@ export default function Dashboard() {
               <Stat label="Peak angle" value={latest ? latest.peak_angle_deg.toFixed(0) : '–'} unit="°" />
               <Stat label="Target angle" value={target ? target.target_rom_deg : '–'} unit="°" />
             </div>
-            <h3 className="mb-2 font-ui text-[0.72rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">
+            <h3 className="mb-2 eyebrow">
               Recovery score, session by session
             </h3>
             <ProgressChart points={points} />
@@ -160,10 +164,10 @@ export default function Dashboard() {
               <li key={s.id}>
                 <Link
                   to={`/sessions/${s.id}`}
-                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-ink no-underline transition-colors hover:bg-neutral-50"
+                  className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-3.5 text-ink no-underline transition-colors hover:bg-neutral-50"
                 >
                   <span className="min-w-0 truncate">
-                    <span className="font-semibold">{exerciseLabel(s.exercise)}</span>
+                    <span className="font-medium">{exerciseLabel(s.exercise)}</span>
                     <span className="ml-2 text-[0.92rem] text-neutral-600">{fmtDate(s.recorded_at ?? s.created_at)}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">

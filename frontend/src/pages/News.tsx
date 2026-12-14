@@ -57,7 +57,7 @@ export default function News() {
   const waiting = !!news.data?.looking && news.data.items.length === 0
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
         title="Recovery technology"
         subtitle="Recent research on technology for shoulder rehabilitation: remote therapy, motion tracking, wearable sensors, virtual reality and robotics."

@@ -10,7 +10,7 @@ export default function Handbook() {
   const sources = library.data?.sources ?? []
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
         title="Official handbooks"
         subtitle="Patient guides from professional bodies and public health services. Each opens on the publisher's own site."

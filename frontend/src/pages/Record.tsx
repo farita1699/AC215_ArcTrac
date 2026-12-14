@@ -67,7 +67,7 @@ export default function Record() {
   if (plan.isLoading) return <Loading />
 
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="max-w-3xl space-y-8">
       <PageHeader title="Record an exercise" subtitle="Choose the exercise, record it or upload a video, and ArcTrac measures your range of motion. Live coaching guides you while you move." />
 
       {plan.data?.length === 0 && (

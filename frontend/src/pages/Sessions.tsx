@@ -55,7 +55,7 @@ export default function Sessions() {
   )
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
         title="Sessions"
         subtitle="Every recording you have sent in, with its analysis."

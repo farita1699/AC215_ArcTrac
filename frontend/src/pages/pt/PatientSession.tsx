@@ -26,11 +26,11 @@ export default function PatientSession() {
   const issues = s.service_issues ?? []
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex items-start justify-between gap-3">
         <div>
           <BackLink to={`/pt/patients/${id}`}>{detail.data?.patient.display_name ?? 'Patient'}</BackLink>
-          <h1 className="mt-1 text-[2rem] font-semibold leading-tight tracking-tight text-ink">
+          <h1 className="mt-2 text-[2.3rem] font-normal leading-[1.1] tracking-[-0.01em] text-ink sm:text-[2.6rem]">
             {exerciseLabel(s.exercise)} · {fmtDate(s.recorded_at ?? s.created_at)}
           </h1>
         </div>

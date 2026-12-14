@@ -269,7 +269,7 @@ export default function Profile() {
   if (!account) return null
   const therapist = account.role === 'therapist'
   return (
-    <div className="max-w-3xl space-y-5">
+    <div className="max-w-3xl space-y-8">
       <PageHeader
         title={therapist ? 'Profile' : 'Profile and targets'}
         subtitle={`Signed in as ${account.username} · ${therapist ? 'physical therapist' : 'patient'} account`}

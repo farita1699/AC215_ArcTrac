@@ -96,9 +96,9 @@ function MovementChecks({ checks }: { checks: MovementCheck[] }) {
             {c.status === 'flagged' ? (
               <Badge tone="warn">Needs attention</Badge>
             ) : c.status === 'ok' ? (
-              <Badge tone="ok">Looks good</Badge>
+              <Badge tone="done">Looks good</Badge>
             ) : (
-              <Badge>Not assessed</Badge>
+              <Badge tone="muted">Not assessed</Badge>
             )}
           </li>
         )
@@ -221,7 +221,7 @@ export default function SessionReport({
           {r.escalate && r.escalation_reason && <p className="mt-2 text-xs text-red-800">Reason: {r.escalation_reason}</p>}
           {r.citations.length > 0 && (
             <div className="mt-4 border-t border-line pt-3 text-[0.85rem] text-neutral-600">
-              <div className="mb-1 font-ui text-[0.68rem] font-semibold uppercase tracking-[0.06em] text-neutral-500">Sources</div>
+              <div className="mb-1 eyebrow">Sources</div>
               <ul className="space-y-0.5 italic">
                 {r.citations.map((c) => (
                   <li key={c.id}>

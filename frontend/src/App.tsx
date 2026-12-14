@@ -1,5 +1,6 @@
 import { Suspense, lazy, type ReactNode } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
+import AssistantDock from './assistant/AssistantDock'
 import { useAuth } from './auth/context'
 import Layout, { type NavGroup } from './components/Layout'
 import { Button, Loading } from './components/ui'
@@ -7,7 +8,6 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 
 // Signed-in pages load on demand, so the sign-in page stays small (no charts).
-const Chat = lazy(() => import('./pages/Chat'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Guide = lazy(() => import('./pages/Guide'))
 const Handbook = lazy(() => import('./pages/Handbook'))
@@ -33,7 +33,6 @@ const PATIENT_NAV: NavGroup[] = [
   {
     title: 'Learn',
     items: [
-      { to: '/chat', label: 'Ask the assistant', icon: 'chat' },
       { to: '/guide', label: 'Exercise guide', icon: 'guide' },
       { to: '/news', label: 'Recovery technology', icon: 'news' },
       { to: '/handbook', label: 'Official handbooks', icon: 'handbook' },
@@ -62,7 +61,7 @@ function Centered({ children }: { children: ReactNode }) {
 function NotFound({ home }: { home: string }) {
   return (
     <div className="space-y-2">
-      <h1 className="text-[2rem] font-semibold">Page not found</h1>
+      <h1 className="text-[2.3rem] font-normal">Page not found</h1>
       <p className="text-sm text-neutral-600">
         There is nothing at this address. <Link to={home} className="text-brand-strong">Back to the start page</Link>
       </p>
@@ -116,7 +115,9 @@ export default function App() {
     )
   }
 
+  // The assistant is not a page: it waits in the corner of every patient page.
   return (
+    <AssistantDock>
     <Layout nav={PATIENT_NAV} home="/">
       <Suspense fallback={<Loading />}>
       <Routes>
@@ -125,7 +126,6 @@ export default function App() {
         <Route path="/sessions" element={<Sessions />} />
         <Route path="/sessions/:id" element={<SessionDetail />} />
         <Route path="/health" element={<Health />} />
-        <Route path="/chat" element={<Chat />} />
         <Route path="/guide" element={<Guide />} />
         <Route path="/news" element={<News />} />
         <Route path="/handbook" element={<Handbook />} />
@@ -137,5 +137,6 @@ export default function App() {
       </Routes>
       </Suspense>
     </Layout>
+    </AssistantDock>
   )
 }

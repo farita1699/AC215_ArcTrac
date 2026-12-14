@@ -45,11 +45,11 @@ export default function SessionDetail() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div className="flex items-start justify-between gap-3">
         <div>
           <BackLink to="/sessions">Sessions</BackLink>
-          <h1 className="mt-1 text-[2rem] font-semibold leading-tight tracking-tight text-ink">
+          <h1 className="mt-2 text-[2.3rem] font-normal leading-[1.1] tracking-[-0.01em] text-ink sm:text-[2.6rem]">
             {exerciseLabel(s.exercise)} · {fmtDate(s.recorded_at ?? s.created_at)}
           </h1>
           <p className="mt-1 font-ui text-[0.75rem] text-neutral-500">

@@ -24,7 +24,7 @@ export default function Health() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
         title="Health check-in"
         subtitle="How your shoulder feels, in your own words. Check-ins are read together with your recordings: a high pain score pauses recommendations and flags the session for your PT."

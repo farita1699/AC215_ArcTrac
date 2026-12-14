@@ -14,7 +14,7 @@ export default function Patients() {
   )
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <PageHeader
         title="Patients"
         subtitle={

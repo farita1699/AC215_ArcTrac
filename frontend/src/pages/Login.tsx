@@ -44,7 +44,7 @@ export function AuthFrame({ title, intro, children, footer }: { title: string; i
 
       <div className="flex flex-col items-center justify-center px-4 py-10 sm:px-8">
         <div className="w-full max-w-md">
-          <h1 className="text-[2rem] font-semibold leading-tight tracking-tight text-ink">{title}</h1>
+          <h1 className="text-[2.3rem] font-normal leading-[1.1] tracking-[-0.01em] text-ink">{title}</h1>
           <p className="mt-1.5 text-base text-neutral-600">{intro}</p>
           <div className="mt-6 rounded-2xl border border-line bg-white p-6 shadow-card sm:p-7">{children}</div>
           <p className="mt-5 text-center text-[0.95rem] text-neutral-600">{footer}</p>
