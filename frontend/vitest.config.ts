@@ -17,7 +17,15 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/main.tsx', 'src/api/types.ts', 'src/**/*.test.{ts,tsx}', 'src/test/**'],
+      // The motion engine only draws on a canvas, which jsdom does not have: the
+      // test setup hands it a stand-in, so there is nothing drawn to check.
+      exclude: [
+        'src/main.tsx',
+        'src/api/types.ts',
+        'src/**/*.test.{ts,tsx}',
+        'src/test/**',
+        'src/components/motion/engine.ts',
+      ],
       reporter: ['text', 'json-summary', 'lcov'],
       reportsDirectory: './coverage',
       // A few points under what the suite reaches (about 99% of lines and 96% of
