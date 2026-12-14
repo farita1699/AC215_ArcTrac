@@ -10,6 +10,9 @@
 //                    data layer and the shell of the app)
 //   live coaching    vision_bundle-*.js (MediaPipe) and Record-*.js, loaded
 //                    only on the Record page
+//   the dashboard    Dashboard-*.js, with the code that draws the exercise as a
+//                    turning figure of points (src/components/motion), about
+//                    6 kB that no other page needs
 //   every other page its own small file, loaded when the page is opened
 //   the background   vitruvian-*.webp, the only pictures the app loads: the
 //                    drawing's body and its two arms
@@ -29,6 +32,7 @@ const BUDGETS = [
   { what: 'the app itself', pattern: /^index-.*\.js$/, kb: 110 },
   { what: 'pose tracking (MediaPipe)', pattern: /^vision_bundle-.*\.js$/, kb: 50 },
   { what: 'the Record page', pattern: /^Record-.*\.js$/, kb: 20 },
+  { what: 'the Dashboard page', pattern: /^Dashboard-.*\.js$/, kb: 12 },
   { what: 'another page or part', pattern: /\.js$/, kb: 6 },
   { what: 'the styles', pattern: /\.css$/, kb: 22 },
   { what: 'the background drawing', pattern: /^vitruvian-.*\.webp$/, kb: 85 },
