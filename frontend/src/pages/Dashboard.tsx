@@ -6,8 +6,9 @@ import { useAssistant } from '../assistant/context'
 import { EXERCISES, type Exercise } from '../api/types'
 import AdherenceCard from '../components/AdherenceCard'
 import ArcMotif from '../components/ArcMotif'
-import ExerciseFigure, { ScaleKey } from '../components/ExerciseFigure'
+import { ScaleKey } from '../components/ExerciseFigure'
 import Icon from '../components/Icon'
+import MotionCloud from '../components/motion/MotionCloud'
 import ProgressChart from '../components/ProgressChart'
 import RoadmapSteps from '../components/RoadmapSteps'
 import { exerciseLabel, fmtDate } from '../components/format'
@@ -114,18 +115,16 @@ export default function Dashboard() {
           />
         }
       >
-        <div className="grid gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
-          <div className="flex flex-row items-center gap-5 lg:flex-col lg:items-start lg:gap-3">
-            <div className="w-40 shrink-0 rounded-2xl bg-neutral-50 p-2 ring-1 ring-line lg:w-full">
-              <ExerciseFigure
-                scale
-                exercise={exercise}
-                angle={latest?.peak_angle_deg}
-                target={target?.target_rom_deg}
-                limit={target?.max_rom_deg}
-                className="h-auto w-full"
-              />
-            </div>
+        <div className="grid gap-8 lg:grid-cols-[26rem_minmax(0,1fr)]">
+          <div className="flex flex-col gap-4">
+            <MotionCloud
+              exercise={exercise}
+              side={me.data?.affected_side}
+              reached={latest?.peak_angle_deg}
+              target={target?.target_rom_deg}
+              limit={target?.max_rom_deg}
+              className="aspect-[3/4] w-full"
+            />
             <div>
               <p className="mb-2 text-[0.95rem] text-neutral-700">
                 {latest ? `Latest recording, ${fmtDate(latest.recorded_at)}` : 'No analysed recording of this exercise yet.'}

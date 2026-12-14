@@ -148,3 +148,18 @@ input[type="radio"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Captions over the moving figure come in once its points have settled. */
+@keyframes hud-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.hud-in {
+  animation: hud-in 700ms cubic-bezier(0.2, 0.7, 0.2, 1) 900ms both;
+}

@@ -22,6 +22,10 @@ vi.mock('recharts', async (importOriginal) => {
 window.scrollTo = vi.fn()
 Element.prototype.scrollIntoView = vi.fn()
 
+// jsdom cannot draw: a canvas has no context (rather than jsdom's "not implemented"
+// error on every call). Tests that draw spy on getContext themselves.
+HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
+
 // No test talks to a real server. A request that gets as far as fetch means an
 // api method was left unmocked: the test fails and names the address.
 const unmockedFetch = vi.fn((input: RequestInfo | URL) => Promise.reject(new Error(`Unmocked request to ${String(input)}`)))

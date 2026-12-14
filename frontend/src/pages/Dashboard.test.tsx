@@ -160,7 +160,7 @@ describe('the movement card', () => {
     expect(stat('Peak angle')).toHaveTextContent('128°')
     expect(stat('Target angle')).toHaveTextContent('150°')
     expect(
-      screen.getByRole('img', { name: 'The arm raised forward, side view: reached 128°, target 150°, limit 160°' }),
+      screen.getByRole('img', { name: 'The arm raised forward, a turning figure of points: reached 128°, target 150°, limit 160°' }),
     ).toBeInTheDocument()
     const movement = card('Your movement')
     expect(within(movement).getByText('Do not go past')).toHaveTextContent('Do not go past 160°')
@@ -181,7 +181,7 @@ describe('the movement card', () => {
     expect(stat('Peak angle')).toHaveTextContent('–°')
     expect(stat('Target angle')).toHaveTextContent('120°')
     expect(screen.getByText('No analysed sessions yet. Record one to see progress.')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'The arm raised out to the side, front view, target 120°' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'The arm raised out to the side, a turning figure of points, target 120°' })).toBeInTheDocument()
   })
 })
 
