@@ -10,7 +10,8 @@ Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 
 ![ArcTrac: the sign-in page's tagline, and the dashboard figure raising an arm toward its target](docs/m5/screenshots/cover.jpg)
 
-**Live app: <https://34.117.203.25.sslip.io>**, on the Kubernetes cluster.
+**Live app: <https://34.117.203.25.sslip.io>**, on the Kubernetes cluster
+([QR code](docs/m5/qr-code.png) to open it on a phone).
 
 - It asks for an **access code** first. Teaching staff receive the code with the
   submission; it is not written anywhere in this repository.
@@ -71,8 +72,8 @@ meets first:
   back. The deploy of 15 December is recorded in [`docs/m5/`](docs/m5).
 - **The Cloud Run deployment is no longer running.** It served Milestones 3 and 4 and
   was taken down on 15 December 2026: four services and two jobs. Its address,
-  `arctrac-frontend-143984321783.us-central1.run.app`, answers 404, and so does the QR
-  code that pointed to it. The database, bucket, images and secrets were kept, and
+  `arctrac-frontend-143984321783.us-central1.run.app`, answers 404. The database, bucket,
+  images and secrets were kept, and
   `bash deploy/deploy.sh` brings the services back at the same address.
 - **The deploy and ML pipeline jobs need a repository secret** (`GCP_SA_KEY`). Without
   it, and without a running cluster, they are skipped with a notice. Neither has
