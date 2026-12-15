@@ -8,7 +8,7 @@ physical therapist when clinical thresholds are crossed.
 
 Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 
-![ArcTrac: the sign-in page's tagline, and the dashboard figure raising an arm toward its target](docs/m5/screenshots/cover.jpg)
+![ArcTrac: the sign-in page's tagline, and the dashboard figure raising an arm sideways to its 90 degree target](docs/m5/screenshots/cover.jpg)
 
 **Live app: <https://34.117.203.25.sslip.io>**, on the Kubernetes cluster
 ([QR code](docs/m5/qr-code.png) to open it on a phone).

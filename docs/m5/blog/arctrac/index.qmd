@@ -10,7 +10,7 @@ author:
   - name: Cora Guo
 categories: [Computer vision, LLM, RAG, Kubernetes, Healthcare]
 image: cover.jpg
-image-alt: "ArcTrac's tagline, Shoulder recovery you can measure, next to a figure drawn in points that raises one arm toward a 120 degree target inside a measuring circle."
+image-alt: "ArcTrac's tagline, Shoulder recovery you can measure, next to a figure drawn in points that raises one arm sideways to a 90 degree target inside a measuring circle."
 other-links:
   - text: Code on GitHub
     icon: github
