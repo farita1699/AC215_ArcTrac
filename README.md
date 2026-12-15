@@ -18,6 +18,9 @@ Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 - It is deployed for **about five days, from 15 December 2026** (to about 20 December).
   After that the cluster is deleted and the address no longer answers. To run ArcTrac
   yourself, see [Getting started](#getting-started-read-this-first).
+- **Some networks block the address.** If the page does not load, or a warning such as
+  "This site could be risky" appears in its place, see
+  [Known issues](#known-issues-and-limitations).
 
 More pictures of the app are under [The application](#1-the-application).
 
@@ -70,6 +73,15 @@ meets first:
   20 December. The cluster costs money for every hour it exists, so it is deleted after
   that and the address stops answering; `make k8s-cluster` and `make k8s-deploy` bring it
   back. The deploy of 15 December is recorded in [`docs/m5/`](docs/m5).
+- **Some networks block the public address.** Seen on 15 December 2026 from a home
+  connection whose provider runs a security filter ("Advanced Security"):
+  `https://34.117.203.25.sslip.io` closed without sending a page, and the `http://`
+  address was sent to a warning page, "This site could be risky", served from
+  `safebrowse.io`. The app was not reached at all, so the block is the network's. The
+  likely reason is the host name: `sslip.io` is a free DNS service open to anyone, and
+  filters of this kind tend to distrust names on it. Try another network first (mobile
+  data, a campus network). A domain of the team's own, set with `DOMAIN=`
+  ([`docs/KUBERNETES.md`](docs/KUBERNETES.md)), would avoid the problem.
 - **The Cloud Run deployment is no longer running.** It served Milestones 3 and 4 and
   was taken down on 15 December 2026: four services and two jobs. Its address,
   `arctrac-frontend-143984321783.us-central1.run.app`, answers 404. The database, bucket,
@@ -980,3 +992,28 @@ trend contradiction, no new load. Reports and every answer:
 
 After pulling changes that touch a `Dockerfile`, `pyproject.toml`, `uv.lock` or
 `package.json`, run `make up` again — it rebuilds only what changed.
+
+## Acknowledgments
+
+We thank the AVA group (Aplicaciones de la Visión Artificial) at the University of
+Córdoba for the UCO Physical Rehabilitation dataset, which they shared with us on request
+for non-commercial academic research. The pose models are evaluated and fine-tuned on it:
+
+> Aguilar-Ortega, R., Berral-Soler, R., Jiménez-Velasco, I., Romero-Ramírez, F. J.,
+> García-Marín, M., Zafra-Palma, J., Muñoz-Salinas, R., Medina-Carnicer, R., Marín-Jiménez, M. J.
+> "UCO Physical Rehabilitation: New Dataset and Study of Human Pose Estimation Methods on
+> Physical Rehabilitation Exercises." *Sensors* 23(21):8862, 2023.
+> [doi:10.3390/s23218862](https://doi.org/10.3390/s23218862) ·
+> <https://github.com/AVAuco/ucophyrehab>
+
+The dataset is for research use only and is not redistributed here: this repository holds
+no videos, frames or annotations from it, only our own results. To obtain it, ask the
+authors (see their repository).
+
+We also thank the authors of REHAB24-6 (Černek, Sedmidubský, Budíková, "REHAB24-6:
+Physical Therapy Dataset for Analyzing Pose Estimation Methods", SISAP 2024;
+[Zenodo](https://zenodo.org/records/13305826), CC BY-NC 4.0), the authors of the
+UCOPhyRehab++ repetition labels ([Zenodo](https://doi.org/10.5281/zenodo.17935737),
+CC BY 4.0), the authors of the open-access papers in the knowledge base, and the AC215
+teaching staff. Sources, licences and terms of use for each dataset:
+[`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md).
