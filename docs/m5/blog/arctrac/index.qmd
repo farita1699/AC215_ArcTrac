@@ -1,0 +1,78 @@
+---
+title: "ArcTrac"
+subtitle: "Shoulder rehabilitation at home, measured with the camera you already have"
+description: "After rotator cuff surgery, patients exercise at home for months with nobody measuring how far the arm moves. ArcTrac measures each exercise from a phone or laptop video, scores it against the therapist's targets, and explains the result with cited rehabilitation research."
+author:
+  - name: Jerry Wan
+  - name: Junhan Yang
+  - name: Eric Yao
+    github: hyao8
+  - name: Cora Guo
+categories: [Computer vision, LLM, RAG, Kubernetes, Healthcare]
+image: cover.jpg
+image-alt: "ArcTrac's tagline, Shoulder recovery you can measure, next to a figure drawn in points that raises one arm toward a 120 degree target inside a measuring circle."
+other-links:
+  - text: Code on GitHub
+    icon: github
+    href: https://github.com/farita1699/AC215_ArcTrac
+---
+
+## Problem
+
+A repaired rotator cuff takes months to heal, and most of that recovery happens at home. A patient often sees the physical therapist only once a month and does the prescribed exercises alone in the weeks between. In that time nobody measures how far the arm moved or whether the movement was done correctly.
+
+That gap matters in both directions. Move too little and the shoulder stiffens. Move too far too early and the repair can tear again. The therapist has only the patient's memory to go on.
+
+## Data
+
+ArcTrac uses no patient data. To test how well it measures, we used two public research datasets of volunteers doing shoulder exercises: UCO Physical Rehabilitation (27 people filmed by five cameras, with motion capture as ground truth; shared by its authors for non-commercial research) and REHAB24-6 (CC BY-NC 4.0). The assistant's knowledge base holds 52 open-access papers and clinical protocols on rotator cuff rehabilitation. Datasets, model files and evaluation outputs are versioned with DVC, so every reported number traces back to the data and code that produced it.
+
+## Approach
+
+**Measuring.** A pose model finds the shoulder, elbow and wrist in each video frame. Our code turns those points into the arm's elevation angle, counts repetitions, and checks the movement, for example whether the patient leaned to reach higher. A quality gate asks for a retake when the arm was not clearly visible. We compared eight pose models on the same videos and chose MediaPipe's mid-sized model.
+
+We also fine-tuned a YOLO pose model on a cloud GPU. On volunteers it had never seen, keypoint accuracy rose from 0.57 to 0.94. It still did not ship: it had learned where the dataset's skin markers sit, which made ArcTrac's peak angle worse, and it ran several times slower on a CPU.
+
+**Explaining.** Numbers come from code, never from the language model. A fixed formula gives the recovery score. Fixed rules decide when the patient is told to contact the therapist, for example at high pain or a sudden drop in range. Only then does Gemini write the explanation, using passages retrieved from the knowledge base, and a verifier checks the draft against the measurements before the patient sees it.
+
+**Coaching.** The same pose model runs in the browser for live practice: target lines over the camera picture, a repetition count, and spoken cues.
+
+![The dashboard: the latest recording against the therapist's target and limit.](dashboard.png){fig-alt="Screenshot of the ArcTrac dashboard. A figure drawn in points raises one arm sideways to 90 degrees inside a measuring circle. Next to it, the latest recording: recovery score 100 out of 100, peak angle 98 degrees, target 90 degrees, and a limit of 110 degrees not to go past."}
+
+## System architecture
+
+Four containers do the work: a React app behind a small gateway, a FastAPI backend, the computer vision service, and the agent service. Postgres stores the records and, with pgvector, the literature index.
+
+![ArcTrac on Google Cloud: the Kubernetes cluster, and the same images on Cloud Run.](architecture.png){fig-alt="Technical diagram. Developers push code to GitHub, where GitHub Actions runs the tests and the model gate, and build images into Artifact Registry. Users reach the Ingress of a GKE cluster, a Google load balancer with a managed certificate. Inside the cluster the Ingress sends requests to a frontend Deployment of two pods, which calls a backend Deployment of one pod with a 20 GiB video disk. The backend calls a computer vision Deployment of one to three pods running MediaPipe and an agent Deployment of one pod that uses retrieval and Gemini. These calls stay inside the cluster. Jobs seed the database and sync the literature on each deploy. The same four images also run as Cloud Run services, one public and three private. Vertex AI provides Gemini, the embedding model, the ranking API and the training job that fine-tunes the YOLO pose model. Cloud Storage holds videos, literature, datasets and model weights. Both deployments use the same Cloud SQL database, Postgres with pgvector, for the application tables and the literature index. Secret Manager and Cloud Logging and Monitoring support the services."}
+
+The containers run on Google Cloud, on Cloud Run and on a Kubernetes cluster where each service scales separately. Every pull request runs unit tests for each container and a browser test against the whole stack. A model gate compares the pose model's scores with fixed thresholds, and a model that falls below them is not deployed.
+
+## Results
+
+| Metric | Simpler option | ArcTrac |
+|--------|----------------|---------|
+| Videos with the exact repetition count | 77% (smallest pose model) | 87% |
+| Videos where the exercising arm is picked correctly | 78% (smallest pose model) | 90% |
+| Questions whose first search result is a correct source | 82% (vector search only) | 95% (with reranking) |
+| The same, for questions in patients' own words | 65% | 88% |
+
+The median error of the arm angle is 6.5 degrees against motion capture, and one frame takes about 10 milliseconds on a CPU. In a test of 24 patient situations, run three times each, all 72 explanations passed every check: the right escalation, every warning described, sources cited, and no exercise prescribed by the model.
+
+## Demo
+
+![The report of one recorded set: eight repetitions of a side raise, measured from the video.](session-report.png){fig-alt="Screenshot of a session report in ArcTrac. Measurements: peak angle 98 degrees against a target of 90 and a limit of 110, eight repetitions, recovery score 100 out of 100. Below, a chart of the shoulder angle through the recording, with each of the eight repetitions shaded and three of them marked in amber because a movement check needs attention."}
+
+The video follows a patient through one session: live coaching, the recorded set, the scored report, and a question to the assistant. It ends with the therapist's view of the same patient.
+
+ArcTrac is a research prototype, not a medical device.
+
+## What we learned
+
+- A better model score is not a better product. The fine-tuned model won on keypoints and lost on the number patients actually see.
+- Keep decisions that affect safety in plain rules. The language model explains, and it cannot hide a warning.
+- Turn evaluations into gates. Once thresholds ran in CI, changing a model became one reviewed change.
+- A deploy script that has never run is not finished. Ours failed on its first real run.
+
+## Acknowledgments
+
+We thank the AC215 teaching staff, the AVA group at the University of Córdoba for the UCO dataset, the authors of REHAB24-6, and the authors of the open-access papers in the knowledge base.

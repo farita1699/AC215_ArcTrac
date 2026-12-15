@@ -8,7 +8,22 @@ physical therapist when clinical thresholds are crossed.
 
 Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
+![ArcTrac: the sign-in page's tagline, and the dashboard figure raising an arm toward its target](docs/m5/screenshots/cover.jpg)
+
+More pictures of the app are under [The application](#1-the-application).
+
+### Architecture
+
+Four containers do the work: a React app behind a small gateway, a FastAPI backend, a
+computer vision service (MediaPipe pose) and an agent service (retrieval and Gemini).
+They run on a GKE cluster and, from the same images, on Cloud Run. Both use one Cloud SQL
+database (Postgres with pgvector), one bucket and Vertex AI.
+
+![ArcTrac technical architecture: the GKE cluster, the same images on Cloud Run, and the Google Cloud services both use](docs/m5/diagrams/technical-architecture.svg)
+
+The design is described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), the cluster in
+[`docs/KUBERNETES.md`](docs/KUBERNETES.md) and the Cloud Run deployment in
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 [![CI](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml/badge.svg)](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml)
 
@@ -16,7 +31,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 
 | Requirement | Where |
 |---|---|
-| Deployment to a Kubernetes cluster | [`docs/KUBERNETES.md`](docs/KUBERNETES.md): manifests in [`deploy/k8s/`](deploy/k8s), `make k8s-cluster` and `make k8s-deploy` |
+| Deployment to a Kubernetes cluster | [`docs/KUBERNETES.md`](docs/KUBERNETES.md): manifests in [`deploy/k8s/`](deploy/k8s), `make k8s-cluster` and `make k8s-deploy`; the cluster in the [architecture diagram](docs/m5/diagrams/technical-architecture.svg) |
 | Scaling up and down by hand, with the commands, logs and screenshots | [Scaling](docs/KUBERNETES.md#scaling) and its [record of a run](docs/KUBERNETES.md#record-of-a-run): [`docs/m5/scaling-run.txt`](docs/m5/scaling-run.txt), [`docs/m5/deploy-run.txt`](docs/m5/deploy-run.txt) |
 | CI: unit tests of every container, integration and end-to-end tests on every pull request | [Continuous integration](#4-continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 | CD: roll out to the cluster when a change is merged into `main` | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [Deploying from GitHub](docs/KUBERNETES.md#deploying-from-github) |
@@ -40,7 +55,9 @@ The full lists are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#7-known-limi
 [`docs/ML_WORKFLOW.md`](docs/ML_WORKFLOW.md#known-limits). The ones a user or a grader
 meets first:
 
-- **The public app runs on Cloud Run.** The Kubernetes cluster costs money for every
+- **The public app runs on Cloud Run**, from the images of commit `b7ca6ad`: the same
+  features, with the interface as it was before the Milestone 5 redesign. The redesigned
+  interface in the screenshots runs on the cluster and locally. The Kubernetes cluster costs money for every
   hour it exists, so it is created for a run with `make k8s-cluster` and deleted after.
   The run of 15 December 2026 is recorded in [`docs/m5/`](docs/m5); the cluster's address
   may no longer answer when you read this.
@@ -70,7 +87,7 @@ meets first:
 | All services start with a single command, with no manual configuration | [One command](#2-start-everything-with-one-command) |
 | Automated tests: unit, integration and system (end-to-end), with measured coverage | [Tests and coverage](#3-automated-tests-and-coverage) |
 | Continuous integration with GitHub Actions: build, lint and tests on every commit | [Continuous integration](#4-continuous-integration) |
-| Architecture document for the components hosted in GCP, frontend included, and how they connect | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), with one-page [solution](docs/m4/diagrams/solution-architecture.svg) and [technical](docs/m4/diagrams/technical-architecture.svg) diagrams |
+| Architecture document for the components hosted in GCP, frontend included, and how they connect | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), with one-page [solution](docs/m4/diagrams/solution-architecture.svg) and [technical](docs/m4/diagrams/technical-architecture.svg) diagrams (the technical diagram [with the cluster](docs/m5/diagrams/technical-architecture.svg) came with Milestone 5) |
 
 ### 1. The application
 
@@ -81,30 +98,32 @@ physical therapist each get their own set of pages after signing in:
 
 | Who | Pages |
 |---|---|
-| Patient | Dashboard (recovery roadmap, movement against the target, adherence), Record an exercise (camera, live coaching or file upload), Sessions and the report of each one, Health check-in, Ask the assistant, Exercise guide, Recovery technology, Official handbooks, Profile and targets |
+| Patient | Dashboard (recovery roadmap, movement against the target, practice days), Record an exercise (camera, live coaching or file upload), Sessions and the report of each one, Health check-in, Exercise guide, Recovery technology, Official handbooks, Profile and targets. The assistant opens as a panel from a button in the corner of every page |
 | Physical therapist | Patients (everyone linked with the therapist's code), one patient's sessions, check-ins and targets, the same reference pages, Profile with the link code |
 
 What was added since Milestone 3 is listed in
 [Application features added after Milestone 3](#application-features-added-after-milestone-3).
 
-The screenshots below are from a local run with made-up demo data (a fictional patient
-and therapist). The assistant's reply is the offline one: quoted passages with their
-sources, as it answers without Gemini.
+The screenshots below show the interface as it is on `main` (redesigned for Milestone 5).
+They are from a local run with made-up demo data: a fictional patient and therapist, and
+the sample clips uploaded as that patient. The assistant's reply is the offline one:
+quoted passages with their sources, as it answers without Gemini.
 
 | Patient dashboard | Session report |
 |---|---|
-| ![Patient dashboard: recovery roadmap, movement against the target, practice days](docs/m4/screenshots/dashboard.png) | ![Session report: measurements, angle through the recording, movement checks, recommendation](docs/m4/screenshots/session-report.png) |
+| ![Patient dashboard: recovery roadmap, the latest recording as a figure against the target and limit, score by session, practice days, recent sessions](docs/m5/screenshots/dashboard.png) | ![Session report: measurements, shoulder angle through the recording with replay, movement checks, recommendation with its sources](docs/m5/screenshots/session-report.png) |
 
 | Record an exercise | Ask the assistant |
 |---|---|
-| ![Record an exercise: choose the exercise, set up, record or upload](docs/m4/screenshots/record.png) | ![Ask the assistant: an answer with its sources](docs/m4/screenshots/assistant.png) |
+| ![Record an exercise: choose the exercise, set up, then use the camera, live coaching or a video file](docs/m5/screenshots/record.png) | ![The assistant panel over the dashboard: an answer with its sources](docs/m5/screenshots/assistant.png) |
 
 | Therapist: one patient | Phone width |
 |---|---|
-| ![Therapist view of one patient: targets, practice days, score, sessions, check-ins](docs/m4/screenshots/therapist-patient.png) | ![Dashboard at phone width](docs/m4/screenshots/dashboard-phone.png) |
+| ![Therapist view of one patient: exercise targets, practice days, recovery score, sessions, check-ins](docs/m5/screenshots/therapist-patient.png) | ![Dashboard at phone width](docs/m5/screenshots/dashboard-phone.png) |
 
-More in [`docs/m4/screenshots`](docs/m4/screenshots): sign-in, exercise guide, health
-check-in and the therapist's patient list.
+More in [`docs/m5/screenshots`](docs/m5/screenshots): sign-in, the list of sessions, health
+check-in and the therapist's patient list. The interface as it was at Milestone 4 is in
+[`docs/m4/screenshots`](docs/m4/screenshots).
 
 ### 2. Start everything with one command
 
@@ -201,15 +220,16 @@ The `e2e` job is also the automated build: a `Dockerfile` that no longer builds,
 service that does not become healthy, fails it. Runs and their reports are under the
 repository's [Actions tab](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml).
 
-A run on the `milestone4` branch with all six jobs passing:
+A run on the `milestone4` branch with all six jobs passing (the `model-gate` job was added after it, for Milestone 5):
 
 ![CI run on GitHub Actions: backend, agent, gateway, cv-pipeline, frontend and end-to-end jobs all passed](docs/m4/screenshots/ci-run.webp)
 
 ## Application features added after Milestone 3
 
-These are in the code and run locally ([Getting started](#getting-started-read-this-first)).
-The Milestone 3 sections below describe the deployment as it was submitted; the deployed
-service stays on that version until the next `bash deploy/deploy.sh`.
+These are in the code, run locally ([Getting started](#getting-started-read-this-first))
+and are deployed. The Milestone 3 sections below describe the deployment as it was
+submitted then. What each deployment runs today is in the deployment status at the top of
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Feature | Code |
 |---|---|

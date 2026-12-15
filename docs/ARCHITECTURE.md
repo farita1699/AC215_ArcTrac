@@ -5,12 +5,11 @@ This document describes what the system does, which components run on Google Clo
 It is written for a reader who has not seen the code.
 Each statement was checked against the code and scripts in this repository. The files are linked so that the check can be repeated.
 
-> **Deployment status.** The code described here is the code on the branch `milestone4`.
-> Live coaching is on the branch `live-coaching-spike`, which builds on it.
-> The cloud deployment still runs the Milestone 3 images.
-> User accounts, the chat assistant, the research feed, the handbooks, the exercise guide and roadmap, adherence tracking, camera recording and the therapist portal run locally today.
-> They reach the cloud at the next `bash deploy/deploy.sh`.
-> That redeploy replaces the images. It does not change which cloud components exist or how they connect, apart from one new outbound call (Europe PMC). [Section 7](#7-known-limits-and-what-is-not-deployed-yet) lists what changes.
+> **Deployment status (15 December 2026).** The code described here is the code on `main`.
+> It is deployed in two ways, from the same images and on the same database, bucket and secrets.
+> Cloud Run is the deployment this document describes in detail (sections 3 and 4). Its services run the images of commit `b7ca6ad`: accounts, the assistant, the therapist portal and live coaching, with the interface as it was before the Milestone 5 redesign.
+> The GKE cluster of Milestone 5 was deployed from commit `bd52929`, which has the redesigned interface. Its objects, and how it differs from Cloud Run, are in [KUBERNETES.md](KUBERNETES.md).
+> [Section 7](#7-known-limits-and-what-is-not-deployed-yet) lists what is not deployed.
 
 Contents:
 
@@ -60,15 +59,17 @@ The system has four application containers and three kinds of managed storage or
 ### Overview diagrams
 
 Two one-page diagrams for presentations. Sections 2 and 3 give the detailed versions.
-The files are in [m4/diagrams/](m4/diagrams), as SVG and as PNG for slides.
+The files are in [m4/diagrams/](m4/diagrams) and [m5/diagrams/](m5/diagrams), as SVG and as PNG for slides.
 
 Solution architecture: who does what (process), what runs (execution) and where data is kept (state).
 
 ![ArcTrac solution architecture: process, execution and state](m4/diagrams/solution-architecture.svg)
 
-Technical architecture: the same parts as they are deployed on Google Cloud.
+Technical architecture: the same parts as they are deployed on Google Cloud, on the GKE cluster and on Cloud Run.
 
-![ArcTrac technical architecture on Google Cloud](m4/diagrams/technical-architecture.svg)
+![ArcTrac technical architecture on Google Cloud: the GKE cluster, the same images on Cloud Run, and the services both use](m5/diagrams/technical-architecture.svg)
+
+The Milestone 4 version of this diagram, with Cloud Run only, is [m4/diagrams/technical-architecture.svg](m4/diagrams/technical-architecture.svg).
 
 ## 2. Solution architecture
 
@@ -657,9 +658,9 @@ Each Python container has its own `pyproject.toml` and `uv.lock`. The frontend h
 
 ### 7.1 Not deployed yet
 
-- **The cloud runs the Milestone 3 images.** In that version there are no accounts and every request acts as the demo patient. The following exist in the code on this branch and run locally, and reach the cloud at the next `bash deploy/deploy.sh`: accounts for patients and therapists, the chat assistant, the research feed, the handbooks, the exercise guide and roadmap, adherence tracking, camera recording and the PT portal.
-- **What that redeploy changes in the cloud.** No resource is added or removed, apart from the optional demo password secret. The four services and two jobs get new images. The backend adds the new tables and columns to the existing database on start. The backend starts calling Europe PMC. The seed job creates the demo sign-ins only if a demo password secret is named with `DEMO_SECRET`. Without it, the existing demo patient's data has no sign-in attached.
-- **After that redeploy every API call needs a signed-in session**, apart from the health checks, registering and signing in. Scripts written for the Milestone 3 API must sign in first.
+- **The redesigned interface on Cloud Run.** The Cloud Run services run the images of commit `b7ca6ad`. The interface redesigned for Milestone 5 runs on the GKE cluster (commit `bd52929`) and locally, and reaches Cloud Run at the next `bash deploy/deploy.sh`. That redeploy replaces the four images and changes no other cloud component.
+- **The GKE cluster is not kept running.** It is created for a run and deleted after, because it costs money for every hour it exists ([KUBERNETES.md](KUBERNETES.md#known-limits)).
+- **Every API call needs a signed-in session**, apart from the health checks, registering and signing in. Scripts written for the Milestone 3 API, which had no accounts, must sign in first. The seed job creates the demo sign-ins only if a demo password secret is named with `DEMO_SECRET`.
 - **E-mail to the PT** is not configured in the cloud. The button answers 503 until `ARCTRAC_SMTP_*` is set on the backend.
 - **The fine-tuned pose model** is not deployed. It followed the dataset's markers more closely but made ArcTrac's peak angle worse, so the service keeps MediaPipe ([README](../README.md)).
 - **An alert on the uptime check** is not created by the script. It needs a notification channel and is added in the console.
@@ -670,7 +671,7 @@ Each Python container has its own `pyproject.toml` and `uv.lock`. The frontend h
 - **One service account for everything.** All services and jobs run as the default compute service account with the Editor role. Separate accounts with narrower roles are not set up.
 - **No job queue.** The analysis runs in a background task inside the backend instance. If that instance stops during an analysis, the session keeps its `queued` or `processing` status and nothing retries it.
 - **Upload size.** Cloud Run rejects requests above 32 MiB over HTTP/1, so a long phone video must be trimmed or compressed. Uploading directly to Cloud Storage would lift this.
-- **Live coaching.** It is not deployed yet and has been tested with recorded clips played as a camera in desktop Chrome, not yet on phones or in Safari. The frame rate was measured on a laptop only ([cv/live_devices.md](cv/live_devices.md)); there is no check yet that warns on a device too slow to track at a usable rate. It needs WebGL, also when the model runs on the processor; a browser without it is told so before the camera is asked for or the model downloaded. Repetitions are counted with one rule on both sides ([cv/README.md](cv/README.md), "Counting repetitions"), and on the same landmarks the live count matched the service in all 19 front and oblique sets of [cv/live_agreement.md](cv/live_agreement.md). The browser's own pose model and frame rate are not part of that comparison. The rule counts every attempt, also one far below the target, and has not been tested on movements smaller than about 85°; the two evaluation reports of the CV service were made with the earlier rule and have to be run again (`make eval-cv`, `make eval-rehab24`). Filmed side-on, abduction is tracked poorly. External rotation cannot be coached. Its form thresholds copy the server's and share their limits (below). The voice depends on the browser's speech synthesis. A set is recorded for at most 120 seconds, and the upload limit below applies to it. The frontend image build now downloads the pose model, so it needs network access to `storage.googleapis.com`.
+- **Live coaching.** It has been tested with recorded clips played as a camera in desktop Chrome, not yet on phones or in Safari. The frame rate was measured on a laptop only ([cv/live_devices.md](cv/live_devices.md)); there is no check yet that warns on a device too slow to track at a usable rate. It needs WebGL, also when the model runs on the processor; a browser without it is told so before the camera is asked for or the model downloaded. Repetitions are counted with one rule on both sides ([cv/README.md](cv/README.md), "Counting repetitions"), and on the same landmarks the live count matched the service in all 19 front and oblique sets of [cv/live_agreement.md](cv/live_agreement.md). The browser's own pose model and frame rate are not part of that comparison. The rule counts every attempt, also one far below the target, and has not been tested on movements smaller than about 85°; the two evaluation reports of the CV service were made with the earlier rule and have to be run again (`make eval-cv`, `make eval-rehab24`). Filmed side-on, abduction is tracked poorly. External rotation cannot be coached. Its form thresholds copy the server's and share their limits (below). The voice depends on the browser's speech synthesis. A set is recorded for at most 120 seconds, and the upload limit below applies to it. The frontend image build now downloads the pose model, so it needs network access to `storage.googleapis.com`.
 - **Computer vision.** External rotation is not measured. Videos are analysed up to 180 seconds. The service runs on CPU. The movement-check thresholds were calibrated to limit false alarms on clean recordings and are not yet tested on recordings with deliberate faults ([cv/README.md](cv/README.md)).
 - **Database.** The instance is the smallest tier, in one zone, with backups off. Schema changes are applied by startup code, not by a migration tool.
 - **Vector search** is an exact scan. This is adequate for the present index and would need an approximate index for a much larger one.
