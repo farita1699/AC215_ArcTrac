@@ -992,3 +992,28 @@ trend contradiction, no new load. Reports and every answer:
 
 After pulling changes that touch a `Dockerfile`, `pyproject.toml`, `uv.lock` or
 `package.json`, run `make up` again — it rebuilds only what changed.
+
+## Acknowledgments
+
+We thank the AVA group (Aplicaciones de la Visión Artificial) at the University of
+Córdoba for the UCO Physical Rehabilitation dataset, which they shared with us on request
+for non-commercial academic research. The pose models are evaluated and fine-tuned on it:
+
+> Aguilar-Ortega, R., Berral-Soler, R., Jiménez-Velasco, I., Romero-Ramírez, F. J.,
+> García-Marín, M., Zafra-Palma, J., Muñoz-Salinas, R., Medina-Carnicer, R., Marín-Jiménez, M. J.
+> "UCO Physical Rehabilitation: New Dataset and Study of Human Pose Estimation Methods on
+> Physical Rehabilitation Exercises." *Sensors* 23(21):8862, 2023.
+> [doi:10.3390/s23218862](https://doi.org/10.3390/s23218862) ·
+> <https://github.com/AVAuco/ucophyrehab>
+
+The dataset is for research use only and is not redistributed here: this repository holds
+no videos, frames or annotations from it, only our own results. To obtain it, ask the
+authors (see their repository).
+
+We also thank the authors of REHAB24-6 (Černek, Sedmidubský, Budíková, "REHAB24-6:
+Physical Therapy Dataset for Analyzing Pose Estimation Methods", SISAP 2024;
+[Zenodo](https://zenodo.org/records/13305826), CC BY-NC 4.0), the authors of the
+UCOPhyRehab++ repetition labels ([Zenodo](https://doi.org/10.5281/zenodo.17935737),
+CC BY 4.0), the authors of the open-access papers in the knowledge base, and the AC215
+teaching staff. Sources, licences and terms of use for each dataset:
+[`docs/DATA_VERSIONING.md`](docs/DATA_VERSIONING.md).
