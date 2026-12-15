@@ -18,17 +18,23 @@ dirty=$([ -z "$(git status --porcelain)" ] || echo -dirty)
 TAG=${TAG:-$(git rev-parse --short HEAD)$dirty}
 
 # Fills the names of deploy/config.sh into the manifests.
+# Each file starts a new YAML document: without the separator the last object of one
+# file and the first of the next would be read as one.
 render() {
-  sed -e "s|__REGISTRY__|$REGISTRY|g" -e "s|__TAG__|$TAG|g" -e "s|__PROJECT__|$PROJECT|g" \
-      -e "s|__SQL_CONNECTION__|$SQL_CONNECTION|g" -e "s|__BUCKET__|$BUCKET|g" \
-      -e "s|__DB_SECRET__|$DB_SECRET|g" -e "s|__ACCESS_SECRET__|$ACCESS_SECRET|g" \
-      -e "s|__GEMINI_MODEL__|$GEMINI_MODEL|g" -e "s|__IP_NAME__|$IP_NAME|g" \
-      -e "s|__DOMAIN__|$DOMAIN|g" "$@"
+  local file
+  for file in "$@"; do
+    echo "---"
+    sed -e "s|__REGISTRY__|$REGISTRY|g" -e "s|__TAG__|$TAG|g" -e "s|__PROJECT__|$PROJECT|g" \
+        -e "s|__SQL_CONNECTION__|$SQL_CONNECTION|g" -e "s|__BUCKET__|$BUCKET|g" \
+        -e "s|__DB_SECRET__|$DB_SECRET|g" -e "s|__ACCESS_SECRET__|$ACCESS_SECRET|g" \
+        -e "s|__GEMINI_MODEL__|$GEMINI_MODEL|g" -e "s|__IP_NAME__|$IP_NAME|g" \
+        -e "s|__DOMAIN__|$DOMAIN|g" "$file"
+  done
 }
 
 if [ -n "${RENDER_ONLY:-}" ]; then
   DOMAIN=${DOMAIN:-arctrac.example.com}
-  for f in base backend cv agent frontend network ingress jobs; do echo "---"; render "$K8S/$f.yaml"; done
+  for f in base backend cv agent frontend network ingress jobs; do render "$K8S/$f.yaml"; done
   exit 0
 fi
 

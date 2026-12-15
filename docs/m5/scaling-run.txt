@@ -1,0 +1,93 @@
+# Scaling arctrac-cv by hand on the GKE cluster arctrac (project arctrac-team, us-central1-a)
+# Images at commit bd52929. Times are UTC.
+
+## 2026-12-15T00:20:38Z  before
+
+$ kubectl get nodes
+NAME                                     STATUS   ROLES    AGE   VERSION
+gke-arctrac-default-pool-45d19b49-3s42   Ready    <none>   10m   v1.36.6-gke.1146000
+gke-arctrac-default-pool-45d19b49-6wr4   Ready    <none>   10m   v1.36.6-gke.1146000
+
+$ kubectl -n arctrac get deployments
+NAME               READY   UP-TO-DATE   AVAILABLE   AGE
+arctrac-agent      1/1     1            1           57s
+arctrac-backend    1/1     1            1           58s
+arctrac-cv         1/1     1            1           57s
+arctrac-frontend   2/2     2            2           56s
+
+$ kubectl -n arctrac get pods -l app=arctrac-cv -o wide
+NAME                          READY   STATUS    RESTARTS   AGE   IP           NODE                                     NOMINATED NODE   READINESS GATES
+arctrac-cv-6d4fd7d76c-j8cxl   1/1     Running   0          57s   10.60.0.16   gke-arctrac-default-pool-45d19b49-6wr4   <none>           <none>
+
+## 2026-12-15T00:20:39Z  scale up: 1 -> 3 replicas
+
+$ kubectl -n arctrac scale deployment/arctrac-cv --replicas=3
+deployment.apps/arctrac-cv scaled
+
+$ kubectl -n arctrac get pods -l app=arctrac-cv
+NAME                          READY   STATUS              RESTARTS   AGE
+arctrac-cv-6d4fd7d76c-2zjml   0/1     Pending             0          0s
+arctrac-cv-6d4fd7d76c-j8cxl   1/1     Running             0          58s
+arctrac-cv-6d4fd7d76c-sr8qj   0/1     ContainerCreating   0          0s
+
+$ kubectl -n arctrac rollout status deployment/arctrac-cv --timeout=600s
+Waiting for deployment "arctrac-cv" rollout to finish: 1 of 3 updated replicas are available...
+Waiting for deployment "arctrac-cv" rollout to finish: 2 of 3 updated replicas are available...
+deployment "arctrac-cv" successfully rolled out
+
+## 2026-12-15T00:21:05Z  after scaling up
+
+$ kubectl -n arctrac get deployments
+NAME               READY   UP-TO-DATE   AVAILABLE   AGE
+arctrac-agent      1/1     1            1           84s
+arctrac-backend    1/1     1            1           85s
+arctrac-cv         3/3     3            3           84s
+arctrac-frontend   2/2     2            2           83s
+
+$ kubectl -n arctrac get pods -l app=arctrac-cv -o wide
+NAME                          READY   STATUS    RESTARTS   AGE   IP           NODE                                     NOMINATED NODE   READINESS GATES
+arctrac-cv-6d4fd7d76c-2zjml   1/1     Running   0          26s   10.60.0.18   gke-arctrac-default-pool-45d19b49-6wr4   <none>           <none>
+arctrac-cv-6d4fd7d76c-j8cxl   1/1     Running   0          84s   10.60.0.16   gke-arctrac-default-pool-45d19b49-6wr4   <none>           <none>
+arctrac-cv-6d4fd7d76c-sr8qj   1/1     Running   0          26s   10.60.1.11   gke-arctrac-default-pool-45d19b49-3s42   <none>           <none>
+
+$ kubectl -n arctrac get endpoints arctrac-cv
+Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice
+NAME         ENDPOINTS                                         AGE
+arctrac-cv   10.60.0.16:8001,10.60.0.18:8001,10.60.1.11:8001   85s
+
+$ kubectl get nodes
+NAME                                     STATUS   ROLES    AGE   VERSION
+gke-arctrac-default-pool-45d19b49-3s42   Ready    <none>   10m   v1.36.6-gke.1146000
+gke-arctrac-default-pool-45d19b49-6wr4   Ready    <none>   10m   v1.36.6-gke.1146000
+
+## 2026-12-15T00:25:17Z  scale down: 3 -> 1 replica
+
+$ kubectl -n arctrac scale deployment/arctrac-cv --replicas=1
+deployment.apps/arctrac-cv scaled
+
+$ kubectl -n arctrac get pods -l app=arctrac-cv
+NAME                          READY   STATUS        RESTARTS   AGE
+arctrac-cv-6d4fd7d76c-2zjml   1/1     Terminating   0          4m39s
+arctrac-cv-6d4fd7d76c-j8cxl   1/1     Terminating   0          5m37s
+arctrac-cv-6d4fd7d76c-sr8qj   1/1     Running       0          4m39s
+
+$ kubectl -n arctrac wait --for=delete pod -l app=arctrac-cv --field-selector=status.phase!=Running --timeout=120s
+
+## 2026-12-15T00:26:04Z  after scaling down
+
+$ kubectl -n arctrac get deployments
+NAME               READY   UP-TO-DATE   AVAILABLE   AGE
+arctrac-agent      1/1     1            1           6m22s
+arctrac-backend    1/1     1            1           6m23s
+arctrac-cv         1/1     1            1           6m22s
+arctrac-frontend   2/2     2            2           6m21s
+
+$ kubectl -n arctrac get pods -l app=arctrac-cv -o wide
+NAME                          READY   STATUS    RESTARTS   AGE     IP           NODE                                     NOMINATED NODE   READINESS GATES
+arctrac-cv-6d4fd7d76c-sr8qj   1/1     Running   0          5m25s   10.60.1.11   gke-arctrac-default-pool-45d19b49-3s42   <none>           <none>
+
+$ kubectl -n arctrac get events --field-selector involvedObject.name=arctrac-cv --sort-by=.lastTimestamp
+LAST SEEN   TYPE     REASON              OBJECT                  MESSAGE
+6m23s       Normal   ScalingReplicaSet   deployment/arctrac-cv   Scaled up replica set arctrac-cv-6d4fd7d76c from 0 to 1
+5m25s       Normal   ScalingReplicaSet   deployment/arctrac-cv   Scaled up replica set arctrac-cv-6d4fd7d76c from 1 to 3
+47s         Normal   ScalingReplicaSet   deployment/arctrac-cv   Scaled down replica set arctrac-cv-6d4fd7d76c from 3 to 1

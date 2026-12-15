@@ -127,8 +127,32 @@ gets no new requests while it finishes the ones it has, so the app stays up duri
 directions. The node pool grows on its own (up to `NODE_MAX`) when the new pods do not
 fit on the nodes there are.
 
-Record of a run: the output of the commands above and screenshots of the Workloads page
-go in [`docs/m5/`](m5/) once the cluster is up.
+### Record of a run
+
+On 15 December 2026 (UTC) the cluster was created, the images of commit `bd52929` were
+rolled out, and `arctrac-cv` was scaled from 1 replica to 3 and back to 1.
+
+- [`m5/deploy-run.txt`](m5/deploy-run.txt): the output of `cluster.sh` and `deploy.sh`,
+  and the health check answering on the public address.
+- [`m5/scaling-run.txt`](m5/scaling-run.txt): the commands above with their output. The
+  two new pods were ready 26 seconds after the scale command, one on each node, and the
+  Service listed three endpoints. Scaling down left the pod on the second node running.
+
+Scaled up, in the Google Cloud console (Workloads, then the `arctrac-cv` Deployment):
+
+![Workloads page of the cluster: arctrac-cv shows 3/3 pods, agent and backend 1/1, frontend 2/2](m5/k8s-workloads-scaled-up.png)
+
+![arctrac-cv Deployment details: 3 updated, 3 ready, 3 available, and three managed pods running](m5/k8s-cv-3-replicas.png)
+
+Scaled down again:
+
+![Workloads page of the cluster: arctrac-cv back at 1/1 pods](m5/k8s-workloads-scaled-down.png)
+
+![arctrac-cv Deployment details: 1 updated, 1 ready, 1 available, and one managed pod running](m5/k8s-cv-1-replica.png)
+
+The app answering on the cluster's address (the access code page of the gateway):
+
+![ArcTrac's access code page served from the cluster's public address](m5/k8s-app-access-code.png)
 
 ## Operating it
 

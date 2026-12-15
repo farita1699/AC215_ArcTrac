@@ -17,7 +17,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design.
 | Requirement | Where |
 |---|---|
 | Deployment to a Kubernetes cluster | [`docs/KUBERNETES.md`](docs/KUBERNETES.md): manifests in [`deploy/k8s/`](deploy/k8s), `make k8s-cluster` and `make k8s-deploy` |
-| Scaling up and down by hand, with the commands | [Scaling](docs/KUBERNETES.md#scaling) |
+| Scaling up and down by hand, with the commands, logs and screenshots | [Scaling](docs/KUBERNETES.md#scaling) and its [record of a run](docs/KUBERNETES.md#record-of-a-run): [`docs/m5/scaling-run.txt`](docs/m5/scaling-run.txt), [`docs/m5/deploy-run.txt`](docs/m5/deploy-run.txt) |
 | CI: unit tests of every container, integration and end-to-end tests on every pull request | [Continuous integration](#4-continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 | CD: roll out to the cluster when a change is merged into `main` | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [Deploying from GitHub](docs/KUBERNETES.md#deploying-from-github) |
 | Line coverage of at least 70%, and what the tests do not reach | [Tests and coverage](#3-automated-tests-and-coverage): 83% to 99% per component |
@@ -42,8 +42,8 @@ meets first:
 
 - **The public app runs on Cloud Run.** The Kubernetes cluster costs money for every
   hour it exists, so it is created for a run with `make k8s-cluster` and deleted after.
-  When this was written the cluster did not exist in `arctrac-team`, and the record of a
-  scaling run (command output and screenshots) was not yet in [`docs/m5/`](docs/m5).
+  The run of 15 December 2026 is recorded in [`docs/m5/`](docs/m5); the cluster's address
+  may no longer answer when you read this.
 - **The deploy and ML pipeline jobs need a repository secret** (`GCP_SA_KEY`). Without
   it, and without a running cluster, they are skipped with a notice. Neither has
   completed a run on GitHub yet; the scripts they call are run by hand.

@@ -1,0 +1,121 @@
+# Deploying ArcTrac to the GKE cluster arctrac (project arctrac-team, us-central1-a), 2026-12-15 UTC
+# Output of deploy/k8s/cluster.sh and deploy/k8s/deploy.sh. The lines that copy the
+# literature files to the bucket and gcloud's progress dots are left out.
+
+## deploy/k8s/cluster.sh
+
+== APIs
+Operation "operations/acf.p2-143984321783-55ac5913-b068-44f9-b054-f58e2983c59b" finished successfully.
+== cluster arctrac (us-central1-a, 2 x e2-standard-4; creating one takes about 8 minutes)
+Creating cluster arctrac in us-central1-a...
+Created [https://container.googleapis.com/v1/projects/arctrac-team/zones/us-central1-a/clusters/arctrac].
+To inspect the contents of your cluster, go to: https://console.cloud.google.com/kubernetes/workload_/gcloud/us-central1-a/arctrac?project=arctrac-team
+kubeconfig entry generated for arctrac.
+NAME     LOCATION       MASTER_VERSION      MASTER_IP       MACHINE_TYPE   NODE_VERSION        NUM_NODES  STATUS   STACK_TYPE
+arctrac  us-central1-a  1.36.6-gke.1146000  104.154.193.70  e2-standard-4  1.36.6-gke.1146000  2          RUNNING  IPV4
+== public address arctrac-ip
+Created [https://www.googleapis.com/compute/v1/projects/arctrac-team/global/addresses/arctrac-ip].
+== kubectl credentials
+Fetching cluster endpoint and auth data.
+kubeconfig entry generated for arctrac.
+NAME                                     STATUS   ROLES    AGE   VERSION
+gke-arctrac-default-pool-45d19b49-3s42   Ready    <none>   69s   v1.36.6-gke.1146000
+gke-arctrac-default-pool-45d19b49-6wr4   Ready    <none>   68s   v1.36.6-gke.1146000
+
+Cluster ready. Public address: 34.117.203.25 (host name 34.117.203.25.sslip.io).
+Next:  deploy/k8s/deploy.sh
+
+## SKIP_BUILD=1 TAG=bd52929 deploy/k8s/deploy.sh   (images built by Cloud Build in the run before)
+
+== model gate (params.yaml, model_gate)
+### Model gate (serving model: full)
+| | Group | Metric | Value | Must be | File |
+|---|---|---|---|---|---|
+| pass | serving | `full.pck_0_2` | 0.563 | >= 0.5 | `metrics/uco_pose_eval.json` |
+| pass | serving | `full.arm_angle_error_deg` | 6.5 | <= 8.0 | `metrics/uco_pose_eval.json` |
+| pass | serving | `full.as_is.gate_pass_rate` | 0.911 | >= 0.85 | `metrics/uco_pose_eval.json` |
+| pass | serving | `full.as_is.rep_exact_rate` | 0.868 | >= 0.8 | `metrics/uco_pose_eval.json` |
+| pass | serving | `full.as_is.side_correct_rate` | 0.904 | >= 0.85 | `metrics/uco_pose_eval.json` |
+| pass | serving | `full.cpu_total_ms_per_frame` | 10.09 | <= 33.0 | `metrics/uco_pose_eval.json` |
+| pass | serving | `full.frame_mae_deg` | 14.9 | <= 18.0 | `metrics/rehab24_pose_eval.json` |
+| pass | serving | `full.gate_pass_rate` | 0.885 | >= 0.8 | `metrics/rehab24_pose_eval.json` |
+| pass | serving | `ARG POSE_MODEL` | full | = full (model_gate.serving_model) | `services/cv-pipeline/Dockerfile` |
+9 of 9 checks pass.
+== project arctrac-team, cluster arctrac (us-central1-a), images us-central1-docker.pkg.dev/arctrac-team/arctrac/*:bd52929, pose model full
+Fetching cluster endpoint and auth data.
+kubeconfig entry generated for arctrac.
+== RAG sources -> gs://arctrac-team-app/literature
+At file://data\literature\**, worker process 3804 thread 30012 listed 60...
+WARNING: The following characters are invalid in Windows file and directory names: /:*?"<>|
+Renaming 8de87d420f24c35fbe1f73be2b4980f56a8e2317.ta_literature_** to 8de87d420f24c35fbe1f73be2b4980f56a8e2317.ta_literature_$2$2At gs://arctrac-team-app/literature/**, worker process 3804 thread 30012 listed 60...
+WARNING: The following characters are invalid in Windows file and directory names: /:*?"<>|
+Renaming 4e38e1fe7496c1fe30039dd1bf4527032505a4ef.pp_literature_** to 4e38e1fe7496c1fe30039dd1bf4527032505a4ef.pp_literature_$2$2  
+== namespace, settings, network policies
+namespace/arctrac unchanged
+configmap/arctrac-config unchanged
+configmap/arctrac-scripts created
+networkpolicy.networking.k8s.io/backend-from-frontend created
+networkpolicy.networking.k8s.io/cv-from-backend unchanged
+networkpolicy.networking.k8s.io/agent-from-backend unchanged
+== jobs: demo patient (idempotent), RAG index (re-embeds only changed sources)
+job.batch/arctrac-seed created
+job.batch/arctrac-literature-sync created
+job.batch/arctrac-seed condition met
+job.batch/arctrac-literature-sync condition met
+== services
+persistentvolumeclaim/arctrac-videos created
+deployment.apps/arctrac-backend created
+service/arctrac-backend created
+deployment.apps/arctrac-cv created
+service/arctrac-cv created
+deployment.apps/arctrac-agent created
+service/arctrac-agent created
+deployment.apps/arctrac-frontend created
+backendconfig.cloud.google.com/arctrac-frontend created
+service/arctrac-frontend created
+Waiting for deployment "arctrac-cv" rollout to finish: 0 of 1 updated replicas are available...
+deployment "arctrac-cv" successfully rolled out
+deployment "arctrac-agent" successfully rolled out
+deployment "arctrac-backend" successfully rolled out
+deployment "arctrac-frontend" successfully rolled out
+== load balancer and certificate for 34.117.203.25.sslip.io
+managedcertificate.networking.gke.io/arctrac-cert created
+Warning: annotation "kubernetes.io/ingress.class" is deprecated, please use 'spec.ingressClassName' instead
+ingress.networking.k8s.io/arctrac created
+NAME                               READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                             SELECTOR
+deployment.apps/arctrac-agent      1/1     1            1           34s   agent        us-central1-docker.pkg.dev/arctrac-team/arctrac/agent:bd52929      app=arctrac-agent
+deployment.apps/arctrac-backend    1/1     1            1           35s   backend      us-central1-docker.pkg.dev/arctrac-team/arctrac/backend:bd52929    app=arctrac-backend
+deployment.apps/arctrac-cv         1/1     1            1           34s   cv           us-central1-docker.pkg.dev/arctrac-team/arctrac/cv:bd52929         app=arctrac-cv
+deployment.apps/arctrac-frontend   2/2     2            2           33s   frontend     us-central1-docker.pkg.dev/arctrac-team/arctrac/frontend:bd52929   app=arctrac-frontend
+NAME                                    READY   STATUS      RESTARTS   AGE     IP           NODE                                     NOMINATED NODE   READINESS GATES
+pod/arctrac-agent-6dfd7ddf86-69g49      2/2     Running     0          33s     10.60.1.8    gke-arctrac-default-pool-45d19b49-3s42   <none>           <none>
+pod/arctrac-backend-557dff8cbb-kqvhj    2/2     Running     0          34s     10.60.1.10   gke-arctrac-default-pool-45d19b49-3s42   <none>           <none>
+pod/arctrac-cv-6d4fd7d76c-j8cxl         1/1     Running     0          34s     10.60.0.16   gke-arctrac-default-pool-45d19b49-6wr4   <none>           <none>
+pod/arctrac-frontend-59646dbb6b-7vhv5   1/1     Running     0          33s     10.60.1.9    gke-arctrac-default-pool-45d19b49-3s42   <none>           <none>
+pod/arctrac-frontend-59646dbb6b-hfnlr   1/1     Running     0          33s     10.60.0.17   gke-arctrac-default-pool-45d19b49-6wr4   <none>           <none>
+pod/arctrac-literature-sync-nx9vj       0/2     Completed   0          2m42s   10.60.1.7    gke-arctrac-default-pool-45d19b49-3s42   <none>           <none>
+pod/arctrac-seed-x8rc8                  0/2     Completed   0          2m42s   10.60.1.6    gke-arctrac-default-pool-45d19b49-3s42   <none>           <none>
+Deployed bd52929 to arctrac.
+  app:     https://34.117.203.25.sslip.io            (asks for the access code)
+           http://34.117.203.25                 (answers first; no camera without HTTPS)
+  health:  http://34.117.203.25/gateway/health  (no code; add ?deep=1 to check the backend too)
+A new load balancer needs about 5 minutes before it answers, and the certificate 15 to
+60 minutes more:   kubectl -n arctrac get ingress,managedcertificate
+Scale a service:   kubectl -n arctrac scale deployment/arctrac-cv --replicas=3
+
+## the public address, once the load balancer answered
+
+$ curl http://34.117.203.25/gateway/health
+{"gateway":"ok"}
+(HTTP 200)
+
+$ curl http://34.117.203.25/gateway/health?deep=1
+{"status":"ok","gateway":"ok"}
+(HTTP 200)
+
+$ kubectl -n arctrac get ingress,managedcertificate
+NAME                                CLASS    HOSTS   ADDRESS         PORTS   AGE
+ingress.networking.k8s.io/arctrac   <none>   *       34.117.203.25   80      6m40s
+
+NAME                                                AGE     STATUS
+managedcertificate.networking.gke.io/arctrac-cert   6m40s   Provisioning
