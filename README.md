@@ -18,6 +18,9 @@ Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 - It is deployed for **about five days, from 15 December 2026** (to about 20 December).
   After that the cluster is deleted and the address no longer answers. To run ArcTrac
   yourself, see [Getting started](#getting-started-read-this-first).
+- **Some networks block the address.** If the page does not load, or a warning such as
+  "This site could be risky" appears in its place, see
+  [Known issues](#known-issues-and-limitations).
 
 More pictures of the app are under [The application](#1-the-application).
 
@@ -70,6 +73,15 @@ meets first:
   20 December. The cluster costs money for every hour it exists, so it is deleted after
   that and the address stops answering; `make k8s-cluster` and `make k8s-deploy` bring it
   back. The deploy of 15 December is recorded in [`docs/m5/`](docs/m5).
+- **Some networks block the public address.** Seen on 15 December 2026 from a home
+  connection whose provider runs a security filter ("Advanced Security"):
+  `https://34.117.203.25.sslip.io` closed without sending a page, and the `http://`
+  address was sent to a warning page, "This site could be risky", served from
+  `safebrowse.io`. The app was not reached at all, so the block is the network's. The
+  likely reason is the host name: `sslip.io` is a free DNS service open to anyone, and
+  filters of this kind tend to distrust names on it. Try another network first (mobile
+  data, a campus network). A domain of the team's own, set with `DOMAIN=`
+  ([`docs/KUBERNETES.md`](docs/KUBERNETES.md)), would avoid the problem.
 - **The Cloud Run deployment is no longer running.** It served Milestones 3 and 4 and
   was taken down on 15 December 2026: four services and two jobs. Its address,
   `arctrac-frontend-143984321783.us-central1.run.app`, answers 404. The database, bucket,
