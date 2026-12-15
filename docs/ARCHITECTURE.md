@@ -6,9 +6,8 @@ It is written for a reader who has not seen the code.
 Each statement was checked against the code and scripts in this repository. The files are linked so that the check can be repeated.
 
 > **Deployment status (15 December 2026).** The code described here is the code on `main`.
-> It is deployed in two ways, from the same images and on the same database, bucket and secrets.
-> Cloud Run is the deployment this document describes in detail (sections 3 and 4). Its services run the images of commit `b7ca6ad`: accounts, the assistant, the therapist portal and live coaching, with the interface as it was before the Milestone 5 redesign.
-> The GKE cluster of Milestone 5 was deployed from commit `bd52929`, which has the redesigned interface. Its objects, and how it differs from Cloud Run, are in [KUBERNETES.md](KUBERNETES.md).
+> It runs on the GKE cluster of Milestone 5, deployed from commit `bd52929`. The cluster serves the app at <https://34.117.203.25.sslip.io>, behind the access code, for about five days from 15 December 2026. Its objects, and how it differs from Cloud Run, are in [KUBERNETES.md](KUBERNETES.md).
+> Sections 3 and 4 describe the Cloud Run deployment of Milestones 3 and 4 in detail. Its four services and two jobs were taken down on 15 December 2026. The description is kept because the cluster uses the same images, database, bucket, secrets and Vertex AI models, and because `bash deploy/deploy.sh` brings Cloud Run back as described.
 > [Section 7](#7-known-limits-and-what-is-not-deployed-yet) lists what is not deployed.
 
 Contents:
@@ -65,9 +64,9 @@ Solution architecture: who does what (process), what runs (execution) and where 
 
 ![ArcTrac solution architecture: process, execution and state](m4/diagrams/solution-architecture.svg)
 
-Technical architecture: the same parts as they are deployed on Google Cloud, on the GKE cluster and on Cloud Run.
+Technical architecture: the same parts as they are deployed on Google Cloud, on the GKE cluster.
 
-![ArcTrac technical architecture on Google Cloud: the GKE cluster, the same images on Cloud Run, and the services both use](m5/diagrams/technical-architecture.svg)
+![ArcTrac technical architecture on Google Cloud: the GKE cluster and the services it uses](m5/diagrams/technical-architecture.svg)
 
 The Milestone 4 version of this diagram, with Cloud Run only, is [m4/diagrams/technical-architecture.svg](m4/diagrams/technical-architecture.svg).
 
@@ -658,8 +657,8 @@ Each Python container has its own `pyproject.toml` and `uv.lock`. The frontend h
 
 ### 7.1 Not deployed yet
 
-- **The redesigned interface on Cloud Run.** The Cloud Run services run the images of commit `b7ca6ad`. The interface redesigned for Milestone 5 runs on the GKE cluster (commit `bd52929`) and locally, and reaches Cloud Run at the next `bash deploy/deploy.sh`. That redeploy replaces the four images and changes no other cloud component.
-- **The GKE cluster is not kept running.** It is created for a run and deleted after, because it costs money for every hour it exists ([KUBERNETES.md](KUBERNETES.md#known-limits)).
+- **Cloud Run.** The four services and two jobs described in sections 3 and 4 were taken down on 15 December 2026. Until then they ran the images of commit `b7ca6ad`, with the interface as it was before the Milestone 5 redesign. The database, the bucket, the images and the secrets were kept. `bash deploy/deploy.sh` creates the services again at the same address. The uptime check of [deploy/monitoring.sh](../deploy/monitoring.sh) still points at the Cloud Run address and fails while the services are gone.
+- **The GKE cluster is not kept running.** It is kept for about five days from 15 December 2026 and deleted after, because it costs money for every hour it exists ([KUBERNETES.md](KUBERNETES.md#known-limits)).
 - **Every API call needs a signed-in session**, apart from the health checks, registering and signing in. Scripts written for the Milestone 3 API, which had no accounts, must sign in first. The seed job creates the demo sign-ins only if a demo password secret is named with `DEMO_SECRET`.
 - **E-mail to the PT** is not configured in the cloud. The button answers 503 until `ARCTRAC_SMTP_*` is set on the backend.
 - **The fine-tuned pose model** is not deployed. It followed the dataset's markers more closely but made ArcTrac's peak angle worse, so the service keeps MediaPipe ([README](../README.md)).

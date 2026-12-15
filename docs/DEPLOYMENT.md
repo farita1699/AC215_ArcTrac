@@ -1,5 +1,10 @@
 # Deployment on Google Cloud (Cloud Run)
 
+> **Status.** The Cloud Run services and jobs this guide describes were taken down on 15 December 2026.
+> The app now runs on the Kubernetes cluster ([KUBERNETES.md](KUBERNETES.md)).
+> The database, bucket, images and secrets were kept, so `bash deploy/deploy.sh` brings
+> Cloud Run back at the same address.
+
 The whole stack runs in the team project `arctrac-team`, region `us-central1`: the four
 containers of `docker-compose.yml` as Cloud Run services, Postgres + pgvector as Cloud
 SQL, uploaded videos and the RAG sources in a Cloud Storage bucket, and Gemini,

@@ -5,6 +5,8 @@ the team project `arctrac-team`. The cluster uses what the Cloud Run deployment
 ([`DEPLOYMENT.md`](DEPLOYMENT.md)) already set up: the same images in Artifact Registry,
 the same Cloud SQL database, the same bucket and the same secrets. Both deployments can
 run side by side on the same data, and accounts created on one work on the other.
+The Cloud Run services were taken down on 15 December 2026, so the cluster is the only
+deployment running; nothing it uses was removed.
 
 ```
 browser
@@ -90,6 +92,11 @@ your own (point its A record at the address first). A new load balancer takes ab
 minutes to answer and the certificate 15 to 60 minutes more; until then only `http://`
 answers, and a browser gives a page its camera only over HTTPS. Check with
 `kubectl -n arctrac get ingress,managedcertificate`.
+
+**Deployed now.** The cluster made on 15 December 2026 serves the app at
+<https://34.117.203.25.sslip.io>, behind the access code. It is kept for about five days (to
+about 20 December 2026) and then deleted with `bash deploy/k8s/cluster.sh delete`; after
+that the address no longer answers.
 
 ## Deploying from GitHub
 

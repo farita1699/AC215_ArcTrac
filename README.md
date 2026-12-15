@@ -10,20 +10,29 @@ Authors: Jerry Wan, Junhan Yang, Eric Yao, Cora Guo · Harvard AC215
 
 ![ArcTrac: the sign-in page's tagline, and the dashboard figure raising an arm toward its target](docs/m5/screenshots/cover.jpg)
 
+**Live app: <https://34.117.203.25.sslip.io>**, on the Kubernetes cluster.
+
+- It asks for an **access code** first. Teaching staff receive the code with the
+  submission; it is not written anywhere in this repository.
+- It is deployed for **about five days, from 15 December 2026** (to about 20 December).
+  After that the cluster is deleted and the address no longer answers. To run ArcTrac
+  yourself, see [Getting started](#getting-started-read-this-first).
+
 More pictures of the app are under [The application](#1-the-application).
 
 ### Architecture
 
 Four containers do the work: a React app behind a small gateway, a FastAPI backend, a
 computer vision service (MediaPipe pose) and an agent service (retrieval and Gemini).
-They run on a GKE cluster and, from the same images, on Cloud Run. Both use one Cloud SQL
-database (Postgres with pgvector), one bucket and Vertex AI.
+They run on a GKE cluster, with a Cloud SQL database (Postgres with pgvector), a bucket
+and Vertex AI.
 
-![ArcTrac technical architecture: the GKE cluster, the same images on Cloud Run, and the Google Cloud services both use](docs/m5/diagrams/technical-architecture.svg)
+![ArcTrac technical architecture: the GKE cluster and the Google Cloud services it uses](docs/m5/diagrams/technical-architecture.svg)
 
-The design is described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), the cluster in
-[`docs/KUBERNETES.md`](docs/KUBERNETES.md) and the Cloud Run deployment in
-[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+The design is described in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and the cluster in
+[`docs/KUBERNETES.md`](docs/KUBERNETES.md). The Cloud Run deployment of Milestones 3 and 4
+was taken down on 15 December 2026; its scripts and guide remain
+([`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)).
 
 [![CI](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml/badge.svg)](https://github.com/farita1699/AC215_ArcTrac/actions/workflows/ci.yml)
 
@@ -44,7 +53,7 @@ Where the four parts the README must have are:
 | Part | Where |
 |---|---|
 | Prerequisites and setup | [Getting started](#getting-started-read-this-first) |
-| Deployment | Kubernetes: [`docs/KUBERNETES.md`](docs/KUBERNETES.md). Cloud Run: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
+| Deployment | Kubernetes: [`docs/KUBERNETES.md`](docs/KUBERNETES.md). Cloud Run (the earlier deployment, no longer running): [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 | Usage and examples | [The application](#1-the-application), [Access the API](#4-access-the-api), [Everyday commands](#everyday-commands) |
 | Known issues and limitations | [Below](#known-issues-and-limitations) |
 
@@ -55,12 +64,16 @@ The full lists are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#7-known-limi
 [`docs/ML_WORKFLOW.md`](docs/ML_WORKFLOW.md#known-limits). The ones a user or a grader
 meets first:
 
-- **The public app runs on Cloud Run**, from the images of commit `b7ca6ad`: the same
-  features, with the interface as it was before the Milestone 5 redesign. The redesigned
-  interface in the screenshots runs on the cluster and locally. The Kubernetes cluster costs money for every
-  hour it exists, so it is created for a run with `make k8s-cluster` and deleted after.
-  The run of 15 December 2026 is recorded in [`docs/m5/`](docs/m5); the cluster's address
-  may no longer answer when you read this.
+- **The public app is up for about five days.** It runs on the Kubernetes cluster at
+  <https://34.117.203.25.sslip.io>, behind the access code, from 15 December 2026 to about
+  20 December. The cluster costs money for every hour it exists, so it is deleted after
+  that and the address stops answering; `make k8s-cluster` and `make k8s-deploy` bring it
+  back. The deploy of 15 December is recorded in [`docs/m5/`](docs/m5).
+- **The Cloud Run deployment is no longer running.** It served Milestones 3 and 4 and
+  was taken down on 15 December 2026: four services and two jobs. Its address,
+  `arctrac-frontend-143984321783.us-central1.run.app`, answers 404, and so does the QR
+  code that pointed to it. The database, bucket, images and secrets were kept, and
+  `bash deploy/deploy.sh` brings the services back at the same address.
 - **The deploy and ML pipeline jobs need a repository secret** (`GCP_SA_KEY`). Without
   it, and without a running cluster, they are skipped with a notice. Neither has
   completed a run on GitHub yet; the scripts they call are run by hand.
@@ -74,8 +87,6 @@ meets first:
   not on phones or in Safari.
 - **The fine-tuned pose model is not served.** The service keeps MediaPipe; the
   fine-tune is scored and gated but stays in the model store.
-- **Uploads above 32 MiB are rejected on Cloud Run**, so a long phone video must be
-  trimmed first.
 - **On Windows a few CV evaluation tests fail** (paths, codecs). CI runs on Linux, where
   they pass.
 
@@ -228,7 +239,7 @@ A run on the `milestone4` branch with all six jobs passing (the `model-gate` job
 
 These are in the code, run locally ([Getting started](#getting-started-read-this-first))
 and are deployed. The Milestone 3 sections below describe the deployment as it was
-submitted then. What each deployment runs today is in the deployment status at the top of
+submitted then. What runs today is in the deployment status at the top of
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 | Feature | Code |
@@ -403,8 +414,10 @@ Every service scales to zero when idle (at most 3 instances each). Shared settin
 [`deploy/config.sh`](deploy/config.sh); the build is
 [`deploy/cloudbuild.yaml`](deploy/cloudbuild.yaml).
 
-**Deployed app**: <https://arctrac-frontend-143984321783.us-central1.run.app>. It asks
-for an access code, which teaching staff receive with the submission.
+**Deployed app.** For Milestones 3 and 4 the app was served by Cloud Run at
+`arctrac-frontend-143984321783.us-central1.run.app`. Those services were
+taken down on 15 December 2026. The app to open is the one on the cluster, whose address is
+[at the top of this page](#arctrac).
 
 **Monitoring.** Every service logs to Cloud Logging (per-request logs, each analysis,
 each Gemini call and its retries, every fallback); Cloud Run shows request counts,
@@ -457,8 +470,8 @@ deployed API below.
 
 Base URL: the deployed app's URL, with every call under `/api/v1` and the access code in
 an `X-Access-Code` header (without it the API answers 401). In the Milestone 3
-deployment every request acts as the demo patient; after a redeploy from this branch
-the calls below also need a signed-in session
+deployment every request acted as the demo patient. Since accounts were added, every
+call below except the health checks also needs a signed-in session
 ([above](#application-features-added-after-milestone-3)).
 
 | Method and path | What it does |
@@ -474,7 +487,7 @@ the calls below also need a signed-in session
 | `PATCH /api/v1/patients/me/pt-contact`, `POST /api/v1/sessions/{id}/forward` | save the physical therapist's e-mail; send them the report |
 
 ```bash
-APP=https://arctrac-frontend-143984321783.us-central1.run.app
+APP=https://34.117.203.25.sslip.io   # the app on the cluster
 CODE='<access code>'
 curl -s $APP/gateway/health                                    # {"gateway": "ok"}
 curl -s -H "X-Access-Code: $CODE" $APP/api/v1/patients/me
@@ -482,7 +495,7 @@ curl -s -H "X-Access-Code: $CODE" -F exercise=flexion -F video=@clip.mp4 $APP/ap
 curl -s -H "X-Access-Code: $CODE" $APP/api/v1/sessions/<id>   # repeat until status is complete
 ```
 
-Uploads are limited to 32 MiB by Cloud Run. Details and a check of the private services:
+On Cloud Run uploads were limited to 32 MiB. Details and a check of the private services:
 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md#api). The same API has a Swagger page at
 `http://localhost:8000/docs` when the stack runs locally.
 
