@@ -112,6 +112,16 @@ Registry Writer, Kubernetes Engine Developer and Storage Object Admin on the buc
 Without the secret, or when the cluster does not exist, the workflow says so in a notice
 and ends green. It can also be started by hand from the Actions tab.
 
+**First run.** On 15 December 2026 the workflow rolled commit `bf73f98` out to the running
+cluster, started by the CI run that had just passed on that commit. In six minutes it ran
+the model gate, built the four images, ran the seed and literature jobs and replaced the
+pods of the four Deployments; all five pods became ready and the public address answered
+afterwards. Those images are tagged `bf73f98-dirty`, although the checkout was clean: the
+sign-in step writes a key file into the checkout, and `deploy.sh` took it for an
+uncommitted change. The file is ignored since then (`gha-creds-*.json` in
+[`.gitignore`](../.gitignore)), so later images carry the plain commit, and the file no
+longer goes up with the Cloud Build source.
+
 ## Scaling
 
 The frontend, CV and agent services keep no state in the pod, so each can run any number
@@ -183,8 +193,6 @@ needed.
 
 ## Known limits
 
-- **The GitHub deploy has not completed a run yet.** It needs the secret and a running
-  cluster. The script it calls is the one run by hand.
 - **One backend pod.** Uploaded videos are on a disk that one node mounts at a time, and
   an analysis runs inside the pod that took the upload. A second backend replica needs
   the videos in shared storage first (Cloud Storage through its CSI driver, which needs

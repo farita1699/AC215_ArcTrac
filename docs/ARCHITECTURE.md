@@ -6,7 +6,7 @@ It is written for a reader who has not seen the code.
 Each statement was checked against the code and scripts in this repository. The files are linked so that the check can be repeated.
 
 > **Deployment status (15 December 2026).** The code described here is the code on `main`.
-> It runs on the GKE cluster of Milestone 5, deployed from commit `bd52929`. The cluster serves the app at <https://34.117.203.25.sslip.io>, behind the access code, for about five days from 15 December 2026. Its objects, and how it differs from Cloud Run, are in [KUBERNETES.md](KUBERNETES.md).
+> It runs on the GKE cluster of Milestone 5. The cluster was first deployed by hand from commit `bd52929`; since then the Deploy workflow rolls out each commit that passes CI on `main` ([KUBERNETES.md](KUBERNETES.md#deploying-from-github)). The cluster serves the app at <https://34.117.203.25.sslip.io>, behind the access code, for about five days from 15 December 2026. Its objects, and how it differs from Cloud Run, are in [KUBERNETES.md](KUBERNETES.md).
 > Sections 3 and 4 describe the Cloud Run deployment of Milestones 3 and 4 in detail. Its four services and two jobs were taken down on 15 December 2026. The description is kept because the cluster uses the same images, database, bucket, secrets and Vertex AI models, and because `bash deploy/deploy.sh` brings Cloud Run back as described.
 > [Section 7](#7-known-limits-and-what-is-not-deployed-yet) lists what is not deployed.
 

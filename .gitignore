@@ -31,6 +31,10 @@ e2e/playwright-report/
 *.key
 *.json.key
 secrets/
+# The key file the sign-in step of the GitHub workflows writes into the checkout
+# (google-github-actions/auth). Left untracked it made deploy.sh tag its images "-dirty"
+# and went up with the Cloud Build source (.gcloudignore includes this file).
+gha-creds-*.json
 
 # data (track with DVC, not git)
 # "?*" not "*": with "data/raw/*", DVC treats data/raw/ itself as ignored and

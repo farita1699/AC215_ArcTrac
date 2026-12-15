@@ -44,7 +44,7 @@ was taken down on 15 December 2026; its scripts and guide remain
 | Deployment to a Kubernetes cluster | [`docs/KUBERNETES.md`](docs/KUBERNETES.md): manifests in [`deploy/k8s/`](deploy/k8s), `make k8s-cluster` and `make k8s-deploy`; the cluster in the [architecture diagram](docs/m5/diagrams/technical-architecture.svg) |
 | Scaling up and down by hand, with the commands, logs and screenshots | [Scaling](docs/KUBERNETES.md#scaling) and its [record of a run](docs/KUBERNETES.md#record-of-a-run): [`docs/m5/scaling-run.txt`](docs/m5/scaling-run.txt), [`docs/m5/deploy-run.txt`](docs/m5/deploy-run.txt) |
 | CI: unit tests of every container, integration and end-to-end tests on every pull request | [Continuous integration](#4-continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
-| CD: roll out to the cluster when a change is merged into `main` | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [Deploying from GitHub](docs/KUBERNETES.md#deploying-from-github) |
+| CD: roll out to the cluster when a change is merged into `main` | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml), [Deploying from GitHub](docs/KUBERNETES.md#deploying-from-github) with its first run |
 | Line coverage of at least 70%, and what the tests do not reach | [Tests and coverage](#3-automated-tests-and-coverage): 83% to 99% per component |
 | ML workflow: preprocessing, training and evaluation in one pipeline, retraining when data or code change | [`docs/ML_WORKFLOW.md`](docs/ML_WORKFLOW.md), [`.github/workflows/ml.yml`](.github/workflows/ml.yml), [`dvc.yaml`](dvc.yaml) |
 | Only a model that meets its thresholds is deployed; the metrics and thresholds | [The model gate](docs/ML_WORKFLOW.md#the-model-gate), thresholds in [`params.yaml`](params.yaml) (`model_gate`) |
@@ -76,8 +76,10 @@ meets first:
   images and secrets were kept, and
   `bash deploy/deploy.sh` brings the services back at the same address.
 - **The deploy and ML pipeline jobs need a repository secret** (`GCP_SA_KEY`). Without
-  it, and without a running cluster, they are skipped with a notice. Neither has
-  completed a run on GitHub yet; the scripts they call are run by hand.
+  it, and without a running cluster, they are skipped with a notice. The deploy has run
+  on GitHub: on 15 December 2026 it rolled commit `bf73f98` out to the cluster after CI
+  passed on it. The ML `pipeline` job has not run on GitHub yet; the script it calls is
+  run by hand.
 - **One backend pod on Kubernetes.** Uploaded videos are on a disk one node mounts, so
   the backend does not scale out; the frontend, CV and agent services do.
 - **Access control is for a class demo**: one shared access code, no e-mail
